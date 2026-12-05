@@ -114,7 +114,9 @@ member_descent!(
     /// A visitor must keep a scalar a scalar: a container put in its place is never walked, and
     /// could pass the depth that load rule 1 checked.
     find_member_mut,
-    find_member_under_mut, find_member_in_mut, iter_mut,
+    find_member_under_mut,
+    find_member_in_mut,
+    iter_mut,
     /// [`find_ref`] over a `mut` value: `visit` may rewrite each `$ref` string it gets.
     find_ref_mut(String),
     mut
