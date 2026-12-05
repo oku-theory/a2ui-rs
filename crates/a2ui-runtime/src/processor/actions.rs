@@ -1,0 +1,299 @@
+//! Fires actions: runs each step of an event or function call, parking on the agent's calls.
+
+use serde_json::Value;
+
+use super::rpc::Ended;
+use super::{MessageProcessor, Outcome};
+use crate::action::run::ActionRun;
+use crate::action::{Action, ActionScope, Gesture};
+use crate::error::{BadIdentifierSnafu, Error, ProcessFailure};
+use crate::evaluate::{Evaluation, Evaluator, Scope};
+use crate::ident::is_identifier;
+use crate::message::RendererMessage;
+use crate::pointer::Pointer;
+use crate::rpc::CallFailure;
+
+/// What running one step gave.
+enum Stepped {
+    /// The step's value, and the data model writes its functions asked for.
+    Done(Value, Vec<(Pointer, Value)>),
+    /// The step waits for calls the agent has not answered, and the run is parked.
+    Waiting,
+    /// The step failed, with these errors to report.
+    Failed(Vec<Error>),
+    /// The surface went away: nobody is left to report to.
+    Gone,
+}
+
+impl MessageProcessor {
+    /// Fires `action` for component `source_component_id` of surface `surface_id`.
+    ///
+    /// An event resolves its `userMessage`, then each `context` entry in key order (the order a
+    /// JSON object iterates in), one at a time: an entry that calls the agent holds back the
+    /// next. Every call is imperative, so none is shared or reused; two identical calls send two
+    /// requests. Once every entry resolved, `outbound` holds the action message. A function call
+    /// runs its call and drops a local result; an agent's call sends `callAgentFunction` and the
+    /// run ends on the answer.
+    ///
+    /// Data writes a step's functions ask for are applied once the step ends. A step that fails
+    /// stops the run, which reports once and sends nothing more; the writes of earlier steps stay.
+    /// A local function that fails is an `EXECUTION_ERROR` carrying the surface id; a call to
+    /// the agent that fails is an `EXPRESSION_ERROR` carrying the call id; a malformed action,
+    /// or an event message that is not text, is `INVALID_ACTION`. A run waiting on the agent is
+    /// dropped with its surface; one that would pass
+    /// [`StateLimits::max_pending_calls`](crate::StateLimits::max_pending_calls) is
+    /// `STATE_LIMIT`. A function that runs in a step waiting for the agent runs again when the
+    /// step resumes.
+    ///
+    /// # Errors
+    ///
+    /// An `IntegrityError` when the processor holds no surface `surface_id`; a validation error
+    /// when a key of the gesture's extensions is not a UAX #31 identifier. Nothing is sent then.
+    pub fn dispatch_action(
+        &mut self,
+        surface_id: &str,
+        source_component_id: &str,
+        action: &Value,
+        scope: ActionScope,
+        gesture: Gesture,
+    ) -> Result<Outcome, Error> {
+        if !self.surfaces.contains_key(surface_id) {
+            return Err(Error::from(ProcessFailure::SurfaceNotFound {
+                id: surface_id.into(),
+            })
+            .with_surface(surface_id));
+        }
+        for key in gesture.extensions.iter().flat_map(|map| map.keys()) {
+            if !is_identifier(key) {
+                return Err(Error::from(
+                    BadIdentifierSnafu {
+                        what: "metadata extension",
+                        name: key.as_str(),
+                    }
+                    .build(),
+                )
+                .with_surface(surface_id));
+            }
+        }
+        let mut outcome = Outcome::default();
+        match Action::parse(action) {
+            Ok(action) => {
+                let run = ActionRun::new(
+                    surface_id,
+                    source_component_id,
+                    action,
+                    scope,
+                    gesture,
+                    self.clock.now_iso8601(),
+                );
+                self.drive(run, &mut outcome);
+            }
+            Err(error) => outcome.errors.push(error.with_surface(surface_id)),
+        }
+        Ok(outcome)
+    }
+
+    /// Fires `action` as [`MessageProcessor::dispatch_action`] does, for a user gesture.
+    ///
+    /// # Errors
+    ///
+    /// As [`MessageProcessor::dispatch_action`].
+    pub fn gesture(
+        &mut self,
+        surface_id: &str,
+        source_component_id: &str,
+        action: &Value,
+        scope: ActionScope,
+    ) -> Result<Outcome, Error> {
+        self.dispatch_action(
+            surface_id,
+            source_component_id,
+            action,
+            scope,
+            Gesture::user(),
+        )
+    }
+
+    /// Resumes the runs waiting for call `id`, which just ended as `ended`.
+    ///
+    /// The call's result is its entry in `outcome.settled`, pushed just before.
+    pub(super) fn wake_actions(&mut self, id: &str, ended: Ended, outcome: &mut Outcome) {
+        while let Some(position) = self.actions.iter().position(|run| run.waits_for(id)) {
+            let mut run = self.actions.remove(position);
+            let result = outcome
+                .settled
+                .iter()
+                .find(|settled| settled.function_call_id == id)
+                .map(|settled| settled.result.clone());
+            match (ended, result) {
+                (Ended::Answered, Some(Ok(value))) => {
+                    run.answer(id, value);
+                    if run.waits().is_empty() {
+                        self.drive(run, outcome);
+                    } else {
+                        self.actions.insert(position, run);
+                    }
+                }
+                (Ended::Failed, Some(Err(failure))) => {
+                    if !outcome
+                        .errors
+                        .iter()
+                        .any(|error| error.function_call_id() == Some(id))
+                    {
+                        outcome.errors.push(
+                            failure
+                                .error()
+                                .with_function_call(id)
+                                .with_surface(run.surface()),
+                        );
+                    }
+                    self.stop(&mut run, outcome);
+                }
+                _ => self.stop(&mut run, outcome),
+            }
+        }
+    }
+
+    /// Drops the action runs on `surface`, or all of them when it is `None`.
+    pub(super) fn drop_actions(&mut self, surface: Option<&str>) {
+        self.actions
+            .retain(|run| surface.is_some_and(|id| run.surface() != id));
+    }
+
+    /// Runs the steps of `run` until it ends, fails or parks.
+    fn drive(&mut self, mut run: ActionRun, outcome: &mut Outcome) {
+        while let Some(expr) = run.current() {
+            match self.step(&mut run, &expr, &mut outcome.outbound) {
+                Stepped::Done(value, writes) => {
+                    if let Err(error) = self.finish_step(&mut run, value, writes) {
+                        outcome.errors.push(error.with_surface(run.surface()));
+                        return;
+                    }
+                }
+                Stepped::Waiting => {
+                    self.actions.push(run);
+                    return;
+                }
+                Stepped::Failed(errors) => {
+                    let surface = run.surface().to_owned();
+                    outcome.errors.extend(
+                        errors
+                            .into_iter()
+                            .map(|error| error.for_action().with_surface(&surface)),
+                    );
+                    return;
+                }
+                Stepped::Gone => return,
+            }
+        }
+        if let Some(message) = run.message() {
+            outcome.outbound.push(message);
+        }
+    }
+
+    /// Evaluates the current step `expr` of `run`, sending the calls it needs into `out`.
+    fn step(
+        &mut self,
+        run: &mut ActionRun,
+        expr: &Value,
+        out: &mut Vec<RendererMessage>,
+    ) -> Stepped {
+        self.calls.at(self.clock.now_ms());
+        let surface_id = run.surface().to_owned();
+        let Some(surface) = self.surfaces.get(&surface_id) else {
+            return Stepped::Gone;
+        };
+        let scope = Scope::new(surface.id(), surface.catalog_id(), surface.data_model())
+            .at(run.scope().base.clone(), run.scope().index)
+            .with_user_activation(run.user_activation())
+            .imperative();
+        let start = out.len();
+        let router = self.calls.router(&surface_id, out);
+        let mut replay = run.replay(router);
+        let Evaluation {
+            value,
+            errors,
+            pending,
+            writes,
+            ..
+        } = Evaluator::new(&self.catalogs, &self.functions).evaluate_routed(
+            expr,
+            &scope,
+            &mut replay,
+        );
+        let finished = replay.finish();
+        let over_cap =
+            self.runs.len() + self.actions.len() >= self.state_limits.max_pending_calls();
+        if errors.is_empty() && pending && !over_cap {
+            return Stepped::Waiting;
+        }
+        let errors = if !errors.is_empty() {
+            errors
+        } else if pending {
+            vec![
+                ProcessFailure::StateLimit {
+                    what: "pending calls",
+                    limit: self.state_limits.max_pending_calls(),
+                }
+                .into(),
+            ]
+        } else {
+            return Stepped::Done(value, writes);
+        };
+        self.abandon(out, start, &finished.sent);
+        for id in run.forget_asks() {
+            self.calls.end(&id);
+        }
+        Stepped::Failed(errors)
+    }
+
+    /// Moves `run` past the step that gave `value`, then applies the step's `writes`.
+    ///
+    /// A value the step may not have, such as a message that is not text, fails before any write.
+    fn finish_step(
+        &mut self,
+        run: &mut ActionRun,
+        value: Value,
+        writes: Vec<(Pointer, Value)>,
+    ) -> Result<(), Error> {
+        run.accept(value)?;
+        for (path, written) in writes {
+            self.write_data(run.surface(), &path, &written)?;
+        }
+        Ok(())
+    }
+
+    /// How many runs wait on the agent: inbound calls and actions.
+    pub(super) fn parked(&self) -> usize {
+        self.runs.len() + self.actions.len()
+    }
+
+    /// Ends the calls `run` still waits for, as `CANCELLED`: nothing will use their answers.
+    ///
+    /// A call a surrounding cancel or expiry also covers is settled here, once.
+    fn stop(&mut self, run: &mut ActionRun, outcome: &mut Outcome) {
+        for id in run.forget_asks() {
+            if let Some(surface) = self.calls.end(&id) {
+                let failure = CallFailure::new(
+                    CallFailure::CANCELLED,
+                    "The action that asked for this call stopped",
+                );
+                outcome
+                    .settled
+                    .push(super::settle::settled(&id, &surface, Err(failure)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "actions_calls_tests.rs"]
+mod calls_tests;
+
+#[cfg(test)]
+#[path = "actions_replay_tests.rs"]
+mod replay_tests;

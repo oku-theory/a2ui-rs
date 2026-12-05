@@ -146,7 +146,7 @@ fn cancelled(message: &str) -> (CallFailure, Ended) {
 }
 
 /// `id` ended on `surface` with `result`.
-fn settled(id: &str, surface: &str, result: Result<Value, CallFailure>) -> Settled {
+pub(super) fn settled(id: &str, surface: &str, result: Result<Value, CallFailure>) -> Settled {
     Settled {
         function_call_id: id.to_owned(),
         surface_id: surface.to_owned(),

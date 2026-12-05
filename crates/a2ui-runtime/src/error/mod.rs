@@ -198,6 +198,32 @@ impl Error {
         )
     }
 
+    /// This error as an action step reports it: a failed local function is `EXECUTION_ERROR`.
+    ///
+    /// A function that failed, a call refused for its missing user activation and an `@index`
+    /// outside a template are local failures and keep their text under the new code; any other
+    /// error is returned as it is.
+    pub(crate) fn for_action(self) -> Self {
+        let local = matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(
+                **failure,
+                EvalFailure::Function { .. }
+                    | EvalFailure::ActivationRequired { .. }
+                    | EvalFailure::IndexOutsideTemplate
+                    | EvalFailure::Execution
+            )
+        );
+        if local {
+            EvalFailure::LocalStep {
+                cause: Box::new(self),
+            }
+            .into()
+        } else {
+            self
+        }
+    }
+
     /// The error a function implementation returns when it refuses its arguments or input.
     ///
     /// `name` and `reason` are quoted and capped like any agent string; the error is an

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Category, ErrorCode};
+use super::{Category, Error, ErrorCode};
 use crate::quoted::Quoted;
 
 /// A function or binding that cannot be evaluated.
@@ -38,6 +38,8 @@ pub(crate) enum EvalFailure {
     Execution,
     /// A regex pattern the A2UI dialect refuses.
     Regex { rule: &'static str, detail: Quoted },
+    /// A local function that failed in an action step, reported with the text it failed with.
+    LocalStep { cause: Box<Error> },
 }
 
 impl EvalFailure {
@@ -56,6 +58,7 @@ impl EvalFailure {
             | Self::Function { .. }
             | Self::Output { .. }
             | Self::Execution
+            | Self::LocalStep { .. }
             | Self::Regex { .. } => Category::Expression,
         }
     }
@@ -77,7 +80,7 @@ impl EvalFailure {
             | Self::Function { .. }
             | Self::Output { .. }
             | Self::Regex { .. } => ErrorCode::ExpressionError,
-            Self::Execution => ErrorCode::ExecutionError,
+            Self::Execution | Self::LocalStep { .. } => ErrorCode::ExecutionError,
         }
     }
 }
@@ -126,6 +129,7 @@ impl fmt::Display for EvalFailure {
             Self::Function { name, reason } => write!(f, "Function '{name}': {reason}"),
             Self::Execution => f.write_str("An error occurred during function execution."),
             Self::Regex { rule, detail } => write!(f, "{rule}: {detail}"),
+            Self::LocalStep { cause } => fmt::Display::fmt(cause, f),
         }
     }
 }

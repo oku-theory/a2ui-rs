@@ -614,3 +614,38 @@ A18. **Task 4 review outcomes.** (1) Calls an inbound run sends are abandoned (e
     `functionCallId` is not guarded: the protocol leaves it to the agent. (5) A failed run
     leaves its sibling calls in flight: the agent still answers them and the answers are cached.
     (6) `ARCHITECTURE.md` was condensed to hold the new modules inside 50 lines.
+A19. **Task 5 deviations.** (1) `Action::parse(&Value) -> Result<Action, Error>` returns
+    `INVALID_ACTION` directly; there is no `ActionFault` type. (2) `Gesture` carries
+    `extensions: Option<Map>` (not `metadata`), with `Gesture::user()`, `active()`,
+    `with_extensions`; `ActionScope` and `Gesture` are `#[non_exhaustive]`, passed by value.
+    Extension keys must be identifiers (`BadIdentifier`, nothing sent). (3) Decision 111 said a
+    refused call (`RendererForbidden`, `NotRouted`, `ArgsInvalid`) is `EXECUTION_ERROR`; it stays
+    `EXPRESSION_ERROR`, as the conformance suite and `refused_call_in_action_is_expression_error`
+    require. Only a local function that fails (`Function`, `ActivationRequired`,
+    `IndexOutsideTemplate`, `Execution`) is `EXECUTION_ERROR`, wrapped by `EvalFailure::LocalStep`
+    so its text still names the function. A routed call that times out reports an
+    `EXPRESSION_ERROR` with the call id from the run itself (`expire` reports none). (4) `context`
+    resolves in key order: serde_json keeps no insertion order (no `preserve_order`). (5) Runs
+    keep a per-step log of asks (`ActionRun`, `Replay`): a parked step is evaluated again on
+    resume, its requests matched with the log (nothing sent twice; identical twins are two
+    calls), so a local function sharing a step with an agent call runs again. A request the new
+    pass no longer makes is ended. This also settles A18(2) for actions; inbound-RPC runs keep
+    the share/cache behaviour (open). (6) `Scope::at(base, index)` (crate-private) and
+    `MessageProcessor::write_data` (shared with `updateDataModel`) are added. (7) A `userMessage` resolving to a non-string, non-null value, even after an agent
+    answer, is `INVALID_ACTION`. A park past `max_pending_calls` (runs plus action runs) is
+    `STATE_LIMIT` in `errors` and sends nothing.
+    **Task 6 note.** Derive `ActionScope.index` from the last numeric token of a case's `scope`
+    string (A11); implement the test functions via `set_data`; map the case's activation to
+    `Gesture`; `[versions]` skips versionless cases, including `test_action_direct_name_shorthand`.
+A20. **Task 5 review outcomes.** (1) The action timestamp is taken at dispatch, as Decision 106
+    says, and kept through a park. (2) An action run counts with inbound runs against
+    `max_pending_calls` (`parked()`); a wake resumes one run at a time, so siblings stay counted.
+    (3) A run that stops settles its other in-flight calls `CANCELLED` itself, once, so a
+    surrounding cancel, dispose or expiry loses no `Settled`. (4) `finish_step` validates the
+    step's value before applying its writes. (5) `Replay::finish` forgets answered unmatched asks
+    only: a step resumes once every ask is answered, so no unanswered ask is ever stale.
+    (6) Rejected: one shared `Parked` table for inbound runs and actions (Task 4 runs park on
+    their own `Run`; unifying them is a refactor beyond Task 5), moving `action/run.rs` under
+    `processor/`, explicit arms for the impossible `Ended`/settled pairs (`settle` pushes the
+    settled entry just before waking, so they cannot occur), and an empty event name check (the
+    schema does not forbid it).

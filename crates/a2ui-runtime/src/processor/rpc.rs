@@ -81,6 +81,7 @@ impl MessageProcessor {
                 }
             }
         }
+        self.wake_actions(id, ended, outcome);
     }
 
     /// Drops the runs on `surface`, or all of them when it is `None`.
@@ -89,6 +90,7 @@ impl MessageProcessor {
     pub(super) fn drop_runs(&mut self, surface: Option<&str>) {
         self.runs
             .retain(|run| surface.is_some_and(|id| run.call.surface_id.as_deref() != Some(id)));
+        self.drop_actions(surface);
     }
 
     /// Runs `run` again now that the calls it waited for have answered.
@@ -109,7 +111,12 @@ impl MessageProcessor {
     }
 
     /// Forgets the calls an attempt sent that nothing waits for: they never reach the agent.
-    fn abandon(&mut self, out: &mut Vec<RendererMessage>, start: usize, sent: &[String]) {
+    pub(super) fn abandon(
+        &mut self,
+        out: &mut Vec<RendererMessage>,
+        start: usize,
+        sent: &[String],
+    ) {
         out.truncate(start);
         for id in sent {
             self.calls.end(id);
@@ -193,7 +200,7 @@ impl MessageProcessor {
         };
         let limit = self.state_limits.max_pending_calls();
         let attempt = match attempt {
-            Attempt::Parked(_) if self.runs.len() >= limit => {
+            Attempt::Parked(_) if self.parked() >= limit => {
                 let error: Error = ProcessFailure::StateLimit {
                     what: "pending calls",
                     limit,

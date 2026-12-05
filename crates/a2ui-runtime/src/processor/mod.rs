@@ -4,6 +4,7 @@
 //! [`StateLimits`], then applies it; a refused message changes nothing. The host turns an error
 //! into a reply with [`RendererMessage::error`](crate::RendererMessage::error).
 
+mod actions;
 pub(crate) mod children;
 mod components;
 mod composition;
@@ -25,6 +26,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::action::run::ActionRun;
 use crate::catalog::CatalogSet;
 use crate::clock::Clock;
 use crate::error::{Error, ProcessFailure};
@@ -33,6 +35,7 @@ use crate::function::FunctionRegistry;
 use crate::message::{
     AgentMessage, CreateSurface, MessageLimits, UpdateComponents, UpdateDataModel,
 };
+use crate::pointer::Pointer;
 use crate::rpc::PendingCalls;
 use crate::surface::Surface;
 
@@ -56,6 +59,7 @@ pub struct MessageProcessor {
     clock: Arc<dyn Clock>,
     calls: PendingCalls,
     runs: Vec<rpc::Run>,
+    actions: Vec<ActionRun>,
 }
 
 impl MessageProcessor {
@@ -74,6 +78,7 @@ impl MessageProcessor {
             rules: ValidationRules::default(),
             clock,
             runs: Vec::new(),
+            actions: Vec::new(),
         }
     }
 
@@ -361,23 +366,28 @@ impl MessageProcessor {
     ///
     /// A scalar or array root is refused, and a write past the node limit is undone and refused.
     fn update_data_model(&mut self, update: &UpdateDataModel) -> Result<(), Error> {
+        self.write_data(&update.surface_id, &update.path, &update.value)
+    }
+
+    /// Writes `value` at `path` of surface `surface_id`, within the data model node limit.
+    fn write_data(&mut self, surface_id: &str, path: &Pointer, value: &Value) -> Result<(), Error> {
         let max_nodes = self.state_limits.max_data_model_nodes();
         let model = self
             .surfaces
-            .get_mut(&update.surface_id)
+            .get_mut(surface_id)
             .ok_or_else(|| ProcessFailure::SurfaceNotFound {
-                id: (&update.surface_id).into(),
+                id: surface_id.into(),
             })?
             .data_model_mut();
-        if update.path.is_root() && !update.value.is_null() && !update.value.is_object() {
+        if path.is_root() && !value.is_null() && !value.is_object() {
             return Err(ProcessFailure::NonObjectRoot.into());
         }
-        if update.value.is_null() {
+        if value.is_null() {
             // A deletion never adds a node.
-            model.set(&update.path, Value::Null)?;
+            model.set(path, Value::Null)?;
             return Ok(());
         }
-        if let Some(undo) = model.set_undoable(&update.path, update.value.clone())?
+        if let Some(undo) = model.set_undoable(path, value.clone())?
             && model.weighs_more_than(max_nodes)
         {
             model.undo(undo)?;

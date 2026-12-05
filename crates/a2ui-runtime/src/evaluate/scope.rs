@@ -42,6 +42,15 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// This scope where a component sits: relative paths start at `base`, `@index` reads `index`.
+    pub(crate) fn at(self, base: Pointer, index: Option<usize>) -> Self {
+        Self {
+            base,
+            index,
+            ..self
+        }
+    }
+
     /// This scope inside a user activation, such as a click, when `active` holds.
     pub fn with_user_activation(self, active: bool) -> Self {
         Self {

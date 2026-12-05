@@ -23,6 +23,7 @@
 //! under [`ValidationRules`] within [`StateLimits`], returning an [`Outcome`] and reporting the
 //! renderer's capabilities and data models).
 
+mod action;
 mod bundle;
 mod catalog;
 mod clock;
@@ -49,6 +50,7 @@ mod surface;
 mod validator;
 pub use subscribe::Watchers;
 
+pub use action::{Action, ActionScope, Gesture};
 pub use catalog::{
     AllowedCallers, Catalog, CatalogLookup, CatalogSet, ComponentDef, ComponentShape, Derivation,
     DeriveEntry, FunctionDef,

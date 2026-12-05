@@ -17,10 +17,6 @@ pub(crate) enum ProcessFailure {
     /// An update for a surface that does not exist.
     SurfaceNotFound { id: Quoted },
     /// An action that cannot be read, such as an event with no name.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the action parser raises it from Plan 4b Task 5")
-    )]
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
     InvalidCallIdPrefix,
