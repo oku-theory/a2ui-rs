@@ -13,13 +13,13 @@ a2ui-runtime.workspace = true
 jsonschema.workspace = true
 percent-encoding.workspace = true
 regex.workspace = true
-libtest-mimic.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+libtest-mimic.workspace = true
 rstest.workspace = true
 speculoos.workspace = true
 

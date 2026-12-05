@@ -1,6 +1,8 @@
 error[E0277]: the trait bound `Reason: Piece` is not satisfied
   --> tests/ui/../../src/quoted.rs
    |
+   | macro_rules! reason {
+   |     ($($piece:expr),+ $(,)?) => {
    |         $crate::quoted::Reason::of(&[$(&$piece as &dyn $crate::quoted::Piece),+])
    |                                        ^^^^^^^ unsatisfied trait bound
    |
@@ -23,4 +25,3 @@ help: the following other types implement trait `Piece`
    | impl Piece for Quoted {
    | ^^^^^^^^^^^^^^^^^^^^^ `Quoted`
    = note: required for the cast from `&Reason` to `&dyn Piece`
-   = note: this error originates in the macro `quoted::reason` (in Nightly builds, run with -Z macro-backtrace for more info)
