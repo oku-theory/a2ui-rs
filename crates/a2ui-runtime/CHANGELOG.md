@@ -16,8 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Other
 
-- "chore: release v0.4.0 ([#18](https://github.com/oku-theory/a2ui-rs/pull/18))"
-- release v0.4.0 ([#18](https://github.com/oku-theory/a2ui-rs/pull/18))
 - *(toolchain)* update rust to v1.100.1 ([#22](https://github.com/oku-theory/a2ui-rs/pull/22))
 - *(runtime)* package a2ui-runtime from an include allowlist (t-1651)
 
