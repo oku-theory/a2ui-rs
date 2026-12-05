@@ -1,5 +1,6 @@
 //! The runner for each conformance action.
 
+mod actions;
 mod catalog_checks;
 mod catalog_input;
 mod catalogs;
@@ -43,6 +44,7 @@ pub fn handler(action: &str) -> Option<Handler> {
         "get_renderer_data_model" => Some(reports::data_model),
         "evaluate_function" => Some(functions::run),
         "select_catalog" => Some(functions::select),
+        "dispatch_action" => Some(actions::run),
         _ => None,
     }
 }

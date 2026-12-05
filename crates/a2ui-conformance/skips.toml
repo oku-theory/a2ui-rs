@@ -1,6 +1,5 @@
 # Actions not implemented yet, each with the plan that implements it.
 [actions]
-dispatch_action = "Plan 4: functions, actions and RPC"
 handle_rpc = "Plan 4: functions, actions and RPC"
 route_agent_function = "Plan 4: functions, actions and RPC"
 resolve_nodes = "Plan 5: node resolution and timing"

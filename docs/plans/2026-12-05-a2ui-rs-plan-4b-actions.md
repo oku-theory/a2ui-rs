@@ -649,3 +649,22 @@ A20. **Task 5 review outcomes.** (1) The action timestamp is taken at dispatch, 
     `processor/`, explicit arms for the impossible `Ended`/settled pairs (`settle` pushes the
     settled entry just before waking, so they cannot occur), and an empty event name check (the
     schema does not forbid it).
+A21. **Task 6 outcomes.** (1) `Case::effective_version` treats a `dispatch_action` case with no
+    catalog and no version like `evaluate_function`: the default basic catalog at the upstream
+    default, `0.9` (`DEFAULT_CATALOG_ACTIONS` in `case.rs`). The seven versionless cases of
+    `actions.yaml` (verified) are therefore skipped by `[versions]` "0.9"; 11 cases run. The
+    `[actions]` entry `dispatch_action` is removed. (2) `incrementCounter` needs the current value
+    and `CallContext` has no read API, so the harness handler keeps a copy of the case's data
+    model inside the function, seeds it from `dataModel`, and writes the sum with `set_data`
+    (no runtime read API added). (3) The harness uses `FixedClock`; `timestampIso8601: true`
+    checks the format only. (4) Every message sent is validated against `renderer_to_agent.json`.
+    **Task 7 note.** `handle_rpc` is the next action to drop from `[actions]`; add it to the
+    implemented list in `skips_tests.rs` and to `DEFAULT_CATALOG_ACTIONS` only if its cases
+    omit a catalog. Reuse `handlers/actions.rs`'s catalog-and-registry builder rather than a
+    second copy.
+    **Review outcomes.** (5) `catalogPaths` is not supported by the `dispatch_action` handler: no
+    `actions.yaml` case uses it, so the strict key check refuses it until a case needs it.
+    (6) The handler fails a case whose `protocolVersion` is not `1.0`, a case reporting more than
+    one error, and an `incrementCounter` with a missing `path`/`step` or a non-number value;
+    the scope index is the last all-digit token. (7) Not done: sharing the catalog builder with
+    `functions.rs` (Task 7 extracts it once `handle_rpc` is its second consumer).

@@ -130,6 +130,7 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "get_renderer_data_model",
         "evaluate_function",
         "select_catalog",
+        "dispatch_action",
     ];
     for action in implemented {
         assert_that!(skips.actions.contains_key(action))

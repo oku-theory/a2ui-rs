@@ -23,9 +23,8 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   `IntegrityError`/`RecursionError`), `message` (case-insensitive literal, then regex), `code`,
   `path`, `surfaceId`, `functionCallId`, `details` (by index: `path`, `code`, `surfaceId`),
   `rendererError`; any other key fails.
-- `outbound`: `validate_renderer_message` checks a message against upstream's `renderer_to_agent.json`
-  (`common_types.json` under its `$id`, a stand-in `catalog.json`); `check_renderer_error` does so
-  for `RendererMessage::error(..)`, matching `version`, `error.{code,surfaceId,functionCallId,path,message}`.
+- `outbound`: `validate_renderer_message` checks a message against upstream's
+  `renderer_to_agent.json` (stand-in `catalog.json`); `check_renderer_error` does so for errors.
 - `manifest`: upstream's executed-case JSONL, aliased ids per case in `rust-core-<pid>.aliased.txt`
   (outside the comparer's `*.jsonl` glob), when `A2UI_CONFORMANCE_MANIFEST_DIR` is set.
 - `paths`: `upstream_root` (the vendored `vendor/a2ui`), `read_json`, `expect_file`.
@@ -39,7 +38,8 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   catalogs (an unversioned one takes the case's version; stubs opened, missing ids aliased);
   `surfaces` checks `expect.surfaces`; `reports`: capabilities (lists sorted), data model;
   `functions`: `evaluate_function` (basic functions called directly, or on surface `main` built
-  from `catalogPaths`), `select_catalog` (`select_supported` per component or function call).
+  from `catalogPaths`), `select_catalog` (`select_supported`); `actions`: `dispatch_action` on the
+  basic catalog plus test functions `incrementCounter`/`failingAction`, a `FixedClock`.
 
 Depends on: `a2ui-runtime`, `a2ui-catalog-basic`, `jsonschema`, `percent-encoding`.
 
