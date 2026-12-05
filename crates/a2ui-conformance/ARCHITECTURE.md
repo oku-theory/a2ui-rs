@@ -23,9 +23,9 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   `IntegrityError`/`RecursionError`), `message` (case-insensitive literal, then regex), `code`,
   `path`, `surfaceId`, `functionCallId`, `details` (by index: `path`, `code`, `surfaceId`),
   `rendererError`; any other key fails.
-- `outbound`: `check_renderer_error` validates `RendererMessage::error(..)` against upstream's
-  `renderer_to_agent.json` (`common_types.json` under its `$id`, a stand-in `catalog.json` for its
-  `anyFunction` ref), matching `version`, `error.{code,surfaceId,functionCallId,path,message}`.
+- `outbound`: `validate_renderer_message` checks a message against upstream's `renderer_to_agent.json`
+  (`common_types.json` under its `$id`, a stand-in `catalog.json`); `check_renderer_error` does so
+  for `RendererMessage::error(..)`, matching `version`, `error.{code,surfaceId,functionCallId,path,message}`.
 - `manifest`: upstream's executed-case JSONL, aliased ids per case in `rust-core-<pid>.aliased.txt`
   (outside the comparer's `*.jsonl` glob), when `A2UI_CONFORMANCE_MANIFEST_DIR` is set.
 - `paths`: `upstream_root` (the vendored `vendor/a2ui`), `read_json`, `expect_file`.

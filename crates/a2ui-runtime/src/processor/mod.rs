@@ -8,6 +8,7 @@ pub(crate) mod children;
 mod components;
 mod composition;
 mod limits;
+mod outcome;
 mod reports;
 mod resolve;
 mod rules;
@@ -29,13 +30,8 @@ use crate::message::{
 use crate::surface::Surface;
 
 pub use limits::StateLimits;
+pub use outcome::{Outcome, Settled};
 pub use rules::ValidationRules;
-
-/// What handling a message produced; later versions add fields.
-// MVP: t-1710 (outbound messages), t-1689 (ChangeSet)
-#[non_exhaustive]
-#[derive(Debug, Default, PartialEq)]
-pub struct Outcome {}
 
 /// Keeps a renderer's surfaces and applies the agent's messages to them.
 ///
@@ -147,6 +143,7 @@ impl MessageProcessor {
     ///
     /// A validation error when `batch` has neither shape; else the first message's error, with
     /// its [`Error::message_index`]. Earlier messages stay applied; later ones are never read.
+    /// An `Err` carries no [`Outcome`]: what the earlier messages produced is dropped with it.
     pub fn handle_batch(&mut self, batch: &Value) -> Result<Outcome, Error> {
         self.handle_batch_with(batch, self.rules)
     }
@@ -162,11 +159,14 @@ impl MessageProcessor {
         rules: ValidationRules,
     ) -> Result<Outcome, Error> {
         let limits = self.limits;
+        let mut outcome = Outcome::default();
         for (index, message) in AgentMessage::batch(batch, &limits)?.enumerate() {
-            self.handle_with(&message?, rules)
-                .map_err(|error| error.at_message(index))?;
+            outcome.merge(
+                self.handle_with(&message?, rules)
+                    .map_err(|error| error.at_message(index))?,
+            );
         }
-        Ok(Outcome::default())
+        Ok(outcome)
     }
 
     /// The surface whose id is `id`, if the processor holds it.

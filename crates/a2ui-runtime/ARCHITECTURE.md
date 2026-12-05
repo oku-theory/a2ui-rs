@@ -21,9 +21,8 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
 - `function`: `FunctionRegistry`, `CallContext` (`interpolate`, ≤ 1 MiB); `coerce`. `evaluate`:
   `Evaluator`, `Scope` (failure `null` + 1 error; depth 100; `budget`: 10 000 steps), `select_*`.
 - `regex`: `DialectRegex`: nom `parse` (heap stack), `safety`, `compile` (≤ 4096), backward `vm`.
-- `keys`, `ident` (UAX #31). `validator`: `jsonschema` 2020-12, offline (build failures are
-  `CatalogError`); maps a violation to a message, `DetailCode` and JSON Pointer. `catalog`:
-  `Catalog` and `CatalogSet` (by id, duplicates refused); see `src/catalog/ARCHITECTURE.md`.
+- `rpc`: `CallFailure`. `keys`, `ident` (UAX #31). `validator`: `jsonschema` 2020-12, offline, maps a
+  violation to a message, `DetailCode`, pointer. `catalog`: `Catalog`, `CatalogSet` (own ARCHITECTURE.md).
 - `bundle`, `walk`, `ref_pointer`, `target`, `position`, `check`: `$ref` bundling, walking, v1.0
   `$ref` rules (self, `catalog.json`, `common_types.json`; no anchor or inner `$id`).
 - `limits`: caps on agent JSON (64 levels, 128 KiB per pattern, nodes, calls, 256-byte keys, 4 KiB
@@ -33,7 +32,8 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   components, `dataModel`, `value`, call `args`, 50 containers), `schema` (action's branch,
   components opaque; first violation one `Detail`; surface faults carry the id or `""`;
   `callRendererFunction`: `INVALID_FUNCTION_CALL`), `typed` (by hand), `check_bindings` (`@call`
-  chains up to 5, `@path` parses). `batch`: array, `{"messages": […]}`; `RendererMessage::error`.
+  chains up to 5, `@path` parses). `batch`: array, `{"messages": […]}`. A response holds a value xor an error: checked at read.
+  `RendererMessage`: `error`, `action`, `call_agent_function`, `renderer_function_response`.
 - `surface`: `Surface` (id, catalog id, `sendDataModel`, metadata, `DataModel`, components in
   arrival order, replaced in place; `unescaped_component`); `merged`: the view `commit` leaves.
 - `processor`: `MessageProcessor` applies messages; a refused one changes nothing. `components`:
@@ -43,7 +43,7 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   > 50), `composition` (`allowedParents`/`allowedChildren` of reachable edges with an end in the
   message or newly reached; `root` under `Surface`). `ValidationRules` (strict default),
   `StateLimits`; `handle_batch` stamps `message_index`; non-object data root refused; `Outcome`
-  empty; `evaluate`. `reports`: `capabilities`, `data_model_report`.
+  (`outbound`, `settled`, `errors`; `merge`; an `Err` drops it); `evaluate`; `reports`.
 
 ## Dependencies
 `snafu`, `serde_json`, `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema`

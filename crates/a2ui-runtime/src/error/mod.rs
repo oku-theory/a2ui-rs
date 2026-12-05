@@ -85,6 +85,10 @@ pub enum ErrorCode {
     UnallowedParent,
     /// A container holding a child type its `allowedChildren` does not list.
     UnallowedChild,
+    /// A function that failed while running, for a user action or an agent's call.
+    ExecutionError,
+    /// An action that is malformed, such as an event with no name.
+    InvalidAction,
 }
 
 impl ErrorCode {
@@ -101,6 +105,8 @@ impl ErrorCode {
             Self::CatalogNotFound => "CATALOG_NOT_FOUND",
             Self::UnallowedParent => "UNALLOWED_PARENT",
             Self::UnallowedChild => "UNALLOWED_CHILD",
+            Self::ExecutionError => "EXECUTION_ERROR",
+            Self::InvalidAction => "INVALID_ACTION",
         }
     }
 }

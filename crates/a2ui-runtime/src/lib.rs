@@ -40,6 +40,7 @@ mod pointer;
 mod processor;
 mod quoted;
 mod regex;
+mod rpc;
 mod schema;
 mod subscribe;
 mod surface;
@@ -61,11 +62,12 @@ pub use evaluate::{
 pub use expression::{Expr, MAX_DEPTH, MAX_TEMPLATE_CHARS, MAX_TEMPLATE_PARTS, parse_template};
 pub use function::{Args, CallContext, FunctionRegistry, Implementation};
 pub use message::{
-    AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface, DeleteSurface,
-    MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
+    ActionMessage, AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface,
+    DeleteSurface, MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
 };
 pub use pointer::{MAX_LIST_INDEX, Pointer};
-pub use processor::{MessageProcessor, Outcome, StateLimits, ValidationRules};
+pub use processor::{MessageProcessor, Outcome, Settled, StateLimits, ValidationRules};
 pub use regex::{DialectRegex, MAX_PATTERN_CHARS, MAX_PROGRAM, MAX_VALUE_CHARS};
+pub use rpc::CallFailure;
 pub use schema::{agent_to_renderer_schema, common_types_schema, validate_common_type};
 pub use surface::Surface;

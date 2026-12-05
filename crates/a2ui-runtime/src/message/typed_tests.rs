@@ -1,4 +1,5 @@
-use serde_json::json;
+use rstest::rstest;
+use serde_json::{Value, json};
 use speculoos::prelude::*;
 
 use super::*;
@@ -36,4 +37,27 @@ fn read_create_surface_without_components_has_none() {
         message.map(|m| matches!(m, AgentMessage::CreateSurface(c) if c.components.is_empty()))
     )
     .is_equal_to(Some(true));
+}
+
+#[rstest]
+#[case::both(json!({"functionCallId": "c", "value": 1, "error": {"code": "E", "message": "m"}}))]
+#[case::neither(json!({"functionCallId": "c"}))]
+#[case::error_without_message(json!({"functionCallId": "c", "error": {"code": "E"}}))]
+fn read_a_response_the_schema_never_saw_names_the_missing_field(#[case] body: Value) {
+    let error = read(Action::AgentFunctionResponse, &body).err();
+
+    assert_that!(error.map(|e| e.to_string()).as_deref())
+        .is_some()
+        .starts_with("Validated message lacks a usable '");
+}
+
+#[test]
+fn read_a_call_without_a_catalog_id_names_the_missing_field() {
+    let body = json!({"functionCallId": "c", "callFunction": {"@call": "f"}});
+
+    let error = read(Action::CallRendererFunction, &body).err();
+
+    assert_that!(error.map(|e| e.to_string())).is_equal_to(Some(
+        "Validated message lacks a usable 'catalogId'".to_owned(),
+    ));
 }

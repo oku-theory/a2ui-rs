@@ -9,6 +9,13 @@ use crate::{Category, DataModel, ErrorCode, FunctionRegistry, Pointer};
 
 const V: &str = "1.0";
 
+/// Asserts `outcome` carries nothing.
+fn assert_empty(outcome: &Outcome) {
+    assert_that!(outcome.outbound).is_empty();
+    assert_that!(outcome.settled).is_empty();
+    assert_that!(outcome.errors).is_empty();
+}
+
 /// A processor holding the empty catalog `c`.
 fn processor() -> MessageProcessor {
     let mut catalogs = CatalogSet::new();
@@ -63,7 +70,7 @@ fn create_surface_fields_read_back() {
         "metadata": {"extensions": {}}, "dataModel": {"user": {"name": "Ada"}},
     }})));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     let surface = processor.surface("main").unwrap();
     assert_that!(surface.id()).is_equal_to("main");
     assert_that!(surface.catalog_id()).is_equal_to(Some("c"));
@@ -236,7 +243,7 @@ fn delete_surface_removes_it() {
         json!({"version": V, "deleteSurface": {"surfaceId": "main"}}),
     ));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     assert_that!(processor.surface("main").is_none()).is_true();
 }
 
@@ -249,7 +256,7 @@ fn delete_unknown_surface_is_a_noop() {
         json!({"version": V, "deleteSurface": {"surfaceId": "s1"}}),
     ));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     assert_that!(ids(&processor)).is_equal_to(vec!["main".to_owned()]);
 }
 
@@ -306,7 +313,7 @@ fn handle_batch_all_valid_applies_every_message() {
         {"version": V, "deleteSurface": {"surfaceId": "s1"}},
     ]);
 
-    assert_that!(processor.handle_batch(&batch).unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&processor.handle_batch(&batch).unwrap());
     assert_that!(ids(&processor)).is_equal_to(vec!["s2".to_owned()]);
 }
 

@@ -31,7 +31,7 @@ pub(crate) fn read(action: Action, body: &Value) -> Result<AgentMessage, Error> 
             AgentMessage::CallRendererFunction(call_renderer_function(body)?)
         }
         Action::AgentFunctionResponse => {
-            AgentMessage::AgentFunctionResponse(AgentFunctionResponse { body: body.clone() })
+            AgentMessage::AgentFunctionResponse(function_response(body)?)
         }
     })
 }
@@ -119,11 +119,27 @@ fn update_data_model(body: &Map<String, Value>) -> Result<UpdateDataModel, Error
 }
 
 fn call_renderer_function(body: &Map<String, Value>) -> Result<CallRendererFunction, Error> {
+    let call_function =
+        optional_object(body, "callFunction")?.ok_or_else(|| missing("callFunction"))?;
     Ok(CallRendererFunction {
         function_call_id: string(body, "functionCallId")?,
         surface_id: optional_string(body, "surfaceId")?,
-        call_function: optional_object(body, "callFunction")?
-            .ok_or_else(|| missing("callFunction"))?,
+        function_name: string(&call_function, "@call")?,
+        catalog_id: string(&call_function, "catalogId")?,
+        call_function,
+    })
+}
+
+/// A response holds a `value` or an `error`, never both nor neither.
+fn function_response(body: &Map<String, Value>) -> Result<AgentFunctionResponse, Error> {
+    let result = match (body.get("value"), optional_object(body, "error")?) {
+        (Some(value), None) => Ok(value.clone()),
+        (None, Some(error)) => Err((string(&error, "code")?, string(&error, "message")?)),
+        _ => return Err(missing("value or error")),
+    };
+    Ok(AgentFunctionResponse {
+        function_call_id: string(body, "functionCallId")?,
+        result,
     })
 }
 

@@ -18,6 +18,12 @@ pub(crate) enum ProcessFailure {
     SurfaceNotFound { id: Quoted },
     /// An action the processor reads but does not apply yet.
     NotYetSupported { action: &'static str },
+    /// An action that cannot be read, such as an event with no name.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the action parser raises it from Plan 4b Task 5")
+    )]
+    InvalidAction { reason: Quoted },
     /// A message that would take the processor past one of its `StateLimits`.
     StateLimit { what: &'static str, limit: usize },
     /// A write replacing a data model root with a value that is not an object.
@@ -130,6 +136,7 @@ impl ProcessFailure {
             Self::NotYetSupported { .. }
             | Self::StateLimit { .. }
             | Self::NonObjectRoot
+            | Self::InvalidAction { .. }
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot
@@ -159,6 +166,7 @@ impl ProcessFailure {
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
+            Self::InvalidAction { .. } => ErrorCode::InvalidAction,
             Self::UnallowedParent { .. } => ErrorCode::UnallowedParent,
             Self::UnallowedChild { .. } => ErrorCode::UnallowedChild,
             Self::SelfReference { .. }
@@ -177,6 +185,7 @@ impl fmt::Display for ProcessFailure {
             Self::SurfaceExists { id } => write!(f, "Surface '{id}' already exists"),
             Self::SurfaceNotFound { id } => write!(f, "Surface not found for message: {id}"),
             Self::NotYetSupported { action } => write!(f, "Action '{action}' is not handled yet"),
+            Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::StateLimit { what, limit } => write!(f, "{what} limit of {limit} exceeded"),
             Self::NonObjectRoot => f.write_str("The data model root must be an object"),
             Self::DuplicateComponent { id } => {

@@ -30,6 +30,12 @@ pub(crate) enum EvalFailure {
     UnsupportedCatalog { catalog: Quoted, surface: Quoted },
     /// An implementation refusing its arguments or input.
     Function { name: Quoted, reason: Quoted },
+    /// A function that failed while running, reported without its own text.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the processor raises it from Plan 4b Task 4")
+    )]
+    Execution,
     /// A regex pattern the A2UI dialect refuses.
     Regex { rule: &'static str, detail: Quoted },
 }
@@ -47,6 +53,7 @@ impl EvalFailure {
             | Self::IndexOutsideTemplate
             | Self::Function { .. }
             | Self::Output { .. }
+            | Self::Execution
             | Self::Regex { .. } => Category::Expression,
         }
     }
@@ -66,6 +73,7 @@ impl EvalFailure {
             | Self::Function { .. }
             | Self::Output { .. }
             | Self::Regex { .. } => ErrorCode::ExpressionError,
+            Self::Execution => ErrorCode::ExecutionError,
         }
     }
 }
@@ -106,6 +114,7 @@ impl fmt::Display for EvalFailure {
                 )
             }
             Self::Function { name, reason } => write!(f, "Function '{name}': {reason}"),
+            Self::Execution => f.write_str("An error occurred during function execution."),
             Self::Regex { rule, detail } => write!(f, "{rule}: {detail}"),
         }
     }
