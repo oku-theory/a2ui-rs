@@ -18,6 +18,8 @@ struct Flight {
     surface: String,
     /// The key a reactive call shares and caches under; an imperative call has none.
     key: Option<CallKey>,
+    /// The time, in milliseconds, past which the call expires; none for a call that never does.
+    deadline_ms: Option<u64>,
 }
 
 /// Every call a processor has sent and not settled, plus the answers bindings reuse.
@@ -29,6 +31,9 @@ pub(crate) struct PendingCalls {
     max_pending: usize,
     prefix: String,
     routing: bool,
+    disposed: bool,
+    default_timeout_ms: Option<u64>,
+    now_ms: u64,
     counter: u64,
     in_flight: BTreeMap<String, Flight>,
     shared: BTreeMap<(String, CallKey), String>,
@@ -44,6 +49,9 @@ impl PendingCalls {
             max_pending,
             prefix: "a2ui".to_owned(),
             routing: true,
+            disposed: false,
+            default_timeout_ms: None,
+            now_ms: 0,
             counter: 1,
             in_flight: BTreeMap::new(),
             shared: BTreeMap::new(),
@@ -77,6 +85,66 @@ impl PendingCalls {
         Self { routing, ..self }
     }
 
+    /// These calls holding at most `max_pending` calls in flight.
+    pub(crate) fn with_max_pending(self, max_pending: usize) -> Self {
+        Self {
+            max_pending,
+            ..self
+        }
+    }
+
+    /// Refuses every call from now on with `DISPOSED`.
+    pub(crate) fn dispose(&mut self) {
+        self.disposed = true;
+    }
+
+    /// Why no call can be sent now: the calls were disposed, or nothing listens for them.
+    fn unavailable(&self) -> Option<CallFailure> {
+        if self.disposed {
+            Some(CallFailure::new(
+                CallFailure::DISPOSED,
+                "The renderer was disposed",
+            ))
+        } else if !self.routing {
+            Some(CallFailure::new(
+                CallFailure::NO_LISTENER,
+                "No agent to send to",
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// Why a call the host sends under `id` cannot be sent now.
+    ///
+    /// Disposal and a missing listener come before a duplicate id.
+    pub(crate) fn refusal(&self, id: &str) -> Option<CallFailure> {
+        self.unavailable().or_else(|| {
+            self.holds(id)
+                .then(|| CallFailure::new(CallFailure::DUPLICATE, "The call id is in use"))
+        })
+    }
+
+    /// These calls expiring `timeout_ms` after they are sent, unless the host says otherwise.
+    pub(crate) fn with_default_timeout_ms(self, timeout_ms: Option<u64>) -> Self {
+        Self {
+            default_timeout_ms: timeout_ms,
+            ..self
+        }
+    }
+
+    /// Tells these calls the time, in milliseconds, that the deadlines of new calls count from.
+    pub(crate) fn at(&mut self, now_ms: u64) {
+        self.now_ms = now_ms;
+    }
+
+    /// The deadline of a call sent now that expires after `timeout_ms`, else the default.
+    pub(crate) fn deadline(&self, timeout_ms: Option<u64>) -> Option<u64> {
+        timeout_ms
+            .or(self.default_timeout_ms)
+            .map(|timeout| self.now_ms.saturating_add(timeout))
+    }
+
     /// A router sending `surface`'s calls into `out`.
     pub(crate) fn router<'a>(
         &'a mut self,
@@ -87,25 +155,36 @@ impl PendingCalls {
             calls: self,
             surface,
             out,
+            waits: Vec::new(),
+            sent: Vec::new(),
         }
     }
 
-    /// Holds `id`, a call the host sends itself, in flight on `surface`.
+    /// Whether a call in flight holds `id`.
+    pub(crate) fn holds(&self, id: &str) -> bool {
+        self.in_flight.contains_key(id)
+    }
+
+    /// Holds `id`, a call the host sends itself, in flight on `surface` until `deadline_ms`.
+    ///
+    /// The caller checks [`PendingCalls::holds`] first: a call in flight keeps its id.
     ///
     /// # Errors
     ///
-    /// [`CallFailure::DUPLICATE`] when a call in flight holds `id`;
-    /// a `StateLimit` error past the pending cap.
-    pub(crate) fn register(&mut self, id: &str, surface: &str) -> Result<(), Error> {
-        if self.in_flight.contains_key(id) {
-            return Err(CallFailure::new(CallFailure::DUPLICATE, "The call id is in use").error());
-        }
+    /// A `StateLimit` error past the pending cap.
+    pub(crate) fn register(
+        &mut self,
+        id: &str,
+        surface: &str,
+        deadline_ms: Option<u64>,
+    ) -> Result<(), Error> {
         self.check_capacity()?;
         self.in_flight.insert(
             id.to_owned(),
             Flight {
                 surface: surface.to_owned(),
                 key: None,
+                deadline_ms,
             },
         );
         Ok(())
@@ -113,9 +192,8 @@ impl PendingCalls {
 
     /// Ends call `id` with `result`, caching it when a binding shared the call.
     ///
-    /// A cached failure is returned as already reported until [`PendingCalls::forget`] or
-    /// [`PendingCalls::forget_surface`] drops it, so the processor must forget a timed-out or
-    /// cancelled call it does not want kept.
+    /// A cached failure is returned as already reported until [`PendingCalls::forget_surface`]
+    /// drops it. Only a settled call is cached: [`PendingCalls::end`] caches nothing.
     ///
     /// Gives the surface the call belongs to, or `None` when no call in flight holds `id`.
     pub(crate) fn settle(
@@ -123,7 +201,7 @@ impl PendingCalls {
         id: &str,
         result: Result<Value, CallFailure>,
     ) -> Option<String> {
-        let Flight { surface, key } = self.in_flight.remove(id)?;
+        let Flight { surface, key, .. } = self.in_flight.remove(id)?;
         if let Some(key) = key {
             let slot = (surface.clone(), key);
             self.shared.remove(&slot);
@@ -132,6 +210,56 @@ impl PendingCalls {
             self.cache.insert(slot, (self.settled, result));
         }
         Some(surface)
+    }
+
+    /// Ends call `id` without an answer: its slot is freed and nothing is cached.
+    ///
+    /// A binding that asks again sends a new call. Gives the surface the call belonged to, or
+    /// `None` when no call in flight holds `id`.
+    pub(crate) fn end(&mut self, id: &str) -> Option<String> {
+        let Flight { surface, key, .. } = self.in_flight.remove(id)?;
+        if let Some(key) = key {
+            self.shared.remove(&(surface.clone(), key));
+        }
+        Some(surface)
+    }
+
+    /// The ids of the calls whose deadline is `now_ms` or earlier.
+    pub(crate) fn expired(&self, now_ms: u64) -> Vec<String> {
+        self.in_flight
+            .iter()
+            .filter(|(_, flight)| {
+                flight
+                    .deadline_ms
+                    .is_some_and(|deadline| deadline <= now_ms)
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// The earliest deadline of a call in flight.
+    pub(crate) fn next_deadline(&self) -> Option<u64> {
+        self.in_flight
+            .values()
+            .filter_map(|flight| flight.deadline_ms)
+            .min()
+    }
+
+    /// The ids of every call in flight, each with its surface.
+    pub(crate) fn all(&self) -> Vec<(String, String)> {
+        self.in_flight
+            .iter()
+            .map(|(id, flight)| (id.clone(), flight.surface.clone()))
+            .collect()
+    }
+
+    /// The ids of the calls in flight on `surface`.
+    pub(crate) fn on_surface(&self, surface: &str) -> Vec<String> {
+        self.in_flight
+            .iter()
+            .filter(|(_, flight)| flight.surface == surface)
+            .map(|(id, _)| id.clone())
+            .collect()
     }
 
     /// Drops everything held for `surface`, giving the ids of the calls it ends.
@@ -150,12 +278,8 @@ impl PendingCalls {
         ended
     }
 
-    /// Drops the settled answer of `key` on `surface`, so the next binding asks again.
-    pub(crate) fn forget(&mut self, surface: &str, key: &CallKey) {
-        self.cache.remove(&(surface.to_owned(), key.clone()));
-    }
-
     /// How many calls wait for an answer.
+    #[cfg(test)]
     pub(crate) fn in_flight(&self) -> usize {
         self.in_flight.len()
     }
@@ -204,9 +328,23 @@ pub(crate) struct SurfaceRouter<'a> {
     calls: &'a mut PendingCalls,
     surface: &'a str,
     out: &'a mut Vec<RendererMessage>,
+    /// The ids of the calls the requests this router answered wait for, in order.
+    waits: Vec<String>,
+    /// The ids of the calls this router sent, as opposed to joined.
+    sent: Vec<String>,
 }
 
 impl SurfaceRouter<'_> {
+    /// The ids of the calls the requests answered `Pending` wait for.
+    pub(crate) fn into_waits(self) -> Vec<String> {
+        self.waits
+    }
+
+    /// The ids of the calls this router sent itself.
+    pub(crate) fn sent(&self) -> &[String] {
+        &self.sent
+    }
+
     /// Sends `request` as a new call, shared under `key` when a binding made it.
     fn send(&mut self, request: AgentRequest, key: Option<CallKey>) -> Routed {
         if let Err(error) = self.calls.check_capacity() {
@@ -230,11 +368,15 @@ impl SurfaceRouter<'_> {
                 .shared
                 .insert((self.surface.to_owned(), key.clone()), id.clone());
         }
+        let deadline_ms = self.calls.deadline(None);
+        self.waits.push(id.clone());
+        self.sent.push(id.clone());
         self.calls.in_flight.insert(
             id,
             Flight {
                 surface: self.surface.to_owned(),
                 key,
+                deadline_ms,
             },
         );
         Routed::Pending
@@ -243,8 +385,7 @@ impl SurfaceRouter<'_> {
 
 impl Router for SurfaceRouter<'_> {
     fn agent_call(&mut self, request: AgentRequest, mode: Mode) -> Routed {
-        if !self.calls.routing {
-            let failure = CallFailure::new(CallFailure::NO_LISTENER, "No agent to send to");
+        if let Some(failure) = self.calls.unavailable() {
             return Routed::Failed {
                 error: failure.error(),
                 reported: false,
@@ -263,7 +404,10 @@ impl Router for SurfaceRouter<'_> {
                 },
             };
         }
-        if self.calls.shared.contains_key(&slot) {
+        if let Some(id) = self.calls.shared.get(&slot) {
+            if !self.waits.contains(id) {
+                self.waits.push(id.clone());
+            }
             return Routed::Pending;
         }
         self.send(request, Some(slot.1))
@@ -273,3 +417,7 @@ impl Router for SurfaceRouter<'_> {
 #[cfg(test)]
 #[path = "pending_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pending_deadline_tests.rs"]
+mod deadline_tests;

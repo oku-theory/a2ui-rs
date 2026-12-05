@@ -35,10 +35,6 @@ pub(crate) enum EvalFailure {
     /// An implementation refusing its arguments or input.
     Function { name: Quoted, reason: Quoted },
     /// A function that failed while running, reported without its own text.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the processor raises it from Plan 4b Task 4")
-    )]
     Execution,
     /// A regex pattern the A2UI dialect refuses.
     Regex { rule: &'static str, detail: Quoted },

@@ -10,7 +10,7 @@ use crate::{Catalog, CatalogSet, Error, FunctionRegistry, coerce};
 /// Catalog `id` declaring `echo` (called by `echo_callers`), `site`, `fmt`, `store`, the
 /// `agentOnly` `secret`, the `requiresUserActivation` `open`, the schema-only `ghost` and
 /// `lookup`, which has no implementation and an argument schema (`q` required, `n` default 5).
-fn declaring(id: &str, echo_callers: &str) -> Catalog {
+pub(crate) fn declaring(id: &str, echo_callers: &str) -> Catalog {
     let plain = json!({"type": "object"});
     load(v10(json!({"catalogId": id, "functions": {
         "echo": {"type": "object", "allowedCallers": echo_callers},

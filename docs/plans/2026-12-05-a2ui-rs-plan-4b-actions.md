@@ -578,3 +578,39 @@ A16. **Task 3 deviations.** (1) `NonJsonArgument` is dropped: a `serde_json::Num
     enclosing routed call like an unreported one (a `halted` counter beside the error count).
     (12) `EvalFailure::Agent` carries the code and reads `Call to the agent failed (<code>):
     <message>`. (13) A host applies `Evaluation.writes` only when `errors` is empty.
+A17. **Task 4 deviations.** (1) `MessageProcessor::new(catalogs, clock)` takes a required
+    `Arc<dyn Clock>`; `Clock: Debug + Send + Sync` (`now_iso8601`, `now_ms`). `FixedClock` is a
+    public type (a `Mutex<u64>`, because `AtomicU64::fetch_update` is renamed past the 1.88 MSRV)
+    and derives its ISO-8601 text from the milliseconds. (2) A3's `Result<Value, Error>` entry
+    point is `Evaluator::call_function(...) -> Called` (`Done`, `Pending`, `Invalid`, `Args`,
+    `Failed`), so the processor can tell a refused argument schema (`INVALID_FUNCTION_CALL`) from
+    a failed argument or function (`EXECUTION_ERROR`). `Error::is_index_outside_template` keeps
+    the `@index` message. (3) `PendingCalls::register` no longer reports `DUPLICATE` (it errors
+    only at the cap); the caller asks `refusal(id)` (`DISPOSED`, `NO_LISTENER`, `DUPLICATE`).
+    `forget` is removed as dead code: `end` (timeout, cancel, dispose) caches nothing, so nothing
+    needs forgetting; A16(10) is superseded. (4) `call_agent(surface, id, &Map, timeout)` takes
+    the call as a map (a non-object is unrepresentable); a call that cannot be sent settles
+    `DISPOSED`, `NO_LISTENER` or `DUPLICATE`, and `Err` is only an unknown surface or the pending
+    cap (`StateLimit`). No `Origin` yet: Task 5 adds it. (5) Args of an inbound
+    `callRendererFunction` that route park a `Run` (call, activation, ids waited on, kept by the
+    router as `waits`). An answered id resumes the run once none is left; an agent error or
+    `TIMEOUT` answers `EXECUTION_ERROR`; cancel, delete and dispose drop it silently. Runs are
+    capped at `max_pending_calls`; a run past it is answered with the `StateLimit` text.
+    (6) `with_default_timeout_ms(u64)`; no default deadline otherwise. (7) The "requires user
+    activation" refusal of A14 is deleted: catalog loading already demands `allowedCallers:
+    rendererOnly` of such a function (`UserActivation`), so the caller refusal always precedes
+    it; the activation flag still reaches nested renderer calls in the arguments.
+    (8) The Leptos design names `new(CatalogSet, Arc<dyn Clock>)`.
+A18. **Task 4 review outcomes.** (1) Calls an inbound run sends are abandoned (ended, and their
+    `callAgentFunction` dropped from the outcome) when the run does not park: an argument fails
+    after another was sent, or the run cap is reached. The run cap is checked in `attempt`, so a
+    capped run sends nothing. (2) Arguments of an inbound call evaluate as reactive: they share
+    and cache like a binding's calls until Task 5 adds `Origin` and gives runs their own. The
+    cache is bounded by `max_pending_calls` and evicts the oldest answer; a run waiting on more
+    distinct calls than that cap may re-ask an evicted one. Task 5 should keep a run's answers in
+    the `Run`. (3) Left as is: `Clock::now_iso8601` has no caller before Task 5 (the action
+    timestamp); `FixedClock` stays public because A8 shares it with sibling crates; `Clock`
+    keeps `Send + Sync` so a processor can cross threads. (4) A repeated inbound
+    `functionCallId` is not guarded: the protocol leaves it to the agent. (5) A failed run
+    leaves its sibling calls in flight: the agent still answers them and the answers are cached.
+    (6) `ARCHITECTURE.md` was condensed to hold the new modules inside 50 lines.

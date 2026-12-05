@@ -14,7 +14,10 @@ fn processor() -> MessageProcessor {
     let mut set = CatalogSet::new();
     set.insert(Catalog::from_json(&document, None, None).unwrap())
         .unwrap();
-    let mut processor = MessageProcessor::new(set);
+    let mut processor = MessageProcessor::new(
+        set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    );
     processor
         .handle_batch(&json!([{"version": "1.0", "createSurface": {
             "surfaceId": "s1", "catalogId": "c", "sendDataModel": true,

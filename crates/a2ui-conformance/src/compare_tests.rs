@@ -216,7 +216,10 @@ fn expect_error_compares_details_by_index_and_length() {
 }
 
 fn processed_create_with_theme() -> a2ui_runtime::Error {
-    let mut processor = a2ui_runtime::MessageProcessor::new(a2ui_runtime::CatalogSet::new());
+    let mut processor = a2ui_runtime::MessageProcessor::new(
+        a2ui_runtime::CatalogSet::new(),
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    );
     let batch = json!([{"version": "1.0", "createSurface": {"surfaceId": "s1", "theme": {}}}]);
     processor.handle_batch(&batch).unwrap_err()
 }

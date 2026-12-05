@@ -197,19 +197,6 @@ fn forget_surface_makes_its_binding_ask_again() {
 }
 
 #[test]
-fn forget_drops_one_settled_answer() {
-    let mut calls = PendingCalls::new(10);
-    let mut out = Vec::new();
-    ask(&mut calls, "s", "a", Mode::Reactive, &mut out);
-    calls.settle("a2ui-1", Ok(json!(1)));
-
-    calls.forget("s", &CallKey::of(&request("a")));
-    ask(&mut calls, "s", "a", Mode::Reactive, &mut out);
-
-    assert_that!(out).has_length(2);
-}
-
-#[test]
 fn settle_unknown_id_is_none() {
     let mut calls = PendingCalls::new(10);
 
@@ -246,7 +233,9 @@ fn settle_an_answer_already_cached_evicts_nothing() {
         let id = ids(&out).pop().unwrap_or_default();
         calls.settle(&id, Ok(json!(q)));
     }
-    calls.forget("s", &CallKey::of(&request("a")));
+    calls
+        .cache
+        .remove(&("s".to_owned(), CallKey::of(&request("a"))));
     ask(&mut calls, "s", "a", Mode::Reactive, &mut out);
     calls.settle("a2ui-3", Ok(json!("a")));
 
@@ -345,7 +334,7 @@ fn with_prefix_longest_is_accepted() {
 #[test]
 fn ids_skip_one_a_host_call_holds() {
     let mut calls = PendingCalls::new(10);
-    calls.register("a2ui-1", "s").unwrap();
+    calls.register("a2ui-1", "s", None).unwrap();
     let mut out = Vec::new();
 
     ask(&mut calls, "s", "a", Mode::Imperative, &mut out);
@@ -354,14 +343,12 @@ fn ids_skip_one_a_host_call_holds() {
 }
 
 #[test]
-fn register_duplicate_id_is_an_error() {
+fn holds_tells_whether_a_call_in_flight_has_the_id() {
     let mut calls = PendingCalls::new(10);
-    calls.register("x", "s").unwrap();
+    calls.register("x", "s", None).unwrap();
 
-    let error = calls.register("x", "s").unwrap_err();
-
-    assert_that!(error.to_string())
-        .is_equal_to("Call to the agent failed (DUPLICATE): The call id is in use".to_owned());
+    assert_that!(calls.holds("x")).is_true();
+    assert_that!(calls.holds("y")).is_false();
 }
 
 #[test]
@@ -381,21 +368,11 @@ fn limit_past_max_pending_is_a_failed_route() {
 }
 
 #[test]
-fn register_duplicate_id_on_a_full_table_is_a_duplicate() {
-    let mut calls = PendingCalls::new(1);
-    calls.register("x", "s").unwrap();
-
-    let error = calls.register("x", "s").unwrap_err();
-
-    assert_that!(error.to_string()).contains("DUPLICATE");
-}
-
-#[test]
 fn register_past_a_non_empty_cap_is_a_limit_error() {
     let mut calls = PendingCalls::new(1);
-    calls.register("x", "s").unwrap();
+    calls.register("x", "s", None).unwrap();
 
-    let error = calls.register("y", "s").unwrap_err();
+    let error = calls.register("y", "s", None).unwrap_err();
 
     assert_that!(error.to_string()).is_equal_to("pending calls limit of 1 exceeded".to_owned());
 }
@@ -404,7 +381,7 @@ fn register_past_a_non_empty_cap_is_a_limit_error() {
 fn register_past_max_pending_is_a_limit_error() {
     let mut calls = PendingCalls::new(0);
 
-    let error = calls.register("x", "s").unwrap_err();
+    let error = calls.register("x", "s", None).unwrap_err();
 
     assert_that!(error.to_string()).is_equal_to("pending calls limit of 0 exceeded".to_owned());
 }

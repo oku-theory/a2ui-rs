@@ -20,7 +20,11 @@ fn update(components: Vec<Value>) -> Value {
 
 /// A processor under `limits` holding `s1` on catalog `t`: `root` lists the `Text` `a`.
 fn processor(limits: StateLimits) -> MessageProcessor {
-    let mut processor = MessageProcessor::new(slot_catalogs()).with_state_limits(limits);
+    let mut processor = MessageProcessor::new(
+        slot_catalogs(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    )
+    .with_state_limits(limits);
     processor
         .handle(&message(json!({"version": V, "createSurface": {
             "surfaceId": "s1", "catalogId": "t", "sendDataModel": true,

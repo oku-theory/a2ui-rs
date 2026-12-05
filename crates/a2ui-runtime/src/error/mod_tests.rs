@@ -329,3 +329,12 @@ fn invalid_action_display_escapes_control_characters_in_the_reason() {
 
     assert_that!(error.to_string()).is_equal_to("Invalid action: no\\u{1b}[2J name".to_owned());
 }
+
+#[test]
+fn is_index_outside_template_is_true_only_for_that_failure() {
+    let index: Error = EvalFailure::IndexOutsideTemplate.into();
+    let other: Error = ProcessFailure::NonObjectRoot.into();
+
+    assert_that!(index.is_index_outside_template()).is_true();
+    assert_that!(other.is_index_outside_template()).is_false();
+}

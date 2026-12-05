@@ -16,8 +16,6 @@ pub(crate) enum ProcessFailure {
     SurfaceExists { id: Quoted },
     /// An update for a surface that does not exist.
     SurfaceNotFound { id: Quoted },
-    /// An action the processor reads but does not apply yet.
-    NotYetSupported { action: &'static str },
     /// An action that cannot be read, such as an event with no name.
     #[cfg_attr(
         not(test),
@@ -25,13 +23,6 @@ pub(crate) enum ProcessFailure {
     )]
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the processor setter raises it from Plan 4b Task 4"
-        )
-    )]
     InvalidCallIdPrefix,
     /// A message that would take the processor past one of its `StateLimits`.
     StateLimit { what: &'static str, limit: usize },
@@ -142,8 +133,7 @@ impl ProcessFailure {
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => Category::Integrity,
-            Self::NotYetSupported { .. }
-            | Self::StateLimit { .. }
+            Self::StateLimit { .. }
             | Self::NonObjectRoot
             | Self::InvalidAction { .. }
             | Self::InvalidCallIdPrefix
@@ -170,8 +160,7 @@ impl ProcessFailure {
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => ErrorCode::IntegrityError,
-            Self::NotYetSupported { .. }
-            | Self::StateLimit { .. }
+            Self::StateLimit { .. }
             | Self::NonObjectRoot
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
@@ -195,7 +184,6 @@ impl fmt::Display for ProcessFailure {
             Self::CatalogNotFound { id } => write!(f, "Catalog not found: {id}"),
             Self::SurfaceExists { id } => write!(f, "Surface '{id}' already exists"),
             Self::SurfaceNotFound { id } => write!(f, "Surface not found for message: {id}"),
-            Self::NotYetSupported { action } => write!(f, "Action '{action}' is not handled yet"),
             Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::InvalidCallIdPrefix => f.write_str(
                 "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",

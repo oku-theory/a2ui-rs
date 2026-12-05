@@ -190,6 +190,14 @@ impl Error {
         code
     }
 
+    /// Whether this error is an `@index` evaluated outside a template iteration.
+    pub(crate) fn is_index_outside_template(&self) -> bool {
+        matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(**failure, EvalFailure::IndexOutsideTemplate)
+        )
+    }
+
     /// The error a function implementation returns when it refuses its arguments or input.
     ///
     /// `name` and `reason` are quoted and capped like any agent string; the error is an

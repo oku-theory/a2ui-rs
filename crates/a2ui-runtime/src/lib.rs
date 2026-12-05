@@ -18,12 +18,14 @@
 //! [`MAX_EVALUATION_STEPS`] steps, its text within [`MAX_INTERPOLATED_BYTES`], with
 //! [`select_catalog`] and [`select_supported`]), [`DialectRegex`] (the A2UI regex dialect, within
 //! [`MAX_PATTERN_CHARS`], [`MAX_PROGRAM`] and [`MAX_VALUE_CHARS`]), and
+//! [`Clock`] (the time a processor reads, with [`FixedClock`] for tests), and
 //! [`MessageProcessor`] (applies messages to each [`Surface`], checked against a [`CatalogSet`]
 //! under [`ValidationRules`] within [`StateLimits`], returning an [`Outcome`] and reporting the
 //! renderer's capabilities and data models).
 
 mod bundle;
 mod catalog;
+mod clock;
 pub mod coerce;
 mod context;
 mod data;
@@ -51,6 +53,7 @@ pub use catalog::{
     AllowedCallers, Catalog, CatalogLookup, CatalogSet, ComponentDef, ComponentShape, Derivation,
     DeriveEntry, FunctionDef,
 };
+pub use clock::{Clock, FixedClock};
 pub use context::resolve_path;
 pub use data::{DataModel, Write};
 pub use detail::{Detail, DetailCode};

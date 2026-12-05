@@ -29,11 +29,6 @@ use super::*;
     "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
     (Category::Validation, ErrorCode::ValidationFailed)
 )]
-#[case::not_yet_supported(
-    ProcessFailure::NotYetSupported { action: "callRendererFunction" },
-    "Action 'callRendererFunction' is not handled yet",
-    (Category::Validation, ErrorCode::ValidationFailed)
-)]
 #[case::state_limit(
     ProcessFailure::StateLimit { what: "Surface", limit: 64 },
     "Surface limit of 64 exceeded",

@@ -7,26 +7,33 @@
 pub(crate) mod children;
 mod components;
 mod composition;
+#[cfg(test)]
+pub(crate) mod host_support;
 mod limits;
 mod outcome;
 mod reports;
 mod resolve;
+mod rpc;
 mod rules;
+mod settle;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod topology;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::catalog::CatalogSet;
+use crate::clock::Clock;
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{Evaluation, Evaluator, Scope};
 use crate::function::FunctionRegistry;
 use crate::message::{
     AgentMessage, CreateSurface, MessageLimits, UpdateComponents, UpdateDataModel,
 };
+use crate::rpc::PendingCalls;
 use crate::surface::Surface;
 
 pub use limits::StateLimits;
@@ -46,18 +53,27 @@ pub struct MessageProcessor {
     limits: MessageLimits,
     state_limits: StateLimits,
     rules: ValidationRules,
+    clock: Arc<dyn Clock>,
+    calls: PendingCalls,
+    runs: Vec<rpc::Run>,
 }
 
 impl MessageProcessor {
     /// A processor with no surface, checking against `catalogs` under default limits.
-    pub fn new(catalogs: CatalogSet) -> Self {
+    ///
+    /// It reads the time from `clock`, for the deadlines of its calls to the agent.
+    pub fn new(catalogs: CatalogSet, clock: Arc<dyn Clock>) -> Self {
+        let state_limits = StateLimits::default();
         Self {
             catalogs,
             functions: FunctionRegistry::new(),
             surfaces: BTreeMap::new(),
             limits: MessageLimits::default(),
-            state_limits: StateLimits::default(),
+            calls: PendingCalls::new(state_limits.max_pending_calls()),
+            state_limits,
             rules: ValidationRules::default(),
+            clock,
+            runs: Vec::new(),
         }
     }
 
@@ -69,7 +85,40 @@ impl MessageProcessor {
     /// This processor keeping its state within `limits`.
     pub fn with_state_limits(self, limits: StateLimits) -> Self {
         Self {
+            calls: self.calls.with_max_pending(limits.max_pending_calls()),
             state_limits: limits,
+            ..self
+        }
+    }
+
+    /// This processor ending a call to the agent after `timeout_ms` unless the call says so.
+    ///
+    /// By default a call waits for ever; [`MessageProcessor::expire`] ends the late ones.
+    pub fn with_default_timeout_ms(self, timeout_ms: u64) -> Self {
+        Self {
+            calls: self.calls.with_default_timeout_ms(Some(timeout_ms)),
+            ..self
+        }
+    }
+
+    /// This processor naming its calls to the agent `<prefix>-<n>` instead of `a2ui-<n>`.
+    ///
+    /// # Errors
+    ///
+    /// A validation error when `prefix` is empty, over 32 characters or outside `[A-Za-z0-9_.-]`.
+    pub fn with_call_id_prefix(self, prefix: &str) -> Result<Self, Error> {
+        Ok(Self {
+            calls: self.calls.with_prefix(prefix)?,
+            ..self
+        })
+    }
+
+    /// This processor sending calls to the agent when `routing`, else failing each `NO_LISTENER`.
+    ///
+    /// Routing is on by default; a host with no agent to send to turns it off.
+    pub fn with_agent_routing(self, routing: bool) -> Self {
+        Self {
+            calls: self.calls.with_routing(routing),
             ..self
         }
     }
@@ -85,6 +134,9 @@ impl MessageProcessor {
     }
 
     /// Applies one message under this processor's [`ValidationRules`].
+    ///
+    /// A `callRendererFunction` runs without a user activation: see
+    /// [`MessageProcessor::handle_with_activation`].
     ///
     /// # Errors
     ///
@@ -104,34 +156,63 @@ impl MessageProcessor {
         message: &AgentMessage,
         rules: ValidationRules,
     ) -> Result<Outcome, Error> {
+        self.apply(message, rules, false)
+    }
+
+    /// Applies one message, saying whether it arrived inside a user gesture.
+    ///
+    /// `user_activation` is what a `callRendererFunction` runs with.
+    ///
+    /// A `callRendererFunction` is always answered: the outcome holds one
+    /// `rendererFunctionResponse`, a refusal included, unless its arguments wait for the agent
+    /// (then the answer comes once the calls they wait for end). An `agentFunctionResponse` ends
+    /// the call it answers; one for no call in flight is ignored.
+    ///
+    /// # Errors
+    ///
+    /// As [`MessageProcessor::handle`].
+    pub fn handle_with_activation(
+        &mut self,
+        message: &AgentMessage,
+        user_activation: bool,
+    ) -> Result<Outcome, Error> {
+        self.apply(message, self.rules, user_activation)
+    }
+
+    /// Applies one message, its components checked under `rules`.
+    fn apply(
+        &mut self,
+        message: &AgentMessage,
+        rules: ValidationRules,
+        user_activation: bool,
+    ) -> Result<Outcome, Error> {
         match message {
             AgentMessage::CreateSurface(create) => self
                 .create_surface(create, rules)
-                .map_err(|error| error.with_surface(&create.surface_id)),
+                .map_err(|error| error.with_surface(&create.surface_id))
+                .map(|()| Outcome::default()),
             AgentMessage::UpdateComponents(update) => self
                 .update_components(update, rules)
-                .map_err(|error| error.with_surface(&update.surface_id)),
+                .map_err(|error| error.with_surface(&update.surface_id))
+                .map(|()| Outcome::default()),
             AgentMessage::UpdateDataModel(update) => self
                 .update_data_model(update)
-                .map_err(|error| error.with_surface(&update.surface_id)),
-            AgentMessage::DeleteSurface(delete) => {
-                self.surfaces.remove(&delete.surface_id);
-                Ok(())
-            }
-            // MVP: t-1710
+                .map_err(|error| error.with_surface(&update.surface_id))
+                .map(|()| Outcome::default()),
+            AgentMessage::DeleteSurface(delete) => Ok(self.delete_surface(&delete.surface_id)),
             AgentMessage::CallRendererFunction(call) => {
-                Err(Error::from(ProcessFailure::NotYetSupported {
-                    action: "callRendererFunction",
-                })
-                .with_function_call(&call.function_call_id))
+                Ok(self.call_renderer_function(call, user_activation))
             }
-            // MVP: t-1710
-            AgentMessage::AgentFunctionResponse(_) => Err(ProcessFailure::NotYetSupported {
-                action: "agentFunctionResponse",
-            }
-            .into()),
-        }?;
-        Ok(Outcome::default())
+            AgentMessage::AgentFunctionResponse(response) => Ok(self.settle_response(response)),
+        }
+    }
+
+    /// Removes the surface and ends its calls, which the outcome settles `CANCELLED`.
+    fn delete_surface(&mut self, id: &str) -> Outcome {
+        self.surfaces.remove(id);
+        let outcome = self.cancel_surface_calls(id);
+        self.calls.forget_surface(id);
+        outcome
     }
 
     /// Reads and applies a batch in order, stopping at the first error.

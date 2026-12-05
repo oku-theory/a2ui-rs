@@ -3,30 +3,28 @@
 Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or async; wasm32-ready.
 
 ## Modules
-- `error`: opaque `Error` (Snafu `Inner`, backtrace per variant; `process`, `evaluate`: boxed
-  failures), `Error::function`, `category()`, `code()`, boxed context (`detail`: `path`, ids,
-  `message_index`, `Detail` list, each stamped with the surface id); stable English.
-- `quoted`: `Quoted` input, escaped, capped; `reason!` joins fixed text and `Quoted` only.
+- `error`: opaque `Error` (Snafu `Inner`; `process`, `evaluate`: boxed failures), `function`,
+  `category()`, `code()`, boxed context (`detail`: `path`, ids, `message_index`, `Detail` list).
+- `quoted`: `Quoted` input, escaped, capped; `reason!` joins fixed text and `Quoted`.
 - `pointer`: the one RFC 6901 token codec (`escape_token`, `unescape_token`); `Pointer`: absolute,
   no empty segment, no `__proto__`/`constructor`/`prototype`, canonical indices up to 10 000.
 - `data`: `DataModel`, one JSON document per surface; stored `null` reads as absent and `set` of
   `null` deletes. `set` creates missing containers, validating the whole path first; each change
   returns a `Write` (path, previous value) whose `changes(watched)` compares values;
   `set_undoable`/`undo` restore the first changed slot exactly (created containers, list length).
-- `subscribe`: `Watchers<K>`; `notified(write, model)` lists the keys of observers whose pointer
-  value changed (exact path, ancestors, descendants). `context`: `resolve_path(path, scope)`.
+- `subscribe`: `Watchers<K>`; `notified(write, model)` lists observers whose pointer value changed
+  (exact path, ancestors, descendants). `context`: `resolve_path(path, scope)`.
 - `expression`: `parse_template` turns `${…}` templates into `Expr` parts (literal, path, call
   with named arguments); `\${` is literal; limits 10 000 characters, 1 000 parts, nesting 100.
 - `schema`: embedded v1.0 `common_types`, `agent_to_renderer`; `validate_common_type` (cached).
 - `function`: `FunctionRegistry`, `CallContext` (`interpolate`, `set_data`); `coerce`. `evaluate`:
-  `Evaluator::evaluate_routed`, `Scope`, `Router`/`Mode`/`Routed`; `call_route`: args → router.
-- `regex`: `DialectRegex`: nom `parse` (heap stack), `safety`, `compile` (≤ 4096), backward `vm`.
-- `rpc`: `CallFailure`, `CallKey`, `PendingCalls` (share, cache, ids). `keys`, `ident`. `validator`:
-  `jsonschema` 2020-12, offline. `catalog`: `Catalog`, `CatalogSet` (own ARCHITECTURE.md).
-- `bundle`, `walk`, `ref_pointer`, `target`, `position`, `check`: `$ref` bundling, walking, v1.0
-  `$ref` rules (self, `catalog.json`, `common_types.json`; no anchor or inner `$id`).
+  `evaluate_routed`, `call_function`, `Scope`, `Router`/`Mode`/`Routed`; `call_route`.
+- `regex`: `DialectRegex`: nom `parse`, `safety`, `compile` (≤ 4096), backward `vm`.
+  `rpc`: `CallFailure`, `CallKey`, `PendingCalls` (share, cache, ids, deadlines).
+  `clock`: `Clock`, `FixedClock`. `keys`, `ident`. `validator`: `jsonschema` 2020-12. `catalog`: own doc.
+- `bundle`, `walk`, `ref_pointer`, `target`, `position`, `check`: `$ref` bundling, v1.0 rules.
 - `limits`: caps on agent JSON (64 levels, 128 KiB per pattern, nodes, calls, 256-byte keys, 4 KiB
-  `$ref`s), node weight (64 bytes of text a node); `expand` follows `$ref`s, rejects cycles, depth.
+  `$ref`s), node weight; `expand` follows `$ref`s, rejects cycles, depth.
 - `message`: `AgentMessage::parse`/`from_json` check `MessageLimits` (1 MiB; text by `len`, values
   by escape-free estimate), then `envelope` (object, one action, "1.0"), `values` (`check_depth`:
   components, `dataModel`, `value`, call `args`, 50 containers), `schema` (action's branch,
@@ -43,7 +41,9 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   > 50), `composition` (`allowedParents`/`allowedChildren` of reachable edges with an end in the
   message or newly reached; `root` under `Surface`). `ValidationRules` (strict default),
   `StateLimits`; `handle_batch` stamps `message_index`; non-object data root refused; `Outcome`
-  (`outbound`, `settled`, `errors`; `merge`; an `Err` drops it); `evaluate`; `reports`.
+  (`outbound`, `settled`, `errors`; `merge`; an `Err` drops it); `evaluate`; `reports`. `rpc`:
+  inbound `callRendererFunction` (args that route park a `Run`); `settle`: `call_agent`,
+  responses, `expire`, `cancel_surface_calls`, `dispose`.
 
 ## Dependencies
 `snafu`, `serde_json`, `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema`

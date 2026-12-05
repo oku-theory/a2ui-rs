@@ -13,7 +13,10 @@ fn message(value: Value) -> AgentMessage {
 
 /// A processor holding catalogs `a` and `b`, with surface `main` on `a`.
 fn widgets() -> MessageProcessor {
-    let mut processor = MessageProcessor::new(catalog_set());
+    let mut processor = MessageProcessor::new(
+        catalog_set(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
     processor
         .handle(&message(json!({"version": V,
             "createSurface": {"surfaceId": "main", "catalogId": "a"}})))
@@ -68,7 +71,10 @@ fn refused_second_component_stores_nothing() {
 
 #[test]
 fn create_surface_components_are_checked_and_stored() {
-    let mut processor = MessageProcessor::new(catalog_set());
+    let mut processor = MessageProcessor::new(
+        catalog_set(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
     let text = json!({"id": "root", "component": "Text", "text": "x"});
 
     processor
@@ -81,7 +87,10 @@ fn create_surface_components_are_checked_and_stored() {
 
 #[test]
 fn create_surface_refused_component_creates_nothing() {
-    let mut processor = MessageProcessor::new(catalog_set());
+    let mut processor = MessageProcessor::new(
+        catalog_set(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
 
     let error = processor
         .handle(&message(json!({"version": V, "createSurface": {
@@ -108,7 +117,10 @@ fn handle_with_rules_applies_to_one_call() {
 
 #[test]
 fn handle_batch_with_rules_applies_to_each_message() {
-    let mut processor = MessageProcessor::new(catalog_set());
+    let mut processor = MessageProcessor::new(
+        catalog_set(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
     let batch = json!([
         {"version": V, "createSurface": {"surfaceId": "main", "catalogId": "a"}},
         {"version": V, "updateComponents": {"surfaceId": "main",
@@ -148,7 +160,10 @@ fn refused_replacement_keeps_the_stored_components_and_order() {
 
 #[test]
 fn batch_component_error_keeps_its_pointer_detail() {
-    let mut processor = MessageProcessor::new(catalog_set());
+    let mut processor = MessageProcessor::new(
+        catalog_set(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
     let batch = json!([
         {"version": V, "createSurface": {"surfaceId": "main", "catalogId": "a"}},
         {"version": V, "updateComponents": {"surfaceId": "main",

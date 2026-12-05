@@ -15,7 +15,7 @@ fn processor(ids: &[&str]) -> MessageProcessor {
             .insert(load(v10(json!({"catalogId": id}))).unwrap())
             .unwrap();
     }
-    MessageProcessor::new(catalogs)
+    MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
 }
 
 /// Applies the message `value`.
@@ -54,7 +54,8 @@ fn capabilities_with_inline_catalogs_is_standalone() {
     let mut catalogs = CatalogSet::new();
     catalogs.insert(load(document).unwrap()).unwrap();
 
-    let report = MessageProcessor::new(catalogs).capabilities_with_inline_catalogs();
+    let report = MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
+        .capabilities_with_inline_catalogs();
 
     assert_that!(report).is_equal_to(json!({"1.0": {
         "supportedCatalogIds": ["cat-v10"],
@@ -72,7 +73,8 @@ fn capabilities_with_inline_catalogs_omits_empty_parts() {
     let mut catalogs = CatalogSet::new();
     catalogs.insert(load(document).unwrap()).unwrap();
 
-    let report = MessageProcessor::new(catalogs).capabilities_with_inline_catalogs();
+    let report = MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
+        .capabilities_with_inline_catalogs();
 
     assert_that!(report["1.0"]["inlineCatalogs"].clone())
         .is_equal_to(json!([{"catalogId": "c", "protocolVersion": "1.0"}]));

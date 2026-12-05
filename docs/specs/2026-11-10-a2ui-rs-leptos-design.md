@@ -93,7 +93,7 @@ One concept per module:
 - `surface`: `Surface` = id → component map (JSON objects until Plan 5's `ComponentNode`), catalog
   id (no default), `sendDataModel`, metadata, `DataModel`; buffering until `root` exists only under
   `allow_missing_root`.
-- `processor`: `MessageProcessor::new(CatalogSet)`, `handle(&msg) -> Result<Outcome, Error>` and
+- `processor`: `MessageProcessor::new(CatalogSet, Arc<dyn Clock>)`, `handle(&msg) -> Result<Outcome, Error>` and
   `handle_batch` (stops at the first error, stamped with its `message_index`); a refused message
   changes nothing, an oversized data model write is undone. `StateLimits` cap surfaces (64),
   components (10 000 per surface and per message) and data model nodes (100 000). `Outcome` gains

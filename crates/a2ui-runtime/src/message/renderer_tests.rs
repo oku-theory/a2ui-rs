@@ -113,7 +113,10 @@ fn recursion_error_writes_only_surface_id() {
 
 /// The error `MessageProcessor` raises on the last of `messages`, with no catalog loaded.
 fn processed(messages: &[Value]) -> Error {
-    let mut processor = crate::MessageProcessor::new(crate::CatalogSet::new());
+    let mut processor = crate::MessageProcessor::new(
+        crate::CatalogSet::new(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    );
     let limits = MessageLimits::default();
     let (last, first) = messages.split_last().expect("one message at least");
     for message in first {
@@ -167,7 +170,8 @@ fn unallowed_parent_writes_the_validation_shape() {
     .unwrap();
     let mut catalogs = crate::CatalogSet::new();
     catalogs.insert(catalog).unwrap();
-    let mut processor = crate::MessageProcessor::new(catalogs);
+    let mut processor =
+        crate::MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()));
     let create = json!({"version": "1.0", "createSurface": {"surfaceId": "s1",
         "catalogId": "custom", "components": [{"id": "root", "component": "ColumnHeader"}]}});
     let message = AgentMessage::from_json(&create, &MessageLimits::default()).unwrap();

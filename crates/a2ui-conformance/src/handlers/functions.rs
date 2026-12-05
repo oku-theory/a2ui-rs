@@ -120,7 +120,11 @@ fn on_surface(
     assert_known_keys(surface, &SURFACE_KEYS, at)?;
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
-    let mut processor = MessageProcessor::new(loaded.set).with_functions(basic_functions(at)?);
+    let mut processor = MessageProcessor::new(
+        loaded.set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_functions(basic_functions(at)?);
     let mut create = json!({"surfaceId": SURFACE_ID});
     if let Some(id) = surface.get("catalogId") {
         create["catalogId"] = id.clone();

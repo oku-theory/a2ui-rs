@@ -7,6 +7,7 @@
 mod budget;
 mod call;
 mod call_route;
+mod entry;
 mod route;
 mod scope;
 mod select;
@@ -28,6 +29,7 @@ use crate::pointer::Pointer;
 use budget::Budget;
 use route::NoRoute;
 
+pub(crate) use entry::{Called, Request};
 pub(crate) use route::not_routed;
 pub use route::{AgentRequest, Mode, Routed, Router};
 pub use scope::Scope;

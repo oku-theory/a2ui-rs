@@ -20,7 +20,7 @@ fn assert_empty(outcome: &Outcome) {
 fn processor() -> MessageProcessor {
     let mut catalogs = CatalogSet::new();
     catalogs.insert(load(v10(json!({}))).unwrap()).unwrap();
-    MessageProcessor::new(catalogs)
+    MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
 }
 
 /// The message `value` reads as.
@@ -374,28 +374,6 @@ fn state_limits_refuse_an_oversized_initial_data_model() {
     assert_that!(processor.surface("main").is_none()).is_true();
 }
 
-#[rstest]
-#[case::call_renderer_function(
-    json!({"callRendererFunction": {"functionCallId": "f1",
-        "callFunction": {"@call": "f", "catalogId": "c"}}}),
-    "Action 'callRendererFunction' is not handled yet"
-)]
-#[case::agent_function_response(
-    json!({"agentFunctionResponse": {"functionCallId": "f1", "value": 1}}),
-    "Action 'agentFunctionResponse' is not handled yet"
-)]
-fn function_messages_are_not_handled_yet(#[case] mut body: Value, #[case] text: &str) {
-    body["version"] = json!(V);
-    let mut processor = processor();
-    processor.handle(&create("main")).unwrap();
-
-    let error = processor.handle(&message(body)).unwrap_err();
-
-    let class = (Category::Validation, ErrorCode::ValidationFailed);
-    assert_error(&error, class, text, None, None);
-    assert_that!(ids(&processor)).is_equal_to(vec!["main".to_owned()]);
-}
-
 #[test]
 fn catalogs_reads_back_the_set() {
     let processor = processor();
@@ -445,7 +423,9 @@ fn evaluate_uses_surface_default_and_data() {
     catalogs.insert(evaluate_support::catalog("d")).unwrap();
     let mut functions = FunctionRegistry::new();
     evaluate_support::bind(&mut functions, &evaluate_support::catalog("d"));
-    let mut processor = MessageProcessor::new(catalogs).with_functions(functions);
+    let mut processor =
+        MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
+            .with_functions(functions);
     processor
         .handle(&message(json!({"version": V, "createSurface": {
             "surfaceId": "main", "catalogId": "d", "dataModel": {"n": 3}}})))
