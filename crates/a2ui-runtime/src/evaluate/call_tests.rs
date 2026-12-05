@@ -73,9 +73,12 @@ fn nested_call_does_not_inherit_catalog() {
 }
 
 #[test]
-fn call_unknown_function_is_an_expression_error() {
+fn call_undeclared_function_without_a_router_is_an_expression_error() {
     let error = failed(at_root(json!({"@call": "nope"}), Some("c")));
-    assert_expression_error(&error, "Function 'nope' is not defined in catalog 'c'");
+    assert_expression_error(
+        &error,
+        "Function 'nope' has no renderer implementation and no agent route",
+    );
 }
 
 #[test]
@@ -102,11 +105,11 @@ fn call_requiring_activation_with_it_runs() {
 }
 
 #[test]
-fn call_schema_only_function_is_not_implemented() {
+fn call_schema_only_function_without_a_router_is_not_routed() {
     let error = failed(at_root(json!({"@call": "ghost"}), Some("c")));
     assert_expression_error(
         &error,
-        "Function 'ghost' of catalog 'c' has no renderer implementation",
+        "Function 'ghost' has no renderer implementation and no agent route",
     );
 }
 

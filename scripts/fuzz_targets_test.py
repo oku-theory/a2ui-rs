@@ -119,6 +119,14 @@ class SeedsTest(unittest.TestCase):
         self.assertEqual(len(parts), 3)
         self.assertIn("catalogId", json.loads(parts[2]))
 
+    def test_seeds_routed_evaluate_value_then_script(self):
+        found = seeds("routed_evaluate")
+        self.assertGreater(len(found), 1)
+        for seed in found:
+            value, script = seed.split(b"\0", 1)
+            json.loads(value)
+            self.assertTrue(script)
+
     def test_seeds_regex_match_pattern_then_value(self):
         for seed in seeds("regex_match"):
             with self.subTest(seed=seed[:40]):

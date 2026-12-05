@@ -1,14 +1,14 @@
-//! Function calls: catalog selection, policy checks, arguments, `@index` and templates.
+//! Function calls: catalog selection, policy checks, local runs, `@index` and templates.
 
 use serde_json::{Map, Value};
 use snafu::OptionExt;
 
 use super::{Frame, MAX_EVALUATION_DEPTH, Walk, budget};
-use crate::catalog::{AllowedCallers, Catalog};
+use crate::catalog::{AllowedCallers, Catalog, FunctionDef};
 use crate::coerce;
 use crate::error::{CallShapeSnafu, Error, EvalFailure, ProcessFailure};
 use crate::expression::Expr;
-use crate::function::{Args, CallContext, Interpolate};
+use crate::function::{Args, CallContext, Implementation, Interpolate};
 use crate::keys::CALL_KEY;
 use crate::quoted::{Quoted, reason};
 
@@ -19,7 +19,7 @@ const INDEX: &str = "@index";
 
 /// The unevaluated arguments of a call.
 #[derive(Clone, Copy)]
-enum Arguments<'v> {
+pub(super) enum Arguments<'v> {
     /// The `args` object of a JSON call, if it has one.
     Json(Option<&'v Map<String, Value>>),
     /// The arguments of a template call, whose nested calls run in `catalog`.
@@ -87,7 +87,10 @@ impl<'w> Walk<'w> {
         }
     }
 
-    /// Resolves `name` in `own` else the surface default, checks its policy, then runs it.
+    /// Resolves `name`, checks the policy its declaration sets, then runs it locally or routes it.
+    ///
+    /// A function the catalog does not declare has no implementation the renderer may trust:
+    /// whatever the registry holds under its name is ignored and the call routes.
     fn run(
         &mut self,
         name: &str,
@@ -95,60 +98,81 @@ impl<'w> Walk<'w> {
         args: Arguments<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let catalog = self.resolve(name, own)?;
+        let catalog = self.catalog(name, own)?;
+        let function = catalog.function(name);
+        if let Some(function) = function {
+            self.policy(name, function)?;
+        }
+        let evaluator = self.frame.evaluator;
+        let implementation =
+            function.and_then(|_| evaluator.functions.implementation(catalog.id(), name));
+        match implementation {
+            Some(implementation) => self.local(implementation, catalog, args, depth),
+            None => self.route(catalog, function, name, args, depth),
+        }
+    }
+
+    /// `implementation` run on the evaluated `args`, unless an argument waits for the agent.
+    fn local(
+        &mut self,
+        implementation: &Implementation,
+        catalog: &Catalog,
+        args: Arguments<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let pending = self.pending;
         let args = self.arguments(args, depth);
-        let Frame {
-            evaluator, scope, ..
-        } = self.frame;
-        // MVP: t-1710 (a schema-only function becomes a callAgentFunction)
-        let implementation = evaluator
-            .functions
-            .implementation(catalog.id(), name)
-            .ok_or_else(|| EvalFailure::NotImplemented {
-                catalog: catalog.id().into(),
-                name: name.into(),
-            })?;
+        if self.pending > pending {
+            return Ok(Value::Null);
+        }
         let frame = self.frame;
+        let scope = frame.scope;
         let mut context = CallContext::new(
             scope.user_activation(),
             scope.surface_id(),
             catalog.id(),
             depth,
             &frame,
+            &frame,
         );
         implementation(&args, &mut context)
     }
 
-    /// The catalog `name` resolves in, once its `FunctionDef`'s policy allows the call.
+    /// The catalog `name` resolves in: `own`, else the surface default.
     ///
     /// # Errors
     ///
-    /// No catalog selected or loaded, no such function, an `agentOnly` function, or one
-    /// requiring a user activation the scope does not hold.
-    fn resolve(&self, name: &str, own: Option<&str>) -> Result<&'w Catalog, Error> {
+    /// No catalog selected, or the one selected is not loaded.
+    fn catalog(&self, name: &str, own: Option<&str>) -> Result<&'w Catalog, Error> {
         let Frame {
             evaluator, scope, ..
         } = self.frame;
-        let surface = scope.surface_id();
-        let id = select_catalog(own, scope.default_catalog(), surface, "function", name)?;
-        let catalog = evaluator
+        let id = select_catalog(
+            own,
+            scope.default_catalog(),
+            scope.surface_id(),
+            "function",
+            name,
+        )?;
+        Ok(evaluator
             .catalogs
             .get(id)
-            .ok_or_else(|| ProcessFailure::CatalogNotFound { id: id.into() })?;
-        let function = catalog
-            .function(name)
-            .ok_or_else(|| EvalFailure::UnknownFunction {
-                catalog: id.into(),
-                name: name.into(),
-            })?;
-        // MVP: t-1710 (agentOnly functions are reached through the RPC route)
+            .ok_or_else(|| ProcessFailure::CatalogNotFound { id: id.into() })?)
+    }
+
+    /// Whether the renderer may call `function` from this scope.
+    ///
+    /// # Errors
+    ///
+    /// An `agentOnly` function, or one requiring a user activation the scope does not hold.
+    fn policy(&self, name: &str, function: &FunctionDef) -> Result<(), Error> {
         if function.allowed_callers() == AllowedCallers::AgentOnly {
             return Err(EvalFailure::RendererForbidden { name: name.into() }.into());
         }
-        if function.requires_user_activation() && !scope.user_activation() {
+        if function.requires_user_activation() && !self.frame.scope.user_activation() {
             return Err(EvalFailure::ActivationRequired { name: name.into() }.into());
         }
-        Ok(catalog)
+        Ok(())
     }
 
     /// The template item's position plus the integral `offset` argument (default 0).
@@ -163,7 +187,7 @@ impl<'w> Walk<'w> {
     }
 
     /// Each argument evaluated, a failed one `null` with its error recorded.
-    fn arguments(&mut self, args: Arguments<'_>, depth: usize) -> Args {
+    pub(super) fn arguments(&mut self, args: Arguments<'_>, depth: usize) -> Args {
         let mut values = Args::new();
         match args {
             Arguments::Json(None) => {}
@@ -244,6 +268,8 @@ impl Interpolate for Frame<'_> {
         let mut walk = Walk {
             frame: *self,
             errors: Vec::new(),
+            pending: 0,
+            halted: 0,
         };
         let value = walk.expr(part, catalog_id, depth);
         if self.budget.exhausted() {

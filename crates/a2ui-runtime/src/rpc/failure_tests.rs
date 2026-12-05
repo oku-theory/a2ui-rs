@@ -34,3 +34,12 @@ fn call_failure_rpc_codes_are_the_protocol_spellings() {
     assert_that!(CallFailure::DUPLICATE).is_equal_to("DUPLICATE");
     assert_that!(CallFailure::NO_LISTENER).is_equal_to("NO_LISTENER");
 }
+
+#[test]
+fn call_failure_as_error_is_an_expression_error_with_its_message() {
+    let error = CallFailure::new("NOT_FOUND", "no such record").error();
+
+    assert_that!(error.code()).is_equal_to(crate::ErrorCode::ExpressionError);
+    assert_that!(error.to_string())
+        .is_equal_to("Call to the agent failed (NOT_FOUND): no such record".to_owned());
+}

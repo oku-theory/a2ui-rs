@@ -10,14 +10,18 @@ use crate::quoted::Quoted;
 pub(crate) enum EvalFailure {
     /// An implementation bound to a name its catalog does not declare.
     UndeclaredFunction { catalog: Quoted, name: Quoted },
-    /// A call naming a function its catalog does not define.
-    UnknownFunction { catalog: Quoted, name: Quoted },
     /// A call from the renderer to an `agentOnly` function.
     RendererForbidden { name: Quoted },
     /// A call to a function that needs a user activation the scope does not hold.
     ActivationRequired { name: Quoted },
-    /// A declared function with no implementation bound.
-    NotImplemented { catalog: Quoted, name: Quoted },
+    /// A function with no implementation, called where nothing can route it to the agent.
+    NotRouted { name: Quoted },
+    /// Resolved arguments of a declared function that break its argument schema.
+    ArgsInvalid { name: Quoted, violation: Quoted },
+    /// A data model write from a binding, which only an action may make.
+    WriteInBinding,
+    /// A call to the agent that failed, as the agent or the renderer said so.
+    Agent { code: Quoted, message: Quoted },
     /// An `@index` outside a template iteration.
     IndexOutsideTemplate,
     /// A value nested past the evaluation depth limit.
@@ -46,10 +50,12 @@ impl EvalFailure {
         match self {
             Self::UndeclaredFunction { .. } | Self::UnsupportedCatalog { .. } => Category::Catalog,
             Self::Depth { .. } | Self::Steps { .. } => Category::Recursion,
-            Self::UnknownFunction { .. }
-            | Self::RendererForbidden { .. }
+            Self::RendererForbidden { .. }
             | Self::ActivationRequired { .. }
-            | Self::NotImplemented { .. }
+            | Self::NotRouted { .. }
+            | Self::ArgsInvalid { .. }
+            | Self::WriteInBinding
+            | Self::Agent { .. }
             | Self::IndexOutsideTemplate
             | Self::Function { .. }
             | Self::Output { .. }
@@ -65,10 +71,12 @@ impl EvalFailure {
                 ErrorCode::CatalogError
             }
             Self::Depth { .. } | Self::Steps { .. } => ErrorCode::RecursionLimitExceeded,
-            Self::UnknownFunction { .. }
-            | Self::RendererForbidden { .. }
+            Self::RendererForbidden { .. }
             | Self::ActivationRequired { .. }
-            | Self::NotImplemented { .. }
+            | Self::NotRouted { .. }
+            | Self::ArgsInvalid { .. }
+            | Self::WriteInBinding
+            | Self::Agent { .. }
             | Self::IndexOutsideTemplate
             | Self::Function { .. }
             | Self::Output { .. }
@@ -87,19 +95,25 @@ impl fmt::Display for EvalFailure {
                     "Function '{name}' is not declared by catalog '{catalog}'"
                 )
             }
-            Self::UnknownFunction { catalog, name } => {
-                write!(f, "Function '{name}' is not defined in catalog '{catalog}'")
-            }
             Self::RendererForbidden { name } => {
                 write!(f, "Function '{name}' cannot be called by renderer")
             }
             Self::ActivationRequired { name } => {
                 write!(f, "Function '{name}' requires user activation")
             }
-            Self::NotImplemented { catalog, name } => write!(
+            Self::NotRouted { name } => write!(
                 f,
-                "Function '{name}' of catalog '{catalog}' has no renderer implementation"
+                "Function '{name}' has no renderer implementation and no agent route"
             ),
+            Self::ArgsInvalid { name, violation } => {
+                write!(f, "Validation failed for function '{name}': {violation}")
+            }
+            Self::WriteInBinding => {
+                f.write_str("A data model write is only allowed from an action")
+            }
+            Self::Agent { code, message } => {
+                write!(f, "Call to the agent failed ({code}): {message}")
+            }
             Self::IndexOutsideTemplate => f.write_str(
                 "@index function can only be evaluated inside a collection template iteration \
                  scope.",

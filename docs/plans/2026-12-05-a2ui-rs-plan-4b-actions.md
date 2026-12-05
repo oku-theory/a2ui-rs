@@ -555,3 +555,26 @@ A15. **Tooling.** Task 3 adds the `routed_evaluate` fuzz target (`fuzz/Cargo.tom
     `fuzz/fuzz_targets/`, AGENTS.md `just fuzz` list). `evaluate/call.rs` (262 lines) gets a
     `call_route.rs` split in Task 3; `processor/mod.rs` (323) delegates to `processor/{rpc,
     actions}.rs`. Task 2's compile counter is a `#[cfg(test)]` counter in `catalog`.
+A16. **Task 3 deviations.** (1) `NonJsonArgument` is dropped: a `serde_json::Number` is always
+    finite, so no resolved argument can be non-JSON and the variant could never be built; the
+    `.nan`/`.inf` conformance case (the YAML load turns them into `null`) is a harness matter for
+    Task 6-8. (2) The pending cap reuses `ProcessFailure::StateLimit` (`pending calls limit of N
+    exceeded`, `VALIDATION_FAILED`) for a call past `StateLimits::max_pending_calls` (default 1000);
+    a settled answer past the same cap evicts a cached one. (3) An unknown catalog keeps 4a's
+    `CATALOG_NOT_FOUND` code (A13 says `CATALOG_ERROR`; the message is unchanged and the error
+    stops the call unrouted either way). (4) The mode is derived from `Scope::is_imperative()`,
+    not stored beside the router. (5) Only an implementation bound to a function the live catalog
+    declares runs locally; an undeclared name always routes, so `EvalFailure::UnknownFunction` is
+    deleted with `NotImplemented`. (6) `PendingCalls` carries the validated id prefix
+    (`InvalidCallIdPrefix`) and the routing flag (`NO_LISTENER`); the processor setters
+    `with_call_id_prefix` and `with_agent_routing` arrive with Task 4, which owns the field (A5).
+    `PendingCalls` and `InvalidCallIdPrefix` carry a temporary `dead_code` expectation until then.
+    (7) Imperative calls carry no origin or deadline yet: Tasks 4 and 5 add them with their users.
+    (8) The tests of Step 1 live in `evaluate/call_route_tests.rs` (A15's split), not
+    `routed_tests.rs`. (9) Ids are `<prefix>-<n>`; a host prefix replaces `a2ui`. (10) The cache
+    evicts the answer that settled first; a cached failure stays (reported) until the processor
+    calls `forget` or `forget_surface`, so Task 4 forgets timed-out and cancelled calls.
+    `register` reports `DUPLICATE` before the cap. (11) A reported failed argument stops the
+    enclosing routed call like an unreported one (a `halted` counter beside the error count).
+    (12) `EvalFailure::Agent` carries the code and reads `Call to the agent failed (<code>):
+    <message>`. (13) A host applies `Evaluation.writes` only when `errors` is empty.

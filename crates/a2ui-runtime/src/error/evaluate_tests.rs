@@ -10,11 +10,6 @@ use crate::error::Error;
     "Function 'nope' is not declared by catalog 'c'",
     (Category::Catalog, ErrorCode::CatalogError)
 )]
-#[case::unknown(
-    EvalFailure::UnknownFunction { catalog: "c".into(), name: "f".into() },
-    "Function 'f' is not defined in catalog 'c'",
-    (Category::Expression, ErrorCode::ExpressionError)
-)]
 #[case::renderer_forbidden(
     EvalFailure::RendererForbidden { name: "f".into() },
     "Function 'f' cannot be called by renderer",
@@ -25,9 +20,24 @@ use crate::error::Error;
     "Function 'openUrl' requires user activation",
     (Category::Expression, ErrorCode::ExpressionError)
 )]
-#[case::not_implemented(
-    EvalFailure::NotImplemented { catalog: "c".into(), name: "f".into() },
-    "Function 'f' of catalog 'c' has no renderer implementation",
+#[case::not_routed(
+    EvalFailure::NotRouted { name: "f".into() },
+    "Function 'f' has no renderer implementation and no agent route",
+    (Category::Expression, ErrorCode::ExpressionError)
+)]
+#[case::args_invalid(
+    EvalFailure::ArgsInvalid { name: "f".into(), violation: "n: not an integer".into() },
+    "Validation failed for function 'f': n: not an integer",
+    (Category::Expression, ErrorCode::ExpressionError)
+)]
+#[case::write_in_binding(
+    EvalFailure::WriteInBinding,
+    "A data model write is only allowed from an action",
+    (Category::Expression, ErrorCode::ExpressionError)
+)]
+#[case::agent(
+    EvalFailure::Agent { code: "TIMEOUT".into(), message: "rate feed offline".into() },
+    "Call to the agent failed (TIMEOUT): rate feed offline",
     (Category::Expression, ErrorCode::ExpressionError)
 )]
 #[case::index_outside_template(

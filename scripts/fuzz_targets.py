@@ -12,6 +12,7 @@ the catalog; validate_component a component, then a default catalog id; parse_th
 component, [a default catalog id,] then the catalog. template_parse gets each string holding
 `${`, pointer_parse each `@path` value and each string starting with `/`. message_parse takes
 one message as JSON text: each message of the basic catalog's examples and one per action.
+routed_evaluate takes a component, then script bytes answering its routed calls.
 regex_match takes a pattern, then a value: the protocol's regex examples and patterns a
 backtracking engine takes exponential time on.
 """
@@ -36,6 +37,8 @@ TARGETS = {
     "message_parse": (1100000, 2),
     # A 256-code-point pattern and a value past the 4096-code-point cap, in 4-byte code points.
     "regex_match": (20480, 1),
+    # A value of the evaluator's reach (10 000 steps) and a script byte per routed call.
+    "routed_evaluate": (262144, 2),
 }
 BASIC = "vendor/a2ui/catalogs/basic/v1/catalog.json"
 # An id no catalog has, so a nested call's catalog is not found.
@@ -215,6 +218,11 @@ def seeds(target):
         return example_messages() + action_messages()
     if target == "regex_match":
         return regex_pairs()
+    if target == "routed_evaluate":
+        script = bytes([1, 0, 1, 2, 3, 0, 1])
+        return [value + b"\0" + script for value in components()] + [
+            b'{"@call":"remote","args":{"v":{"@call":"inner"}}}\0' + script
+        ]
     names = files("vendor/a2ui/catalogs/basic/v1/examples/*.json")
     names += files("vendor/a2ui/conformance/test_data/catalogs/*.json")
     names += files("vendor/a2ui/specification/v1_0/test/cases/*.json")

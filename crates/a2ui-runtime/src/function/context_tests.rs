@@ -35,12 +35,13 @@ fn interpolate_index_stays_catalogless() {
 }
 
 #[test]
-fn interpolate_unknown_function_names_it() {
+fn interpolate_undeclared_function_is_not_routed_and_names_it() {
     let error = failed(interpolated("a ${noSuchFn()} b"));
 
     assert_that!(error.code()).is_equal_to(ErrorCode::ExpressionError);
-    assert_that!(error.to_string())
-        .is_equal_to("Function 'noSuchFn' is not defined in catalog 'd'".to_owned());
+    assert_that!(error.to_string()).is_equal_to(
+        "Function 'noSuchFn' has no renderer implementation and no agent route".to_owned(),
+    );
 }
 
 #[test]

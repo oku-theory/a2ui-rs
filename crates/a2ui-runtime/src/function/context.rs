@@ -16,6 +16,16 @@ pub(crate) trait Interpolate {
     -> Result<serde_json::Value, Error>;
 }
 
+/// Records the writes of [`CallContext::set_data`]; the evaluator implements it.
+pub(crate) trait WriteSink {
+    /// Records `value` for `path`, resolved against the scope's base.
+    ///
+    /// # Errors
+    ///
+    /// An `EXPRESSION_ERROR` outside an action, or the error of a path that does not resolve.
+    fn set(&self, path: &str, value: serde_json::Value) -> Result<(), Error>;
+}
+
 /// The call an implementation runs in: its surface, catalog and user activation.
 pub struct CallContext<'a> {
     user_activation: bool,
@@ -23,6 +33,7 @@ pub struct CallContext<'a> {
     catalog_id: &'a str,
     depth: usize,
     evaluator: &'a dyn Interpolate,
+    sink: &'a dyn WriteSink,
 }
 
 impl fmt::Debug for CallContext<'_> {
@@ -44,6 +55,7 @@ impl<'a> CallContext<'a> {
         catalog_id: &'a str,
         depth: usize,
         evaluator: &'a dyn Interpolate,
+        sink: &'a dyn WriteSink,
     ) -> Self {
         Self {
             user_activation,
@@ -51,6 +63,7 @@ impl<'a> CallContext<'a> {
             catalog_id,
             depth,
             evaluator,
+            sink,
         }
     }
 
@@ -67,6 +80,19 @@ impl<'a> CallContext<'a> {
     /// The id of the catalog the call resolved in.
     pub fn catalog_id(&self) -> &str {
         self.catalog_id
+    }
+
+    /// Asks the host to set the data model at `path` to `value`, once the call's step ends.
+    ///
+    /// A relative `path` starts at the template item the call evaluates in. The write reaches
+    /// the host in [`crate::Evaluation::writes`], in the order functions asked for them.
+    ///
+    /// # Errors
+    ///
+    /// An `EXPRESSION_ERROR` when the evaluation is not an action step (a binding or check
+    /// never writes), or the error of a malformed path.
+    pub fn set_data(&mut self, path: &str, value: serde_json::Value) -> Result<(), Error> {
+        self.sink.set(path, value)
     }
 
     /// `template`'s `${…}` parts evaluated in this call's scope and joined as text.

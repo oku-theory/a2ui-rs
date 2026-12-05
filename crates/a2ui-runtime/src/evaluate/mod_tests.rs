@@ -206,7 +206,9 @@ fn evaluate_unbounded_nesting_is_one_recursion_error(#[case] shape: fn() -> (Val
         let evaluation = Evaluator::new(&catalogs, &functions)
             .evaluate(&deep, &Scope::new("s", Some("c"), &data));
         dismantle(deep);
-        let Evaluation { value, mut errors } = evaluation;
+        let Evaluation {
+            value, mut errors, ..
+        } = evaluation;
         dismantle(value);
         assert_that!(errors).has_length(1);
         errors.remove(0)

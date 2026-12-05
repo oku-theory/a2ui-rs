@@ -1,5 +1,6 @@
 //! How a call to the agent failed: a code and an escaped message.
 
+use crate::error::{Error, EvalFailure};
 use crate::quoted::Quoted;
 
 /// Why a call to the agent did not return a value.
@@ -40,6 +41,15 @@ impl CallFailure {
     /// The failure's message, escaped and capped.
     pub fn message(&self) -> &str {
         self.message.as_str()
+    }
+
+    /// This failure as the `EXPRESSION_ERROR` of a binding whose call it ended.
+    pub(crate) fn error(&self) -> Error {
+        EvalFailure::Agent {
+            code: Quoted::new(&self.code),
+            message: self.message.clone(),
+        }
+        .into()
     }
 }
 

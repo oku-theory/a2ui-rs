@@ -4,7 +4,7 @@ use speculoos::prelude::*;
 use super::*;
 use crate::catalog::test_support::{load, v10};
 use crate::expression::Expr;
-use crate::function::Interpolate;
+use crate::function::{Interpolate, WriteSink};
 use crate::{Category, ErrorCode};
 
 /// Catalog `id` declaring functions `f` and `g`.
@@ -26,10 +26,16 @@ impl Interpolate for NoTemplates {
     }
 }
 
+impl WriteSink for NoTemplates {
+    fn set(&self, _: &str, _: Value) -> Result<(), crate::Error> {
+        Ok(())
+    }
+}
+
 /// Calls the implementation bound to `name` in `catalog_id`.
 fn call(registry: &FunctionRegistry, catalog_id: &str, name: &str) -> Option<Value> {
     let implementation = registry.implementation(catalog_id, name)?;
-    let mut context = CallContext::new(false, "s", catalog_id, 0, &NoTemplates);
+    let mut context = CallContext::new(false, "s", catalog_id, 0, &NoTemplates, &NoTemplates);
     Some(implementation(&Args::new(), &mut context).unwrap())
 }
 

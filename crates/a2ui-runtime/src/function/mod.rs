@@ -6,5 +6,5 @@ mod context;
 mod registry;
 
 pub use context::CallContext;
-pub(crate) use context::Interpolate;
+pub(crate) use context::{Interpolate, WriteSink};
 pub use registry::{Args, FunctionRegistry, Implementation};

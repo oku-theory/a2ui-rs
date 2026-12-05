@@ -18,11 +18,11 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
 - `expression`: `parse_template` turns `${…}` templates into `Expr` parts (literal, path, call
   with named arguments); `\${` is literal; limits 10 000 characters, 1 000 parts, nesting 100.
 - `schema`: embedded v1.0 `common_types`, `agent_to_renderer`; `validate_common_type` (cached).
-- `function`: `FunctionRegistry`, `CallContext` (`interpolate`, ≤ 1 MiB); `coerce`. `evaluate`:
-  `Evaluator`, `Scope` (failure `null` + 1 error; depth 100; `budget`: 10 000 steps), `select_*`.
+- `function`: `FunctionRegistry`, `CallContext` (`interpolate`, `set_data`); `coerce`. `evaluate`:
+  `Evaluator::evaluate_routed`, `Scope`, `Router`/`Mode`/`Routed`; `call_route`: args → router.
 - `regex`: `DialectRegex`: nom `parse` (heap stack), `safety`, `compile` (≤ 4096), backward `vm`.
-- `rpc`: `CallFailure`. `keys`, `ident` (UAX #31). `validator`: `jsonschema` 2020-12, offline, maps a
-  violation to a message, `DetailCode`, pointer. `catalog`: `Catalog`, `CatalogSet` (own ARCHITECTURE.md).
+- `rpc`: `CallFailure`, `CallKey`, `PendingCalls` (share, cache, ids). `keys`, `ident`. `validator`:
+  `jsonschema` 2020-12, offline. `catalog`: `Catalog`, `CatalogSet` (own ARCHITECTURE.md).
 - `bundle`, `walk`, `ref_pointer`, `target`, `position`, `check`: `$ref` bundling, walking, v1.0
   `$ref` rules (self, `catalog.json`, `common_types.json`; no anchor or inner `$id`).
 - `limits`: caps on agent JSON (64 levels, 128 KiB per pattern, nodes, calls, 256-byte keys, 4 KiB

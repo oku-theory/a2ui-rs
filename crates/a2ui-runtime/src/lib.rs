@@ -56,8 +56,8 @@ pub use data::{DataModel, Write};
 pub use detail::{Detail, DetailCode};
 pub use error::{Category, Error, ErrorCode};
 pub use evaluate::{
-    Evaluation, Evaluator, MAX_EVALUATION_DEPTH, MAX_EVALUATION_STEPS, MAX_INTERPOLATED_BYTES,
-    Scope, select_catalog, select_supported,
+    AgentRequest, Evaluation, Evaluator, MAX_EVALUATION_DEPTH, MAX_EVALUATION_STEPS,
+    MAX_INTERPOLATED_BYTES, Mode, Routed, Router, Scope, select_catalog, select_supported,
 };
 pub use expression::{Expr, MAX_DEPTH, MAX_TEMPLATE_CHARS, MAX_TEMPLATE_PARTS, parse_template};
 pub use function::{Args, CallContext, FunctionRegistry, Implementation};
