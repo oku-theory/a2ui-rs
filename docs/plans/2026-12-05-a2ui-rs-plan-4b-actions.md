@@ -54,13 +54,13 @@ wasm32 build; 100 columns; `vendor/a2ui` untouched; `just check` and `just test`
 1. **Policy cannot be loosened by the agent or by data.** `callRendererFunction` on a
    `rendererOnly` function, an `agentOnly` function called from a binding or action, and a
    `requiresUserActivation` function without activation are refused on every route (Task 4's
-   `rpc_renderer_only_function_is_refused`, Task 3's `route_agent_only_is_not_sent`,
+   `rpc_renderer_only_function_is_refused`, Task 3's `agent_only_function_is_refused_and_not_sent`,
    `route_activation_required_in_binding_is_not_sent`).
 2. **Isolation of the surface-less call.** `callRendererFunction` without `surfaceId` never reads
    another surface (`rpc_without_surface_reads_empty_model`, with a surface holding `secret`).
 3. **Imperative calls never share.** Two identical action calls send two requests; two identical
    bindings send one and a third after settlement sends none (Task 3
-   `route_reactive_shares_and_caches`, `route_imperative_never_shares_or_caches`).
+   `reactive_shares_in_flight` / `reactive_settled_value_is_cached`, `imperative_never_shares_or_caches`).
 4. **No call outlives its owner.** `deleteSurface`, `cancel_surface_calls`, `dispose` and `expire`
    settle exactly the calls they own, with no error report for the first three; a late response
    is ignored without changing state (Task 4's `late_response_*` table).
@@ -330,7 +330,7 @@ set_data`. Deletes `EvalFailure::NotImplemented` and the two `// MVP: t-1710` ma
   error`, `delete_surface_cancels_and_drops_runs`, `dispose_settles_cancelled_and_refuses_new`,
   `expire_settles_timeout_at_deadline`, `late_response_after_{timeout,cancel,dispose}_is_ignored`
   (rstest, Review Focus 4), `duplicate_call_id_is_settled_duplicate`, `no_listener_is_settled_
-  no_listener`, `next_deadline_is_the_earliest`, `every_constructor_takes_a_clock` (compile-level, via the test_support constructor).
+  no_listener`, `next_deadline_is_the_earliest`.
   `test_support`: a `FakeClock` the tests advance.
 - [ ] **Step 2: Run them to verify they fail** — `cargo nextest run -p a2ui-runtime processor`.
 - [ ] **Step 3: Implement** Decisions 106-109. Delete `ProcessFailure::NotYetSupported`, its
@@ -363,7 +363,7 @@ set_data`. Deletes `EvalFailure::NotImplemented` and the two `// MVP: t-1710` ma
   dispatches_with_every_answer`, `event_after_delete_surface_sends_nothing_reports_nothing`,
   `agent_function_in_action_sends_each_time` (Review Focus 3), `action_failed_step_keeps_
   earlier_writes` (Review Focus 5), `refused_call_in_action_is_expression_error`,
-  `gesture_sets_user_activation`, `dispatch_without_clock_is_err`.
+  `gesture_sets_user_activation`.
 - [ ] **Step 2: Run them to verify they fail** — `cargo nextest run -p a2ui-runtime action`.
 - [ ] **Step 3: Implement** Decisions 110-112; a run is dropped when its surface goes; an
   over-`max_pending_calls` park is `STATE_LIMIT` in `errors`.
@@ -478,3 +478,80 @@ stand-in for Plan 5's reactivity; harness-only, noted in its module docs) and co
 7. **Changed:** the clock is a required constructor argument, not a runtime `Err` (Decision 106
    as amended). `uiBindingScenario` skips go to t-1689 with their reasons; writes happen only in
    actions.
+
+## Amendments (2026-12-05, docs review before implementation)
+
+A reviewer read both documents against the code. Each item below overrides the text it names;
+the plan's body is corrected only for the pure typos (test names, counts, stale clock tests).
+
+A1. **Renderer-to-agent schema in the runtime tests (Task 1).** The runtime embeds only
+    `common_types.json` and `agent_to_renderer.json`; `renderer_to_agent.json` is read by
+    `a2ui-conformance/src/outbound.rs`. Runtime tests assert the shape of each outbound message
+    (`to_json` equals an expected value, field by field). The schema check of every message the
+    runtime builds lives in `a2ui-conformance` (`outbound.rs` `validate_renderer_message`, applied
+    by the Task 6-8 handlers to every outbound message and by `outbound_tests.rs` to the new
+    constructors). The runtime does not embed the schema. "Every outbound message validates"
+    stays true end to end.
+A2. **Dependency direction.** `Router`, `Mode`, `Routed` and `AgentRequest` live in `evaluate`
+    (they carry `Args` and `Error`). `rpc` holds `PendingCalls`, `CallKey`, `CallFailure`
+    plumbing and implements `Router`; so `processor -> action, rpc -> evaluate -> function ->
+    catalog`, and `rpc` also depends on `evaluate` (not the reverse).
+A3. **Inbound call entry point (Task 4).** `Walk::run` refuses `agentOnly` and a missing
+    activation before evaluating arguments. Task 4 adds `Evaluator::call_function(catalog,
+    name, args_json, scope) -> Result<Value, Error>` (crate-visible) that skips the `agentOnly`
+    refusal (the caller check is the processor's) and builds the `CallContext`. The activation
+    refusal text for an inbound call is `Function '<name>' requires user activation context to
+    execute.` (suite wording), code `INVALID_FUNCTION_CALL`.
+A4. **Writes and mode plumbing (Task 3).** `Frame` carries `&RefCell<Vec<(Pointer, Value)>>`
+    (writes) and `Mode` next to the router; `Scope` gains `imperative()` (set by
+    `dispatch_action`, `call_function` for actions); `CallContext::set_data` records through a
+    `&dyn Interpolate`-sibling sink trait (`WriteSink`) held by the frame. Binding evaluation is
+    never imperative.
+A5. **Processor borrows (Task 4).** `PendingCalls` is a field of `MessageProcessor` beside
+    `surfaces`; evaluation borrows the fields disjointly inline (no `&mut self` helper while a
+    `Scope` is alive); writes are collected and applied after the evaluation returns.
+A6. **Harness catalogs (Tasks 6-7).** A harness cannot register a function its catalog does not
+    declare. The harness builds the case catalog from the case's declarations (`functionMetadata`,
+    the action test functions `incrementCounter`/`failingAction`, the real basic functions), one
+    catalog per distinct `catalogId` named by the case (`callFunction`, nested calls, `args.
+    catalogId`), with the basic functions also under `basic`; an id the case expects to be
+    unknown stays unregistered. A catalog `catalogVersion` with a leading `v` is normalized by the
+    harness.
+A7. **`call_agent` and the surface (Task 4, Task 7).** The outbound-call cases name a surface
+    nobody creates; the Task 7 handler creates the named surface first. `call_agent` keeps `Err`
+    for an unknown surface.
+A8. **Call sites of `MessageProcessor::new`.** Task 4 updates all of them: runtime
+    `processor/{composition,mod_components,mod,mod_rollback,reports}_tests.rs`,
+    `message/renderer_tests.rs`; conformance `handlers/{reports,processing,functions}.rs`,
+    `handlers/surfaces_tests.rs`, `compare_tests.rs`; `a2ui-catalog-basic`
+    `functions/text_tests.rs`. A `FakeClock` exists per crate boundary: the runtime exposes
+    `pub struct FixedClock` (a constant, with `advance`) usable by every crate's tests and the
+    conformance harness; no `#[cfg(test)]`-only clock.
+A9. **Task 1 also** fixes the four `is_equal_to(Outcome::default())` assertions in
+    `processor/mod_tests.rs` and makes `handle_batch_with` merge outcomes.
+A10. **Counts.** `actions.yaml` has 18 cases, `rpc_functions.yaml` 33,
+    `agent_function_routing.yaml` 43 (the design's 20 and 35 are wrong).
+A11. **Versionless and v0.9 cases.** The seven versionless `actions.yaml` cases fall under
+    the `[versions]` "0.9" rule (upstream's default); the implementer of Task 6 verifies it and
+    lists any case that cannot run in `[cases]` with a reason. The `@index` action case derives
+    `ActionScope.index` in the harness from the last numeric token of `scope`.
+A12. **Check-rule cases (Task 8).** `check_rule_*` and `pending_check_rule_is_not_failing` need
+    component `checks`, outside the MVP: Task 8 adds them to `[cases]` naming t-1689 if the
+    runtime cannot answer them through `evaluate_routed`; Task 8's "zero additions" is a goal,
+    not a rule. Never skip a case a runtime fix would pass.
+A13. **Error codes of routed failures.** Unknown catalog and no default catalog on a routed
+    call surface `CATALOG_ERROR` through `EvalFailure` (as 4a's evaluator does); `NotRouted`
+    carries the function name in its message; failed arguments stop the enclosing call for
+    routed (no-implementation) calls only; local calls keep 4a's behavior. A routed action
+    failure's surface error carries the `functionCallId` (Decision 111).
+A14. **Remaining naming.** The plan's names win over the design's: `expire(&mut self)`,
+    `next_deadline_ms`, `with_default_timeout_ms`, `PendingCalls::forget(surface, key)`,
+    `dispatch_action(.., &Value, ..)`, `Gesture::user()`. A cached failure is re-reported never:
+    `Routed::Failed { error, reported: bool }` replaces the `SettledError` marker. The
+    execution error text is the fixed text only (Decision 107); the design's "plus the function
+    name" is withdrawn. The message `version` is not retained, so the protocol-version check
+    compares the catalog's version with "1.0".
+A15. **Tooling.** Task 3 adds the `routed_evaluate` fuzz target (`fuzz/Cargo.toml`,
+    `fuzz/fuzz_targets/`, AGENTS.md `just fuzz` list). `evaluate/call.rs` (262 lines) gets a
+    `call_route.rs` split in Task 3; `processor/mod.rs` (323) delegates to `processor/{rpc,
+    actions}.rs`. Task 2's compile counter is a `#[cfg(test)]` counter in `catalog`.

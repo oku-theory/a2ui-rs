@@ -239,12 +239,12 @@ runtime's dependencies.
 
 ## Conformance
 
-- `dispatch_action` (20 cases). The harness registers test functions `incrementCounter` (writes
+- `dispatch_action` (18 cases). The harness registers test functions `incrementCounter` (writes
   `path += step`), `failingAction` (always fails) and `openUrl` (basic catalog, stubbed opener).
   `expectDispatched` compares the one `action` message in `outbound` (`timestampIso8601`: format
   only); `null`: none. `expectDataModel` reads the surface model. `expectError` maps to
   `Outcome.errors` (`code`, `surfaceId`, `message` substring) or to `Err` (`category`).
-- `handle_rpc` (35 cases): `message` cases through `handle_with_activation`; `outboundCall`
+- `handle_rpc` (33 cases): `message` cases through `handle_with_activation`; `outboundCall`
   cases through `call_agent`, `inboundResponse` through `handle`, `afterCall` through
   `cancel_surface_calls` / `dispose`, `timeoutMs` through a test `Clock` and `expire`;
   `outboundListener: false` through `with_agent_routing(false)`. `uiBindingScenario` (3 cases)
@@ -296,6 +296,11 @@ runtime's dependencies.
    (`test_action_direct_name_shorthand`) is read as the v1.0 `event` body only when the case runs
    in the harness's versionless adapter; the runtime parses v1.0 shapes. That case, versionless,
    is already covered by the `[versions]` skip.
+
+## Amendment
+
+The plan's "Amendments (2026-12-05, docs review)" section overrides this design where they differ
+(names, dependency direction, harness catalogs, counts).
 
 ## Left to the plan
 
