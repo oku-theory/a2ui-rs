@@ -220,8 +220,8 @@ only as `// MVP: t-1689`).
 ### Time
 
 `trait Clock { fn now_iso8601(&self) -> String; fn now_ms(&self) -> u64; }` in the runtime;
-`MessageProcessor::with_clock(Arc<dyn Clock + Send + Sync>)`. No default clock: `dispatch_action`
-without one is `Err` (a stamped action needs a time). Plan 6's host implements it with `Date`.
+`MessageProcessor::new(catalogs, Arc<dyn Clock + Send + Sync>)`: the clock is required (owner,
+2026-12-05), so no processor can dispatch an unstamped action. Plan 6's host implements it with `Date`.
 Deadlines are `now_ms() + timeout`; the host schedules `expire`.
 
 ### What Plan 6 calls
@@ -278,7 +278,8 @@ runtime's dependencies.
 3. **Counter call ids.** `"a2ui-<n>"` is deterministic and satisfies "results free of randomness"
    but is unique only per processor lifetime. A host reconnecting a webxdc session to one agent
    sets a prefix.
-4. **Injected clock, host-driven expiry.** No timer in the runtime; `expire(now_ms)` plus
+4. **Injected clock, host-driven expiry.** (Owner, 2026-12-05: the `Clock` is a required argument of
+   `MessageProcessor::new`.) No timer in the runtime; `expire(now_ms)` plus
    `next_deadline()`. Default timeout: none (a call without `timeoutMs` waits until answered,
    cancelled or disposed), because the protocol sets no default and the suite says "no timers".
    A host can set `with_default_timeout`.

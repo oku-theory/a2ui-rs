@@ -3,8 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Parent task:** Oku t-1710 (project `slider`; parent t-1688, Plan 4; epic t-1544). Sub-tasks
-t-B1 to t-B8 are to be created from the Tasks below, one per task (IDs filled in when created;
-until then commits carry `(t-1710)`). Plan 5 is t-1689, Plan 6 t-2027. Every deferred item below
+t-2028 to t-2035, one per Task below, in order. Plan 5 is t-1689, Plan 6 t-2027. Every deferred item below
 names one of them.
 
 **Goal:** `a2ui-runtime` dispatches actions, answers `callRendererFunction`, routes calls with no
@@ -138,11 +137,11 @@ or refines a "Call made" of the design.
     `[A-Za-z0-9_.-]`, else `Err`). An id the host passes to `call_agent` must be unused
     (`DUPLICATE`); a counter id that collides with a host id is skipped.
 106. **Time.** `pub trait Clock: Send + Sync { fn now_iso8601(&self) -> String; fn now_ms(&self) ->
-    u64; }`; `MessageProcessor::with_clock(Arc<dyn Clock>)`, `with_default_timeout_ms(u64)`
+    u64; }`; `MessageProcessor::new(catalogs, clock: Arc<dyn Clock>)` (owner decision 7: required, so no
+    path can lack one), `with_default_timeout_ms(u64)`
     (default none), `expire(&mut self) -> Outcome` (settles `TIMEOUT` the calls whose deadline
-    is at or before `now_ms()`), `next_deadline_ms(&self) -> Option<u64>`. `dispatch_action`
-    and `call_agent` with a timeout need a clock: without one `Err` (Validation, "no clock
-    configured"). The action timestamp is `now_iso8601()` taken when the action is dispatched
+    is at or before `now_ms()`), `next_deadline_ms(&self) -> Option<u64>`. There is no
+    "no clock configured" error: the type system rules it out. The action timestamp is `now_iso8601()` taken when the action is dispatched
     (not when the gesture started).
 107. **Inbound `callRendererFunction`.** `MessageProcessor::handle_with_activation(msg,
     user_activation) -> Result<Outcome, Error>`; `handle` is `handle_with_activation(msg, false)`.
@@ -225,7 +224,7 @@ crates/a2ui-conformance/skips.toml                                Task 8
 
 ### Task 1: Outbound message types and codes
 
-**Oku:** t-B1 (to create). **Files:** `message/{mod,renderer}.rs`, `error/mod.rs`,
+**Oku:** t-2028. **Files:** `message/{mod,renderer}.rs`, `error/mod.rs`,
 `processor/mod.rs` (`Outcome`), `lib.rs`, tests.
 
 **Interfaces:** Produces Decisions 99 and 100: `Outcome`, `Settled`, `CallFailure`,
@@ -245,11 +244,11 @@ crates/a2ui-conformance/skips.toml                                Task 8
   mod error processor`; expected: unresolved names.
 - [ ] **Step 3: Implement** Decisions 99, 100. `NotYetSupported` stays until Task 4.
 - [ ] **Step 4: Run the tests to verify they pass**, then `just check`.
-- [ ] **Step 5: Commit** — `feat(runtime): add outbound action and RPC messages to Outcome (t-B1)`.
+- [ ] **Step 5: Commit** — `feat(runtime): add outbound action and RPC messages to Outcome (t-2028)`.
 
 ### Task 2: Argument validation of a declared function
 
-**Oku:** t-B2. **Files:** `catalog/validate_args.rs`, `catalog/mod.rs`, `validator.rs`, tests.
+**Oku:** t-2029. **Files:** `catalog/validate_args.rs`, `catalog/mod.rs`, `validator.rs`, tests.
 
 **Interfaces:** Produces `FunctionDef::validate_args` (Decision 104).
 
@@ -265,11 +264,11 @@ crates/a2ui-conformance/skips.toml                                Task 8
 - [ ] **Step 3: Implement** Decision 104; the `Catalog` builds the validators lazily behind a
   `OnceLock` per function (wasm32 ok).
 - [ ] **Step 4: Run the tests to verify they pass**, then `just check`.
-- [ ] **Step 5: Commit** — `feat(runtime): validate and default a declared function's arguments (t-B2)`.
+- [ ] **Step 5: Commit** — `feat(runtime): validate and default a declared function's arguments (t-2029)`.
 
 ### Task 3: Router, pending calls and routed evaluation
 
-**Oku:** t-B3. **Files:** create `rpc/*`; modify `evaluate/{mod,call,scope}.rs`,
+**Oku:** t-2030. **Files:** create `rpc/*`; modify `evaluate/{mod,call,scope}.rs`,
 `function/context.rs`, `error/evaluate.rs`, `lib.rs`.
 
 **Interfaces:** Consumes Tasks 1, 2. Produces Decisions 101-103, 105 and 113 as crate API:
@@ -302,17 +301,17 @@ set_data`. Deletes `EvalFailure::NotImplemented` and the two `// MVP: t-1710` ma
   `MAX_EVALUATION_STEPS`.
 - [ ] **Step 4: Run the tests to verify they pass**, `cargo nextest run -p a2ui-runtime`, then
   `just check`.
-- [ ] **Step 5: Commit** — `feat(runtime): route calls without an implementation to the agent (t-B3)`.
+- [ ] **Step 5: Commit** — `feat(runtime): route calls without an implementation to the agent (t-2030)`.
 
 ### Task 4: Inbound RPC, settlement and expiry
 
-**Oku:** t-B4. **Files:** create `processor/rpc.rs`, `clock.rs`; modify `processor/mod.rs`,
+**Oku:** t-2031. **Files:** create `processor/rpc.rs`, `clock.rs`; modify `processor/mod.rs`,
 `error/process.rs` (delete `NotYetSupported` and `process_tests.rs`'s case), `lib.rs`.
 
 **Interfaces:** Consumes Tasks 1-3. Produces Decisions 106-109, 113: `handle` /
 `handle_with_activation` for both messages, `call_agent`, `cancel_surface_calls`, `dispose`,
 `expire`, `next_deadline_ms`, `Clock`, `with_agent_routing`, `with_call_id_prefix`,
-`with_default_timeout_ms`, `with_clock`. `deleteSurface` cancels the surface's calls.
+`with_default_timeout_ms`; `new` takes the `Clock`. `deleteSurface` cancels the surface's calls.
 
 - [ ] **Step 1: Write the failing tests.** `processor/rpc_tests.rs`, one per row of the design's
   table plus: `rpc_success_returns_value_response`, `rpc_void_function_returns_null_response`,
@@ -331,18 +330,18 @@ set_data`. Deletes `EvalFailure::NotImplemented` and the two `// MVP: t-1710` ma
   error`, `delete_surface_cancels_and_drops_runs`, `dispose_settles_cancelled_and_refuses_new`,
   `expire_settles_timeout_at_deadline`, `late_response_after_{timeout,cancel,dispose}_is_ignored`
   (rstest, Review Focus 4), `duplicate_call_id_is_settled_duplicate`, `no_listener_is_settled_
-  no_listener`, `next_deadline_is_the_earliest`, `call_agent_without_clock_and_timeout_is_err`.
+  no_listener`, `next_deadline_is_the_earliest`, `every_constructor_takes_a_clock` (compile-level, via the test_support constructor).
   `test_support`: a `FakeClock` the tests advance.
 - [ ] **Step 2: Run them to verify they fail** — `cargo nextest run -p a2ui-runtime processor`.
 - [ ] **Step 3: Implement** Decisions 106-109. Delete `ProcessFailure::NotYetSupported`, its
   arms, `process_tests.rs`'s `callRendererFunction` case and both `// MVP: t-1710` markers of
   `processor/mod.rs`; `grep -rn "NotYetSupported\|MVP: t-1710" crates` is empty.
 - [ ] **Step 4: Run the tests to verify they pass**, then `just check`.
-- [ ] **Step 5: Commit** — `feat(runtime): answer callRendererFunction and settle agent calls (t-B4)`.
+- [ ] **Step 5: Commit** — `feat(runtime): answer callRendererFunction and settle agent calls (t-2031)`.
 
 ### Task 5: Actions and gestures
 
-**Oku:** t-B5. **Files:** create `action/*`, `processor/actions.rs`; modify `processor/mod.rs`,
+**Oku:** t-2032. **Files:** create `action/*`, `processor/actions.rs`; modify `processor/mod.rs`,
 `function/context.rs` (writes already in Task 3), `lib.rs`.
 
 **Interfaces:** Consumes Tasks 1-4. Produces Decisions 110-112: `Action`, `ActionScope`,
@@ -369,11 +368,11 @@ set_data`. Deletes `EvalFailure::NotImplemented` and the two `// MVP: t-1710` ma
 - [ ] **Step 3: Implement** Decisions 110-112; a run is dropped when its surface goes; an
   over-`max_pending_calls` park is `STATE_LIMIT` in `errors`.
 - [ ] **Step 4: Run the tests to verify they pass**, then `just check`.
-- [ ] **Step 5: Commit** — `feat(runtime): dispatch actions and gestures (t-B5)`.
+- [ ] **Step 5: Commit** — `feat(runtime): dispatch actions and gestures (t-2032)`.
 
 ### Task 6: Harness dispatch_action
 
-**Oku:** t-B6. **Files:** `a2ui-conformance/src/handlers/actions.rs` (+ tests), `handlers/mod.rs`.
+**Oku:** t-2033. **Files:** `a2ui-conformance/src/handlers/actions.rs` (+ tests), `handlers/mod.rs`.
 
 **Interfaces:** Consumes Task 5. The handler follows guide item 11: processor over the case's
 catalogs (`catalogPaths`, else the basic catalog), surface `main` (or `surfaceId`) with
@@ -391,11 +390,11 @@ catalogs (`catalogPaths`, else the basic catalog), surface `main` (or `surfaceId
   (AGENTS.md), never skipped; the versionless `test_action_direct_name_shorthand` stays under
   `[versions]` (Decision 114). Remove only the `dispatch_action` line of `[actions]`.
 - [ ] **Step 4: Run the tests to verify they pass** — `just test` (conformance suites included).
-- [ ] **Step 5: Commit** — `test(conformance): run dispatch_action (t-B6)`.
+- [ ] **Step 5: Commit** — `test(conformance): run dispatch_action (t-2033)`.
 
 ### Task 7: Harness handle_rpc
 
-**Oku:** t-B7. **Files:** `handlers/rpc.rs` (+ tests), `handlers/mod.rs`.
+**Oku:** t-2034. **Files:** `handlers/rpc.rs` (+ tests), `handlers/mod.rs`.
 
 **Interfaces:** Consumes Task 4. Guide item 12: `args.message` through `handle_with_activation`
 (`userActivationPresent`), `functionMetadata` builds the case catalog (the harness literal
@@ -422,11 +421,11 @@ harness with `set_data`.
   `uiBindingScenario` cases to `[cases]` (list produced by `rg -l uiBindingScenario`, one entry
   each with the t-1689 reason).
 - [ ] **Step 4: Run the tests to verify they pass** — `just test`.
-- [ ] **Step 5: Commit** — `test(conformance): run handle_rpc (t-B7)`.
+- [ ] **Step 5: Commit** — `test(conformance): run handle_rpc (t-2034)`.
 
 ### Task 8: Harness route_agent_function, skips and docs
 
-**Oku:** t-B8. **Files:** `handlers/routing.rs` (+ tests), `skips.toml`, `skips_tests.rs`,
+**Oku:** t-2035. **Files:** `handlers/routing.rs` (+ tests), `skips.toml`, `skips_tests.rs`,
 `a2ui-runtime/ARCHITECTURE.md`, `README.md`, `docs/specs/2026-11-10-a2ui-rs-leptos-design.md`.
 
 **Interfaces:** Consumes Tasks 3-5. Guide item 15: catalogs from `catalogs` (`localFunctions`
@@ -456,7 +455,7 @@ stand-in for Plan 5's reactivity; harness-only, noted in its module docs) and co
 - [ ] **Step 4: Run the tests to verify they pass** — `just check` and `just test`;
   `grep -rn "NotYetSupported\|MVP: t-1710" crates docs/specs docs/plans/2026-12-05*` shows only
   the history in plans 3b and 4a.
-- [ ] **Step 5: Commit** — `test(conformance): run route_agent_function and drop the action skips (t-B8)`.
+- [ ] **Step 5: Commit** — `test(conformance): run route_agent_function and drop the action skips (t-2035)`.
 
 ## Deferred
 
@@ -467,13 +466,15 @@ stand-in for Plan 5's reactivity; harness-only, noted in its module docs) and co
   timer, `openUrl` through user activation.
 - Nested `default`s in argument schemas (Decision 104); a default call timeout (Decision 106).
 
-## Open questions for the owner
+## Owner decisions (2026-12-05)
 
-1. Is an `errors` list on `Outcome` the right surface-error channel, or should the host register
-   an `on_error` sink on the processor (design call 2)?
-2. Should a call have a default timeout (30 s, as the agent-side suites use) instead of none
-   (Decision 106)?
-3. May `ErrorCode` gain `InvalidAction` for a code only the conformance suites name (Decision 100)?
-4. Is `"a2ui-<n>"` acceptable for call ids, with a host-supplied prefix, over a UUID the host
-   injects (Decision 105)?
-5. Is the fixed `EXECUTION_ERROR` text for renderer function failures acceptable (Decision 107)?
+1. `Outcome` carries `settled` and `errors` (design call 2): accepted.
+2. No default timeout in the runtime (Decision 106); a2ui-leptos (t-2027) sets 30 s as its host
+   default through `with_default_timeout_ms`.
+3. `ErrorCode::InvalidAction` is added (Decision 100): accepted.
+4. Counter ids `"a2ui-<n>"` with a host-supplied prefix (Decision 105): accepted.
+5. Fixed `EXECUTION_ERROR` text for renderer function failures (Decision 107): accepted.
+6. Top-level schema `default`s only (Decision 104): accepted, nested defaults stay deferred.
+7. **Changed:** the clock is a required constructor argument, not a runtime `Err` (Decision 106
+   as amended). `uiBindingScenario` skips go to t-1689 with their reasons; writes happen only in
+   actions.
