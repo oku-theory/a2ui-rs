@@ -539,7 +539,7 @@ A12. **Check-rule cases (Task 8).** `check_rule_*` and `pending_check_rule_is_no
     component `checks`, outside the MVP: Task 8 adds them to `[cases]` naming t-1689 if the
     runtime cannot answer them through `evaluate_routed`; Task 8's "zero additions" is a goal,
     not a rule. Never skip a case a runtime fix would pass.
-A13. **Error codes of routed failures.** Unknown catalog and no default catalog on a routed
+A13. (Writes applied only when errors is empty: amended by A22.) **Error codes of routed failures.** Unknown catalog and no default catalog on a routed
     call surface `CATALOG_ERROR` through `EvalFailure` (as 4a's evaluator does); `NotRouted`
     carries the function name in its message; failed arguments stop the enclosing call for
     routed (no-implementation) calls only; local calls keep 4a's behavior. A routed action
@@ -668,3 +668,23 @@ A21. **Task 6 outcomes.** (1) `Case::effective_version` treats a `dispatch_actio
     one error, and an `incrementCounter` with a missing `path`/`step` or a non-number value;
     the scope index is the last all-digit token. (7) Not done: sharing the catalog builder with
     `functions.rs` (Task 7 extracts it once `handle_rpc` is its second consumer).
+
+A22. **Task 7 outcomes.** (1) **Amends A13**: a failed step keeps the writes of the calls that
+    completed before the failure (upstream `test_rpc_ui_action_agent_error_halts_pipeline`
+    expects `{"started": true}`); a function that itself fails drops its own partial writes
+    (`evaluate/call.rs` truncates them), and a step parked on the agent holds the writes of its
+    completed calls (`ActionRun::hold`) and applies them if the agent's answer fails. The old
+    test pinning atomic steps is replaced by three tests. A write that fails to apply is
+    reported after the step's errors. (2) The `handle_rpc` handler is `handlers/rpc/`, built on
+    `handlers/harness.rs` (extracted from `actions.rs`, shared with `functions.rs`). Catalog ids
+    in the cases are arbitrary names, so the harness derives catalogs from the basic one;
+    a `Catalog not found: <id>` expectation builds no such catalog. Functions are a fixed echo
+    table (`rpc/echo.rs`); `functionMetadata` declares them with return type `any`. (3) Skips:
+    six cases in `[cases]` with reasons: three `uiBindingScenario` cases (t-1689), one v0.9
+    catalog case, and the two `requiresUserActivation` cases (Decision 72: a catalog may
+    declare it only with `rendererOnly`, so the catalog cannot load). (4) Every outbound message is validated against `renderer_to_agent.json`;
+    `actions_tests.rs` gains a two-error dispatch test and an arming test for that validation.
+    **Task 8 notes** (`route_agent_function`, 43 cases): skip the nested-default case
+    `test_agent_routing_schema_only_function_sends_parsed_arguments`; the `check_rule_*` cases
+    may need `[cases]` skips naming t-1689; `pre_v1_surface_is_not_routed` falls under
+    `[versions]`; reuse `harness::processor`.

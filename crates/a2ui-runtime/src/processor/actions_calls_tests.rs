@@ -130,14 +130,45 @@ fn dispatch_action_failed_step_keeps_earlier_writes() {
 }
 
 #[test]
-fn dispatch_action_failed_step_does_not_apply_its_own_writes() {
+fn dispatch_action_failed_step_keeps_the_writes_of_the_calls_that_completed() {
     let mut host = host();
     let step = json!({"@call": "echo", "args": {"value": [store("/n", json!(7)), boom()]}});
 
     let outcome = fire(&mut host, &event(json!({"a": step})));
 
+    assert_that!(data(&host, "/n")).is_equal_to(Some(json!(7)));
+    assert_that!(outcome.errors).has_length(1);
+}
+
+#[test]
+fn dispatch_action_function_that_fails_after_writing_leaves_no_write() {
+    let mut host = host();
+    let spoil = json!({"@call": "spoil", "catalogId": "f"});
+
+    let outcome = fire(&mut host, &event(json!({"a": spoil})));
+
     assert_that!(data(&host, "/n")).is_equal_to(Some(json!(3)));
-    assert_that!(outcome.errors).is_not_empty();
+    assert_that!(outcome.errors).has_length(1);
+}
+
+#[test]
+fn dispatch_action_step_waiting_for_the_agent_keeps_the_writes_of_a_call_that_failed_before() {
+    let mut host = host();
+    let step = json!({"@call": "echo", "args": {"value": [store("/n", json!(7)), lookup("x")]}});
+
+    let waiting = fire(&mut host, &event(json!({"a": step})));
+    let failed = host
+        .processor
+        .handle(&crate::processor::host_support::failure(
+            "a2ui-1",
+            "EXECUTION_ERROR",
+            "down",
+        ))
+        .unwrap();
+
+    assert_that!(waiting.errors).is_empty();
+    assert_that!(data(&host, "/n")).is_equal_to(Some(json!(7)));
+    assert_that!(failed.errors).has_length(1);
 }
 
 #[rstest::rstest]

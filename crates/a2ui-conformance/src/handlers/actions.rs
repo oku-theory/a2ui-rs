@@ -2,16 +2,17 @@
 
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use a2ui_catalog_basic::{BasicOptions, CATALOG_ID};
+use a2ui_catalog_basic::CATALOG_ID;
 use a2ui_runtime::{
-    ActionScope, Catalog, CatalogSet, DataModel, Derivation, DeriveEntry, Error, FixedClock,
-    FunctionRegistry, Gesture, MessageProcessor, Outcome, Pointer,
+    ActionScope, Catalog, DataModel, Error, FixedClock, FunctionRegistry, Gesture,
+    MessageProcessor, Outcome, Pointer,
 };
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::case::Case;
 use crate::compare::{expect_error, json_eq};
+use crate::handlers::harness::{self, Declared, declare};
 use crate::keys::{assert_case_keys, assert_known_keys};
 use crate::outbound::validate_renderer_message;
 
@@ -52,30 +53,20 @@ static TIMESTAMP: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$"));
 
 /// The test functions the suite calls besides the basic catalog's, as catalog declarations.
-fn test_functions() -> [(&'static str, Value); 2] {
-    let declare = |name: &str, args: Value| {
-        json!({
-            "type": "object",
-            "returnType": "void",
-            "properties": {"@call": {"const": name}, "args": args},
-            "required": ["@call", "args"],
-        })
-    };
+fn test_functions() -> [Declared; 2] {
+    let counter = json!({
+        "type": "object",
+        "properties": {"path": {"type": "string"}, "step": {"type": "number"}},
+        "required": ["path", "step"],
+    });
     [
-        (
-            "incrementCounter",
-            declare(
-                "incrementCounter",
-                json!({
-                    "type": "object",
-                    "properties": {"path": {"type": "string"}, "step": {"type": "number"}},
-                    "required": ["path", "step"],
-                }),
-            ),
-        ),
-        (
+        declare("incrementCounter", "void", counter, None, None),
+        declare(
             "failingAction",
-            declare("failingAction", json!({"type": "object"})),
+            "void",
+            json!({"type": "object"}),
+            None,
+            None,
         ),
     ]
 }
@@ -165,34 +156,17 @@ fn gesture(case: &Case, at: &str) -> Result<Gesture, String> {
 
 /// A processor over the suite's catalog, with `surface` created on `model`.
 fn processor(surface: &str, model: &Value, at: &str) -> Result<MessageProcessor, String> {
-    let basic =
-        a2ui_catalog_basic::catalog().map_err(|err| format!("{at}: basic catalog: {err}"))?;
-    let mut entries: Vec<DeriveEntry> = basic
-        .functions()
-        .map(|function| DeriveEntry::Keep(function.name().to_owned()))
-        .collect();
-    entries.extend(
-        test_functions()
-            .into_iter()
-            .map(|(name, schema)| DeriveEntry::Define(name.to_owned(), schema)),
-    );
-    let catalog = basic
-        .derive(&Derivation::new(CATALOG_ID).functions(entries))
-        .map_err(|err| format!("{at}: test catalog: {err}"))?;
-    let mut registry = FunctionRegistry::new();
-    a2ui_catalog_basic::functions(&mut registry, BasicOptions::default())
-        .map_err(|err| format!("{at}: basic functions not registered: {err}"))?;
+    let catalog = harness::catalog(CATALOG_ID, &test_functions(), at)?;
+    let mut registry = harness::basic_registry(at)?;
     register_test_functions(&mut registry, &catalog, model, at)?;
-    let mut set = CatalogSet::new();
-    set.insert(catalog)
-        .map_err(|err| format!("{at}: test catalog not registered: {err}"))?;
-    let mut processor =
-        MessageProcessor::new(set, Arc::new(FixedClock::new(CLOCK_MS))).with_functions(registry);
-    let create = json!({"surfaceId": surface, "catalogId": CATALOG_ID, "dataModel": model});
-    processor
-        .handle_batch(&json!([{"version": "1.0", "createSurface": create}]))
-        .map_err(|err| format!("{at}: surface not created: {err}"))?;
-    Ok(processor)
+    let clock = Arc::new(FixedClock::new(CLOCK_MS));
+    harness::processor_with_surface(
+        vec![catalog],
+        registry,
+        clock,
+        (surface, CATALOG_ID, model),
+        at,
+    )
 }
 
 /// Binds `incrementCounter` and `failingAction` in `registry`.

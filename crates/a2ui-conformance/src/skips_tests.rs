@@ -131,6 +131,7 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "evaluate_function",
         "select_catalog",
         "dispatch_action",
+        "handle_rpc",
     ];
     for action in implemented {
         assert_that!(skips.actions.contains_key(action))

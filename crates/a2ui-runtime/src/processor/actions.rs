@@ -17,10 +17,10 @@ use crate::rpc::CallFailure;
 enum Stepped {
     /// The step's value, and the data model writes its functions asked for.
     Done(Value, Vec<(Pointer, Value)>),
-    /// The step waits for calls the agent has not answered, and the run is parked.
-    Waiting,
-    /// The step failed, with these errors to report.
-    Failed(Vec<Error>),
+    /// The step waits for calls the agent has not answered, with the writes of the completed calls.
+    Waiting(Vec<(Pointer, Value)>),
+    /// The step failed, with these errors to report and the writes of the calls that completed.
+    Failed(Vec<Error>, Vec<(Pointer, Value)>),
     /// The surface went away: nobody is left to report to.
     Gone,
 }
@@ -36,7 +36,9 @@ impl MessageProcessor {
     /// run ends on the answer.
     ///
     /// Data writes a step's functions ask for are applied once the step ends. A step that fails
-    /// stops the run, which reports once and sends nothing more; the writes of earlier steps stay.
+    /// stops the run, which reports once and sends nothing more; the writes of earlier steps stay,
+    /// and so do those of the failing step's calls that completed (a function that fails drops
+    /// its own).
     /// A local function that fails is an `EXECUTION_ERROR` carrying the surface id; a call to
     /// the agent that fails is an `EXPRESSION_ERROR` carrying the call id; a malformed action,
     /// or an event message that is not text, is `INVALID_ACTION`. A run waiting on the agent is
@@ -147,6 +149,12 @@ impl MessageProcessor {
                                 .with_surface(run.surface()),
                         );
                     }
+                    let held = run.take_held();
+                    let surface = run.surface().to_owned();
+                    outcome.errors.extend(
+                        self.keep_writes(&surface, held)
+                            .map(|e| e.with_surface(&surface)),
+                    );
                     self.stop(&mut run, outcome);
                 }
                 _ => self.stop(&mut run, outcome),
@@ -170,17 +178,22 @@ impl MessageProcessor {
                         return;
                     }
                 }
-                Stepped::Waiting => {
+                Stepped::Waiting(writes) => {
+                    run.hold(writes);
                     self.actions.push(run);
                     return;
                 }
-                Stepped::Failed(errors) => {
+                Stepped::Failed(errors, writes) => {
                     let surface = run.surface().to_owned();
+                    let kept = self.keep_writes(&surface, writes);
                     outcome.errors.extend(
                         errors
                             .into_iter()
                             .map(|error| error.for_action().with_surface(&surface)),
                     );
+                    outcome
+                        .errors
+                        .extend(kept.map(|error| error.with_surface(&surface)));
                     return;
                 }
                 Stepped::Gone => return,
@@ -225,7 +238,7 @@ impl MessageProcessor {
         let over_cap =
             self.runs.len() + self.actions.len() >= self.state_limits.max_pending_calls();
         if errors.is_empty() && pending && !over_cap {
-            return Stepped::Waiting;
+            return Stepped::Waiting(writes);
         }
         let errors = if !errors.is_empty() {
             errors
@@ -244,7 +257,7 @@ impl MessageProcessor {
         for id in run.forget_asks() {
             self.calls.end(&id);
         }
-        Stepped::Failed(errors)
+        Stepped::Failed(errors, writes)
     }
 
     /// Moves `run` past the step that gave `value`, then applies the step's `writes`.
@@ -261,6 +274,19 @@ impl MessageProcessor {
             self.write_data(run.surface(), &path, &written)?;
         }
         Ok(())
+    }
+
+    /// Applies every one of `writes` to `surface` after a failed step, giving the first failure.
+    ///
+    /// The calls that completed before the failure keep their effects; the run stops there.
+    fn keep_writes(&mut self, surface: &str, writes: Vec<(Pointer, Value)>) -> Option<Error> {
+        let mut first = None;
+        for (path, value) in writes {
+            if let Err(error) = self.write_data(surface, &path, &value) {
+                first.get_or_insert(error);
+            }
+        }
+        first
     }
 
     /// How many runs wait on the agent: inbound calls and actions.

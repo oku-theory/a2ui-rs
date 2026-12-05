@@ -6,6 +6,7 @@ use super::{Action, ActionScope, Gesture};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{AgentRequest, Mode, Routed, Router};
 use crate::message::{ActionMessage, RendererMessage};
+use crate::pointer::Pointer;
 use crate::rpc::SurfaceRouter;
 
 /// What a step's value becomes.
@@ -52,6 +53,8 @@ pub(crate) struct ActionRun {
     scope: ActionScope,
     gesture: Gesture,
     asks: Vec<Ask>,
+    /// What the calls that completed in the last pass of the waiting step asked to write.
+    held: Vec<(Pointer, Value)>,
     /// When the action was dispatched.
     timestamp: String,
 }
@@ -101,6 +104,7 @@ impl ActionRun {
             scope,
             gesture,
             asks: Vec::new(),
+            held: Vec::new(),
             timestamp,
         }
     }
@@ -155,6 +159,7 @@ impl ActionRun {
         }
         self.cursor += 1;
         self.asks.clear();
+        self.held.clear();
         Ok(())
     }
 
@@ -188,6 +193,18 @@ impl ActionRun {
             .filter(|ask| ask.answer.is_none())
             .map(|ask| ask.id.clone())
             .collect()
+    }
+
+    /// Holds `writes`, which the waiting step's completed calls asked for, in place of earlier ones.
+    ///
+    /// The step runs again once its calls answer, so these apply only if it fails; a step that ends otherwise drops them.
+    pub(crate) fn hold(&mut self, writes: Vec<(Pointer, Value)>) {
+        self.held = writes;
+    }
+
+    /// Takes the writes held for the waiting step.
+    pub(crate) fn take_held(&mut self) -> Vec<(Pointer, Value)> {
+        std::mem::take(&mut self.held)
     }
 
     /// Records the agent's `value` as the answer to call `id`.

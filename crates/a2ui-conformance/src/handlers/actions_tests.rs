@@ -1,6 +1,7 @@
 use rstest::rstest;
 use speculoos::prelude::*;
 
+use a2ui_runtime::RendererMessage;
 use serde_json::json;
 
 use super::*;
@@ -202,6 +203,33 @@ fn run_payload_missing_fails() {
     assert_that!(run(&bare))
         .is_err()
         .matches(|message| message.contains("actionPayload"));
+}
+
+#[test]
+fn check_error_dispatch_reporting_two_errors_fails() {
+    let mut outcome = Outcome::default();
+    outcome.errors.push(Error::function("a", "first"));
+    outcome.errors.push(Error::function("b", "second"));
+    let quiet = dispatch("  actionPayload: {event: {name: go}}\n");
+
+    assert_that!(check_error(Ok(outcome), &quiet, "t"))
+        .is_err()
+        .matches(|message| message.contains("reported 2 errors"));
+}
+
+#[test]
+fn check_dispatched_invalid_message_fails() {
+    let mut outcome = Outcome::default();
+    outcome.outbound.push(RendererMessage::call_agent_function(
+        "main",
+        "no-prefix",
+        &serde_json::Map::new(),
+    ));
+    let quiet = dispatch("  actionPayload: {event: {name: go}}\n");
+
+    assert_that!(check_dispatched(&outcome, &quiet, "t"))
+        .is_err()
+        .matches(|message| message.contains("is invalid"));
 }
 
 #[test]

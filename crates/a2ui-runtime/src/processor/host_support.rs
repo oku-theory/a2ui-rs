@@ -23,8 +23,9 @@ fn open_to_agents() -> Value {
     json!({"type": "object", "allowedCallers": "rendererOrAgent"})
 }
 
-/// Catalog `f`: `ping` (gives `null`), `boom` (fails), and `typed` (its `n` argument is an integer
-/// and required, `m` defaults to 5, and it gives its arguments).
+/// Catalog `f`: `ping` (gives `null`), `boom` (fails), `spoil` (writes `/n`, then fails),
+/// and `typed` (its `n` argument is an integer and required, `m` defaults to 5, and it
+/// gives its arguments).
 fn functions_catalog() -> Catalog {
     let typed = json!({"type": "object", "allowedCallers": "rendererOrAgent", "properties": {
         "@call": {"const": "typed"},
@@ -33,7 +34,7 @@ fn functions_catalog() -> Catalog {
         }, "required": ["n"]}
     }, "required": ["@call", "args"]});
     load(v10(json!({"catalogId": "f", "functions": {
-        "ping": open_to_agents(), "boom": open_to_agents(),
+        "ping": open_to_agents(), "boom": open_to_agents(), "spoil": open_to_agents(),
         "typed": typed
     }})))
     .unwrap()
@@ -86,6 +87,12 @@ pub(crate) fn host() -> Host {
     functions
         .register(&catalog, "boom", |_, _| {
             Err(Error::function("boom", "private detail"))
+        })
+        .unwrap();
+    functions
+        .register(&catalog, "spoil", |_, context| {
+            context.set_data("/n", json!(99))?;
+            Err(Error::function("spoil", "private detail"))
         })
         .unwrap();
     functions

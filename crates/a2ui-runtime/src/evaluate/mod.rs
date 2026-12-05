@@ -116,7 +116,8 @@ impl<'a> Evaluator<'a> {
     /// every call it is asked for is a step of the [`MAX_EVALUATION_STEPS`] budget.
     ///
     /// A function the catalog does not declare always routes: declaring one is what applies
-    /// `agentOnly` and activation rules. A host applies `writes` only when `errors` is empty.
+    /// `agentOnly` and activation rules. `writes` holds what the calls that
+    /// completed asked for, even when `errors` is not empty; a function that fails asks for none.
     pub fn evaluate_routed(
         &self,
         value: &Value,

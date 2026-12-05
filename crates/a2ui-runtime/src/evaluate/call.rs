@@ -135,7 +135,12 @@ impl<'w> Walk<'w> {
             &frame,
             &frame,
         );
-        implementation(&args, &mut context)
+        let written = frame.writes.borrow().len();
+        let result = implementation(&args, &mut context);
+        if result.is_err() {
+            frame.writes.borrow_mut().truncate(written);
+        }
+        result
     }
 
     /// The catalog `name` resolves in: `own`, else the surface default.

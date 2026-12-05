@@ -28,18 +28,16 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
 - `manifest`: upstream's executed-case JSONL, aliased ids per case in `rust-core-<pid>.aliased.txt`
   (outside the comparer's `*.jsonl` glob), when `A2UI_CONFORMANCE_MANIFEST_DIR` is set.
 - `paths`: `upstream_root` (the vendored `vendor/a2ui`), `read_json`, `expect_file`.
-- `handlers`: `handler(action)`, one runner per implemented action (schema_doc: the two
-  schema-equality actions; common_type; round_trip; from_json; to_json; derive;
-  validation_schema (golden comparison with `schema_eq`); catalog_checks: entries,
-  `selfContained`, `matchesBuiltinCatalog` against `a2ui-catalog-basic`);
-  `catalog_input` reads the case's catalog (inline or `catalogPath`) and its
-  `catalogId`/`protocolVersion` overrides; `processing` runs `process_messages` and `validate`
-  (acceptance alone may be its check) steps on one `MessageProcessor`; `catalogs` registers v1.0
-  catalogs (an unversioned one takes the case's version; stubs opened, missing ids aliased);
-  `surfaces` checks `expect.surfaces`; `reports`: capabilities (lists sorted), data model;
-  `functions`: `evaluate_function` (basic functions called directly, or on surface `main` built
-  from `catalogPaths`), `select_catalog` (`select_supported`); `actions`: `dispatch_action` on the
-  basic catalog plus test functions `incrementCounter`/`failingAction`, a `FixedClock`.
+- `handlers`: `handler(action)`, one runner per implemented action: schema_doc, common_type,
+  round_trip, from_json, to_json, derive, validation_schema (`schema_eq`), catalog_checks
+  (entries, `selfContained`, `matchesBuiltinCatalog`); `catalog_input` (inline or `catalogPath`,
+  `catalogId`/`protocolVersion` overrides); `processing` (`process_messages`, `validate`);
+  `catalogs` (v1.0 catalogs, stubs opened, missing ids aliased); `surfaces`; `reports`;
+  `functions` (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`,
+  `catalog`, `processor`) of `actions` and `rpc`; `actions`: `dispatch_action`
+  with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario
+  (`inbound` messages, `calls` outbound calls with timeout/cancel/dispose, `action` UI
+  fallback), `echo` the function table. `uiBindingScenario` is skipped (t-1689).
 
 Depends on: `a2ui-runtime`, `a2ui-catalog-basic`, `jsonschema`, `percent-encoding`.
 

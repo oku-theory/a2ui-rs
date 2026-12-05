@@ -10,10 +10,12 @@ mod derive;
 mod expression;
 mod from_json;
 pub mod functions;
+mod harness;
 mod processing;
 mod reports;
 mod resolve_path;
 mod round_trip;
+mod rpc;
 mod schema_doc;
 mod surfaces;
 mod to_json;
@@ -45,6 +47,7 @@ pub fn handler(action: &str) -> Option<Handler> {
         "evaluate_function" => Some(functions::run),
         "select_catalog" => Some(functions::select),
         "dispatch_action" => Some(actions::run),
+        "handle_rpc" => Some(rpc::run),
         _ => None,
     }
 }
