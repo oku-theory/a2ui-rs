@@ -21,6 +21,9 @@ v1.0 catalogs: the components and functions an agent may use on a surface.
   (under all, an unknown component also gets a `/component` `INVALID_VALUE` detail), and
   undeclared properties (the closing violation, counted only once the schema passes); error
   paths are JSON Pointers into the component. `validate_component`: first, identifiers, strict.
+- `validate_args`: `FunctionDef::validate_args` fills the top-level `default`s of a function's `args`
+  schema, written inline (nested or `$ref`'d ones stay), before the required check, then checks it; the validator compiles on first use (`OnceLock`);
+  no `args` schema accepts any object; the error is the first violation, escaped.
 - `derive`: a new-id catalog from a `Derivation` (duplicate names rejected, changed unions
   regenerated).
 - `set`: `CatalogSet`, catalogs by id in id order; a duplicate id is a `CatalogError`; it is the

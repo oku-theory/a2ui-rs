@@ -17,6 +17,7 @@ mod slots;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod validate;
+mod validate_args;
 mod validation_schema;
 
 use std::collections::BTreeMap;
@@ -129,6 +130,7 @@ pub struct FunctionDef {
     allowed_callers: AllowedCallers,
     requires_user_activation: bool,
     validator: Arc<Validator>,
+    args: Option<Arc<validate_args::ArgsSchema>>,
 }
 
 impl FunctionDef {
