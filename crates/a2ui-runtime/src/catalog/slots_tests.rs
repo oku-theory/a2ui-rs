@@ -278,3 +278,11 @@ fn derived_catalog_keeps_slots() {
     let found = derived.component("Card").unwrap().child_slots().to_vec();
     assert_that!(found).is_equal_to(vec![slot(vec![key("child")], SlotKind::Single)]);
 }
+
+#[test]
+fn child_under_not_is_refused_though_props_keep_it_plain() {
+    let message = catalog_error(load(v10(json!({"components": {"C": {
+        "type": "object", "properties": {"v": {"not": common("Child")}}
+    }}}))));
+    assert_that!(message).contains("child slot under unsupported keyword 'not'");
+}

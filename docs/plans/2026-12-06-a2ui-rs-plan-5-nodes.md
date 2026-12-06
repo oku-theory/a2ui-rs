@@ -247,3 +247,24 @@ leptos design lines 93/103/112.
 - The skip owned by "nested defaults" was one entry,
   `test_agent_routing_schema_only_function_sends_parsed_arguments` (Task 12's schema-only routing
   item therefore needs nothing more from Task 3).
+
+## Amendments from Task 4 (t-2075)
+
+- The walker is generic over a `Visitor` (`catalog/walk.rs`): `leaf(common type name)`, `place`
+  (re-roots a leaf, e.g. one id under `items` becomes a list at the array) and `REFUSES`. Slots refuse
+  positions under unsupported keywords and in recursive definitions (`Some("child slot")`); props
+  drop them to `Plain` (`None`). `$ref` cycles are refused at compile, so a recursive position
+  never reaches props.
+- `Checks` is the `Checkable` mixin: a component's `checks` list lives inside that common type, so
+  the walker maps a `$ref` to `Checkable` to `Checks` at `[Key("checks")]` rather than walking
+  `CheckRule`.
+- `ComponentDef::props()` lists the classified positions in walk order, then a `Plain` entry per
+  remaining top-level property (not `id`, `component`) by name. Positions inside an `Action`,
+  `Dynamic*` or `Checkable` are never listed. `DynType`/`PropKind`/`PropSpec` are `pub(crate)`;
+  `props()` carries a `cfg_attr(not(test), expect(dead_code))` that Task 6 removes when it reads it.
+- Review fixes: the `checks` step is appended once in `props::attach`, after every re-rooting (the
+  walker re-places a leaf at each `$ref` hop, so a `place` that pushed it was not idempotent). A
+  property with any classified position is listed only through those positions, and a `oneOf` of
+  several kinds lists one prop per kind in walk order; Task 6 must filter `Checks` out of
+  `Node.props`. A `Button`-shaped synthetic test and one over the shipped basic catalog
+  pin the real shapes.

@@ -8,7 +8,7 @@ use snafu::{OptionExt, ensure};
 
 use super::document::{argument_names, property_names, return_type};
 use super::validate_args::ArgsSchema;
-use super::{AllowedCallers, ChildSlot, ComponentDef, ComponentShape, FunctionDef};
+use super::{AllowedCallers, ChildSlot, ComponentDef, ComponentShape, FunctionDef, PropSpec};
 use crate::error::{
     Error, InvalidIdentifierSnafu, MalformedCatalogSnafu, ReservedComponentSnafu,
     UserActivationSnafu,
@@ -25,6 +25,7 @@ pub(super) struct ComponentAttrs {
     allowed_children: Option<Vec<String>>,
     metadata: Option<Value>,
     child_slots: Vec<ChildSlot>,
+    props: Vec<PropSpec>,
 }
 
 impl ComponentAttrs {
@@ -47,6 +48,7 @@ impl ComponentAttrs {
             allowed_children: names_list(map, "allowedChildren", name)?,
             metadata,
             child_slots: Vec::new(),
+            props: Vec::new(),
         })
     }
 
@@ -65,6 +67,11 @@ impl ComponentAttrs {
         self.child_slots = slots;
     }
 
+    /// Records the kind of each property position.
+    pub(super) fn set_props(&mut self, props: Vec<PropSpec>) {
+        self.props = props;
+    }
+
     /// The definition, completed with its shape and validator.
     pub(super) fn into_def(self, shape: ComponentShape, validator: Arc<Validator>) -> ComponentDef {
         ComponentDef {
@@ -75,6 +82,7 @@ impl ComponentAttrs {
             metadata: self.metadata,
             shape,
             child_slots: self.child_slots,
+            props: self.props,
             validator,
         }
     }
