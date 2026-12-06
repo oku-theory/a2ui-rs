@@ -70,6 +70,21 @@ fn evaluate_reactive_failed_call_is_sent_again_on_a_first_pass() {
 }
 
 #[test]
+fn evaluate_reactive_timed_out_call_is_sent_again_on_every_pass() {
+    let mut host = host();
+    host.processor = host.processor.with_default_timeout_ms(40);
+    ask(&mut host, "x", Pass::First);
+    host.clock.advance(40);
+    let expired = host.processor.expire();
+    assert_that!(expired.settled).has_length(1);
+
+    let again = ask(&mut host, "x", Pass::Again);
+
+    assert_that!(again.pending).is_true();
+    assert_that!(sent(&again.outcome)).has_length(1);
+}
+
+#[test]
 fn evaluate_reactive_unknown_surface_is_an_error() {
     let mut host = host();
 

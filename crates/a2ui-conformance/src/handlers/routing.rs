@@ -53,6 +53,14 @@ const STEP_KEYS: [&str; 11] = [
     "expectActions",
 ];
 
+/// The keys of a step that state what it must have done.
+const EXPECT_KEYS: [&str; 4] = [
+    "expectOutbound",
+    "expectErrors",
+    "expectValues",
+    "expectActions",
+];
+
 /// The surface every case uses.
 const SURFACE: &str = "main";
 
@@ -102,12 +110,20 @@ pub fn run(case: &Case) -> Result<(), String> {
         .get("steps")
         .and_then(Value::as_array)
         .ok_or_else(|| format!("{at}: `steps` must be a list"))?;
+    if steps.is_empty() {
+        return Err(format!("{at}: the case has no steps"));
+    }
+    let mut expects = false;
     for (index, step) in steps.iter().enumerate() {
         let at = format!("{at} step {index}");
         let step = mapping(step, "step", &at)?;
         assert_known_keys(step, &STEP_KEYS, &at)?;
         let effects = run.step(step, &at)?;
         expect::check(&run.tracked, &effects, step, &at)?;
+        expects |= EXPECT_KEYS.iter().any(|key| step.contains_key(*key));
+    }
+    if !expects {
+        return Err(format!("{at}: no step expects anything"));
     }
     Ok(())
 }
@@ -169,6 +185,7 @@ impl Run {
             let body = json!({"surfaceId": SURFACE, "path": update.get("path"),
                 "value": update.get("value")});
             let outcome = self.handle(&json!({"version": "1.0", "updateDataModel": body}), at)?;
+            self.tracked.iter_mut().for_each(Tracked::forget_reported);
             self.take(outcome, &mut effects, at)?;
         } else if step.contains_key("cancelSurfaceCalls") {
             let outcome = self.processor.cancel_surface_calls(SURFACE);

@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use a2ui_runtime::{FixedClock, MessageProcessor, Outcome, RendererMessage, Settled};
+use a2ui_runtime::{CallFailure, FixedClock, MessageProcessor, Outcome, RendererMessage, Settled};
 use serde_json::{Map, Value, json};
 
 use super::{CLOCK_MS, agent_message, expectations, flag, is_quiet, mapping, sent, string};
@@ -27,7 +27,8 @@ const BASIC: &str = "basic";
 /// Makes the case's `outboundCall` and brings it to its end.
 ///
 /// The call goes through `call_agent` on a processor whose clock is fixed. Then, in order:
-/// `secondOutboundCall` is made (a duplicate id settles it `DUPLICATE`), `inboundResponse` is
+/// `secondOutboundCall` is made (a duplicate id is refused: it ends as `DUPLICATE` here, and the
+/// call in flight is not settled), `inboundResponse` is
 /// handled, a call with `timeoutMs` and no answer has the clock moved to its deadline, and
 /// `afterCall` is `cancel` (the surface's calls) or `dispose` (then the call is made again,
 /// which settles `DISPOSED`). `lateInboundResponse` arrives last and must change nothing.
@@ -45,10 +46,10 @@ pub fn run(case: &Case, args: &Map<String, Value>, at: &str) -> Result<(), Strin
         harness::processor(vec![basic], registry, clock.clone(), at)?.with_agent_routing(listener);
     harness::create_surface(&mut processor, (&call.surface, BASIC, &json!({})), at)?;
     let mut run = Run::default();
-    run.take(make(&mut processor, &call, at)?, at)?;
+    run.call(&mut processor, &call, at)?;
     if let Some(second) = args.get("secondOutboundCall") {
         let second = Call::of(mapping(second, "secondOutboundCall", at)?, at)?;
-        run.take(make(&mut processor, &second, at)?, at)?;
+        run.call(&mut processor, &second, at)?;
     }
     if let Some(answer) = args.get("inboundResponse") {
         run.take(answer_with(&mut processor, answer, at)?, at)?;
@@ -67,7 +68,7 @@ pub fn run(case: &Case, args: &Map<String, Value>, at: &str) -> Result<(), Strin
         }
         Some(Value::String(after)) if after == "dispose" => {
             run.in_flight = Some(run.take(processor.dispose(), at)?);
-            run.take(make(&mut processor, &call, at)?, at)?;
+            run.call(&mut processor, &call, at)?;
         }
         Some(other) => {
             return Err(format!(
@@ -127,10 +128,27 @@ impl Call {
     }
 }
 
+/// A call that ended, with its value or its failure's code and message.
+struct Ended {
+    function_call_id: String,
+    result: Result<Value, (String, String)>,
+}
+
+impl From<Settled> for Ended {
+    fn from(settled: Settled) -> Self {
+        Self {
+            function_call_id: settled.function_call_id,
+            result: settled
+                .result
+                .map_err(|failure| (failure.code().to_owned(), failure.message().to_owned())),
+        }
+    }
+}
+
 /// What the calls of a case produced, in order.
 #[derive(Default)]
 struct Run {
-    settled: Vec<Settled>,
+    settled: Vec<Ended>,
     in_flight: Option<Range<usize>>,
     late: bool,
 }
@@ -140,8 +158,31 @@ impl Run {
     fn take(&mut self, outcome: Outcome, at: &str) -> Result<Range<usize>, String> {
         sent(&outcome.outbound, at)?;
         let start = self.settled.len();
-        self.settled.extend(outcome.settled);
+        self.settled
+            .extend(outcome.settled.into_iter().map(Ended::from));
         Ok(start..self.settled.len())
+    }
+
+    /// Makes `call` on `processor`, keeping how it ended; returns where that sits.
+    ///
+    /// A call sent under the id of one in flight is refused, and ends as `DUPLICATE`.
+    fn call(
+        &mut self,
+        processor: &mut MessageProcessor,
+        call: &Call,
+        at: &str,
+    ) -> Result<Range<usize>, String> {
+        match make(processor, call, at)? {
+            Made::Outcome(outcome) => self.take(outcome, at),
+            Made::Duplicate(message) => {
+                let start = self.settled.len();
+                self.settled.push(Ended {
+                    function_call_id: call.id.clone(),
+                    result: Err((CallFailure::DUPLICATE.to_owned(), message)),
+                });
+                Ok(start..self.settled.len())
+            }
+        }
     }
 
     /// Compares the calls that ended with the case's expectations.
@@ -205,13 +246,10 @@ impl Run {
             .settled
             .last()
             .ok_or_else(|| format!("{at}: no call ended, expected the result {want}"))?;
-        let value = answered.result.as_ref().map_err(|failure| {
-            format!(
-                "{at}: the call failed with {}: {}",
-                failure.code(),
-                failure.message()
-            )
-        })?;
+        let value = answered
+            .result
+            .as_ref()
+            .map_err(|(code, message)| format!("{at}: the call failed with {code}: {message}"))?;
         if !json_eq(value, want) {
             return Err(format!("{at}: result is {value}, expected {want}"));
         }
@@ -228,7 +266,7 @@ impl Run {
 
 /// Compares the code of the failure `settled` ended with against `want`.
 fn check_code(
-    settled: Option<&Settled>,
+    settled: Option<&Ended>,
     want: Option<&Value>,
     what: &str,
     at: &str,
@@ -237,11 +275,8 @@ fn check_code(
         .and_then(Value::as_str)
         .ok_or_else(|| format!("{at}: `{what}.code` must be a string"))?;
     match settled.map(|settled| &settled.result) {
-        Some(Err(failure)) if failure.code() == want => Ok(()),
-        Some(Err(failure)) => Err(format!(
-            "{at}: {what} is {}, expected {want}",
-            failure.code()
-        )),
+        Some(Err((code, _))) if code == want => Ok(()),
+        Some(Err((code, _))) => Err(format!("{at}: {what} is {code}, expected {want}")),
         Some(Ok(value)) => Err(format!(
             "{at}: {what}: the call returned {value}, expected {want}"
         )),
@@ -249,14 +284,27 @@ fn check_code(
     }
 }
 
+/// How a call the case makes began.
+enum Made {
+    /// The call was sent, or ended at once.
+    Outcome(Outcome),
+    /// A call in flight holds the id; the text says so.
+    Duplicate(String),
+}
+
 /// Makes `call` on `processor`, checking the message it sent the agent.
 ///
 /// A call that stays in flight sends exactly one `callAgentFunction` carrying the call's surface,
 /// id and function; a call refused at once sends nothing.
-fn make(processor: &mut MessageProcessor, call: &Call, at: &str) -> Result<Outcome, String> {
-    let outcome = processor
-        .call_agent(&call.surface, &call.id, &call.function, call.timeout_ms)
-        .map_err(|err| format!("{at}: call '{}' refused: {err}", call.id))?;
+fn make(processor: &mut MessageProcessor, call: &Call, at: &str) -> Result<Made, String> {
+    let outcome =
+        match processor.call_agent(&call.surface, &call.id, &call.function, call.timeout_ms) {
+            Ok(outcome) => outcome,
+            Err(error) if error.is_duplicate_call_id() => {
+                return Ok(Made::Duplicate(error.to_string()));
+            }
+            Err(error) => return Err(format!("{at}: call '{}' refused: {error}", call.id)),
+        };
     let sent: Vec<Value> = outcome
         .outbound
         .iter()
@@ -283,7 +331,7 @@ fn make(processor: &mut MessageProcessor, call: &Call, at: &str) -> Result<Outco
             ));
         }
     }
-    Ok(outcome)
+    Ok(Made::Outcome(outcome))
 }
 
 /// Hands the agent message `message` to `processor`.

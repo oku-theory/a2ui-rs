@@ -34,7 +34,13 @@ impl Tracked {
         &self.expression
     }
 
-    /// Takes what an evaluation gave; a local error that recurs on every re-evaluation counts once.
+    /// Forgets the errors reported so far: the data they read changed, so a recurrence is new.
+    pub(super) fn forget_reported(&mut self) {
+        self.reported.clear();
+    }
+
+    /// Takes what an evaluation gave; a local error that recurs on every re-evaluation counts once
+    /// until [`Tracked::forget_reported`].
     ///
     /// A failed agent call is already reported once by the runtime (`Pass::Again` adds none);
     /// only errors a local evaluation produces afresh each pass are folded here.
@@ -183,3 +189,7 @@ fn values(tracked: &[Tracked], want: &[Value], at: &str) -> Result<(), String> {
         Err(format!("{at}: values are {have:?}, expected {want:?}"))
     }
 }
+
+#[cfg(test)]
+#[path = "expect_tests.rs"]
+mod tests;

@@ -20,6 +20,8 @@ pub(crate) enum ProcessFailure {
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
     InvalidCallIdPrefix,
+    /// A call the host sends under an id a call in flight already holds.
+    DuplicateCallId { id: Quoted },
     /// A message that would take the processor past one of its `StateLimits`.
     StateLimit { what: &'static str, limit: usize },
     /// A write replacing a data model root with a value that is not an object.
@@ -133,6 +135,7 @@ impl ProcessFailure {
             | Self::NonObjectRoot
             | Self::InvalidAction { .. }
             | Self::InvalidCallIdPrefix
+            | Self::DuplicateCallId { .. }
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot
@@ -161,6 +164,7 @@ impl ProcessFailure {
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::InvalidCallIdPrefix
+            | Self::DuplicateCallId { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
             Self::UnallowedParent { .. } => ErrorCode::UnallowedParent,
@@ -184,6 +188,9 @@ impl fmt::Display for ProcessFailure {
             Self::InvalidCallIdPrefix => f.write_str(
                 "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
             ),
+            Self::DuplicateCallId { id } => {
+                write!(f, "A call in flight already holds the call id '{id}'")
+            }
             Self::StateLimit { what, limit } => write!(f, "{what} limit of {limit} exceeded"),
             Self::NonObjectRoot => f.write_str("The data model root must be an object"),
             Self::DuplicateComponent { id } => {

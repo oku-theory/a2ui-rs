@@ -40,7 +40,7 @@ fn run_any_order_flag_accepts_swapped_calls() {
 fn run_step_without_expect_outbound_fails_on_a_send() {
     let sends = routing("    - evaluate: {\"@call\": alpha}\n");
     assert_that!(failure(&sends)).contains("sent");
-    let silent = routing("    - evaluate: 1\n");
+    let silent = routing("    - evaluate: 1\n      expectValues: [1]\n");
     assert_that!(run(&silent)).is_ok();
 }
 
@@ -111,4 +111,32 @@ fn run_protocol_version_other_than_one_is_refused() {
     case.body
         .insert("protocolVersion".to_owned(), Value::from("0.9"));
     assert_that!(failure(&case)).contains("protocolVersion");
+}
+
+#[test]
+fn run_local_error_after_update_data_is_reported_again() {
+    let case = routing(
+        "    - evaluate: {\"@path\": /__proto__}\n      expectErrors:\n        - {code: DATA_ERROR}\n    - updateData: {path: /x, value: 2}\n      expectErrors:\n        - {code: DATA_ERROR}\n",
+    );
+    assert_that!(run(&case)).is_ok();
+}
+
+#[test]
+fn run_local_error_recurring_on_an_unrelated_step_is_reported_once() {
+    let case = routing(
+        "    - evaluate: {\"@path\": /__proto__}\n      expectErrors:\n        - {code: DATA_ERROR}\n    - evaluate: 1\n",
+    );
+    assert_that!(run(&case)).is_ok();
+}
+
+#[test]
+fn run_case_without_steps_fails() {
+    let case = routing("    []\n");
+    assert_that!(failure(&case)).contains("no steps");
+}
+
+#[test]
+fn run_case_whose_steps_expect_nothing_fails() {
+    let case = routing("    - evaluate: 1\n");
+    assert_that!(failure(&case)).contains("no step expects anything");
 }

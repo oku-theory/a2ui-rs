@@ -84,16 +84,29 @@ pub fn basic_registry(at: &str) -> Result<FunctionRegistry, String> {
 }
 
 /// Binds in `registry` the basic functions `catalog` kept, as the basic catalog binds them.
+///
+/// A function the case defines itself (one the basic catalog lacks) is not bound here. A basic
+/// function `registry` has no implementation for is an error naming it.
 pub fn bind_basic(
     registry: &mut FunctionRegistry,
     catalog: &Catalog,
     at: &str,
 ) -> Result<(), String> {
-    for function in catalog.functions() {
-        let Some(implementation) = registry.implementation(CATALOG_ID, function.name()) else {
-            continue;
-        };
-        let implementation = Arc::clone(implementation);
+    let basic =
+        a2ui_catalog_basic::catalog().map_err(|err| format!("{at}: basic catalog: {err}"))?;
+    for function in catalog
+        .functions()
+        .filter(|function| basic.function(function.name()).is_some())
+    {
+        let implementation = registry
+            .implementation(CATALOG_ID, function.name())
+            .map(Arc::clone)
+            .ok_or_else(|| {
+                format!(
+                    "{at}: basic function '{}' has no implementation to bind",
+                    function.name()
+                )
+            })?;
         registry
             .register(catalog, function.name(), move |args, context| {
                 implementation(args, context)
@@ -146,3 +159,7 @@ pub fn create_surface(
         .map(|_| ())
         .map_err(|err| format!("{at}: surface '{id}' not created: {err}"))
 }
+
+#[cfg(test)]
+#[path = "harness_tests.rs"]
+mod tests;

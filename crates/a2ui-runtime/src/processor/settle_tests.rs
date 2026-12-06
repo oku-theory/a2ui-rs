@@ -2,6 +2,7 @@ use rstest::rstest;
 use serde_json::{Map, Value, json};
 use speculoos::prelude::*;
 
+use crate::processor::Pass;
 use crate::processor::host_support::{
     Host, answer, call_message, echo, failure, host, lookup, sent,
 };
@@ -44,7 +45,7 @@ fn call_agent_sends_the_call_and_holds_it_pending() {
     assert_that!(messages).has_length(1);
     assert_that!(messages[0]["callAgentFunction"]["functionCallId"]).is_equal_to(json!("c1"));
     assert_that!(outcome.settled).is_empty();
-    assert_that!(host.processor.next_deadline_ms().is_some()).is_true();
+    assert_that!(host.processor.next_deadline_ms()).is_equal_to(Some(1_005));
 }
 
 #[test]
@@ -264,17 +265,66 @@ fn late_response_after_the_call_ended_is_ignored(#[case] ending: u8) {
 }
 
 #[test]
-fn call_agent_with_an_id_in_flight_settles_duplicate() {
+fn call_agent_with_an_id_in_flight_is_refused_and_leaves_the_call_live() {
     let mut host = host();
     send(&mut host, "c1");
+
+    let error = host
+        .processor
+        .call_agent("main", "c1", &call(), None)
+        .unwrap_err();
+    let answered = host.processor.handle(&answer("c1", json!(1))).unwrap();
+
+    assert_that!(error.is_duplicate_call_id()).is_true();
+    assert_that!(error.function_call_id()).is_equal_to(Some("c1"));
+    assert_that!(answered.settled).has_length(1);
+    assert_that!(answered.settled[0].result.is_ok()).is_true();
+}
+
+#[test]
+fn cancel_surface_calls_forgets_the_answers_kept_for_the_surface() {
+    let mut host = host();
+    host.processor
+        .evaluate_reactive("main", &lookup("x"), Pass::First)
+        .unwrap();
+    host.processor.handle(&answer("a2ui-1", json!(7))).unwrap();
+
+    host.processor.cancel_surface_calls("main");
+    let again = host
+        .processor
+        .evaluate_reactive("main", &lookup("x"), Pass::First)
+        .unwrap();
+
+    assert_that!(again.pending).is_true();
+    assert_that!(sent(&again.outcome)).has_length(1);
+}
+
+#[test]
+fn call_agent_with_an_id_in_flight_after_dispose_settles_disposed() {
+    let mut host = host();
+    send(&mut host, "c1");
+    host.processor.dispose();
 
     let outcome = host
         .processor
         .call_agent("main", "c1", &call(), None)
         .unwrap();
 
-    assert_that!(failed_code(&outcome)).is_equal_to(CallFailure::DUPLICATE.to_owned());
-    assert_that!(outcome.outbound).is_empty();
+    assert_that!(failed_code(&outcome)).is_equal_to(CallFailure::DISPOSED.to_owned());
+}
+
+#[test]
+fn call_agent_with_an_id_in_flight_without_routing_settles_no_listener() {
+    let mut host = host();
+    send(&mut host, "c1");
+    host.processor = host.processor.with_agent_routing(false);
+
+    let outcome = host
+        .processor
+        .call_agent("main", "c1", &call(), None)
+        .unwrap();
+
+    assert_that!(failed_code(&outcome)).is_equal_to(CallFailure::NO_LISTENER.to_owned());
 }
 
 #[test]

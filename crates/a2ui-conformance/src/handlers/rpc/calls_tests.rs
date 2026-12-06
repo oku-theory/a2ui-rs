@@ -179,7 +179,12 @@ fn make_call_sends_the_function_the_case_names() {
             .clone(),
     };
 
-    let outcome = make(&mut processor, &call, "t").unwrap();
-
+    let made = make(&mut processor, &call, "t").unwrap();
+    let Made::Outcome(outcome) = made else {
+        panic!("expected an outcome, got a duplicate");
+    };
     assert_that!(outcome.outbound).has_length(1);
+
+    let again = make(&mut processor, &call, "t").unwrap();
+    assert_that!(matches!(&again, Made::Duplicate(message) if message.contains("c1"))).is_true();
 }

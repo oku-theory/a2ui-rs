@@ -717,3 +717,19 @@ A23. **Task 8 outcomes** (`route_agent_function`, 43 cases; 41 run, 2 skipped; n
     under `[versions]`. The harness (`handlers/routing.rs`, `routing/expect.rs`) re-evaluates
     every tracked binding and check with `Pass::Again` after each step but `cancelSurfaceCalls`
     and `deleteSurface`.
+A24. **Final review outcomes.** (1) **Amends A17(4) and Decision 109**: `call_agent` with an id
+    already in flight is `Err` (`ProcessFailure::DuplicateCallId`, `Error::is_duplicate_call_id`,
+    `ValidationFailed`), no longer a `Settled` `DUPLICATE`: that settlement carried the live call's
+    id and read as its failure. `NO_LISTENER` and `DISPOSED` still settle (no call holds the id).
+    The `handle_rpc` harness reads the `Err` as the `DUPLICATE` code. `PendingCalls::refusal` is
+    now `unavailable`. (2) `dispose` clears the answer cache and `cancel_surface_calls` drops the
+    surface's cached answers. (3) One cap check, `check_room`, for parked runs. (4) **Timeouts**:
+    a `TIMEOUT` or `CANCELLED` call is not cached, so a binding that asks again on any `Pass`
+    sends a new call; the host owns the back-off (documented on `expire`, pinned by
+    `evaluate_reactive_timed_out_call_is_sent_again_on_every_pass`). Caching a `TIMEOUT` was
+    the larger change, and would hide a recovered agent behind a stale failure. (5) `Replay::finish`
+    zips asks with their flags. (6) Harness: the dedup of local errors resets on `updateData`; a
+    `uiActionFallbackScenario` needs `result`, `dataModel` or `surfaceError`; a routing case
+    needs steps and one expectation; `bind_basic` fails on a basic function with no
+    implementation. **Left open**: the two parked-run stores (`runs`, `actions`) stay separate,
+    sharing only `check_room`.

@@ -238,23 +238,11 @@ impl MessageProcessor {
             &mut replay,
         );
         let finished = replay.finish();
-        let over_cap =
-            self.runs.len() + self.actions.len() >= self.state_limits.max_pending_calls();
-        if errors.is_empty() && pending && !over_cap {
-            return Stepped::Waiting(writes);
-        }
-        let errors = if !errors.is_empty() {
-            errors
-        } else if pending {
-            vec![
-                ProcessFailure::StateLimit {
-                    what: "pending calls",
-                    limit: self.state_limits.max_pending_calls(),
-                }
-                .into(),
-            ]
-        } else {
-            return Stepped::Done(value, writes);
+        let errors = match (errors.is_empty(), pending, self.check_room()) {
+            (true, true, Ok(())) => return Stepped::Waiting(writes),
+            (true, true, Err(error)) => vec![error],
+            (true, false, _) => return Stepped::Done(value, writes),
+            (false, _, _) => errors,
         };
         self.abandon(out, start, &finished.sent);
         for id in run.forget_asks() {
@@ -292,9 +280,19 @@ impl MessageProcessor {
         first
     }
 
-    /// How many runs wait on the agent: inbound calls and actions.
-    pub(super) fn parked(&self) -> usize {
-        self.runs.len() + self.actions.len()
+    /// An error when parking one more run would pass the cap on runs waiting on the agent.
+    ///
+    /// Counts inbound calls and actions together.
+    pub(super) fn check_room(&self) -> Result<(), Error> {
+        let limit = self.state_limits.max_pending_calls();
+        if self.runs.len() + self.actions.len() >= limit {
+            return Err(ProcessFailure::StateLimit {
+                what: "pending calls",
+                limit,
+            }
+            .into());
+        }
+        Ok(())
     }
 
     /// Ends the calls `run` still waits for, as `CANCELLED`: nothing will use their answers.

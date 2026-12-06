@@ -29,6 +29,11 @@ use super::*;
     "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
     (Category::Validation, ErrorCode::ValidationFailed)
 )]
+#[case::duplicate_call_id(
+    ProcessFailure::DuplicateCallId { id: "c1".into() },
+    "A call in flight already holds the call id 'c1'",
+    (Category::Validation, ErrorCode::ValidationFailed)
+)]
 #[case::state_limit(
     ProcessFailure::StateLimit { what: "Surface", limit: 64 },
     "Surface limit of 64 exceeded",

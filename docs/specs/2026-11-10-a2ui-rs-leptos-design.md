@@ -93,16 +93,22 @@ One concept per module:
 - `surface`: `Surface` = id → component map (JSON objects until Plan 5's `ComponentNode`), catalog
   id (no default), `sendDataModel`, metadata, `DataModel`; buffering until `root` exists only under
   `allow_missing_root`.
-- `processor`: `MessageProcessor::new(CatalogSet, Arc<dyn Clock>)`, `handle(&msg) -> Result<Outcome, Error>` and
-  `handle_batch` (stops at the first error, stamped with its `message_index`); a refused message
-  changes nothing, an oversized data model write is undone. `StateLimits` cap surfaces (64),
-  components (10 000 per surface and per message) and data model nodes (100 000). `Outcome` gains
-  `outbound: Vec<RendererMessage>` (t-1688) and `changes: ChangeSet` (t-1689). No I/O, no async —
-  transport belongs to the application. User input goes through `input(surface, path, value)` and
-  `gesture(...)`. `evaluate_reactive(surface, value, Pass)` resolves a binding, sending the calls
-  no catalog implements to the agent and sharing them (Plan 4b).
-- `action`: gesture → pipeline (write → function → event), stopping at the first failing step; an
-  event's `context` entries run in document order, one call to the agent at a time (Plan 4b).
+- `processor`: `MessageProcessor::new(CatalogSet, Arc<dyn Clock>)` (the clock is required),
+  `handle(&msg) -> Result<Outcome, Error>`, `handle_with_activation(&msg, bool)` (the user
+  activation an inbound `callRendererFunction` runs under) and `handle_batch` (stops at the first
+  error, stamped with its `message_index`); a refused message changes nothing, an oversized data
+  model write is undone. `StateLimits` cap surfaces (64), components (10 000 per surface and per
+  message), data model nodes (100 000) and calls waiting for the agent. `Outcome { outbound,
+  settled, errors }` (`merge`) carries every effect as data; `changes: ChangeSet` joins it with
+  t-1689. No I/O, no async: transport belongs to the application. Agent calls: `call_agent(surface,
+  id, &call, timeout_ms)`, `cancel_surface_calls`, `dispose`, `expire()` and `next_deadline_ms()`
+  (the host calls `expire` when the deadline comes), and `evaluate_reactive(surface, value, Pass)`
+  resolving a binding, sending the calls no catalog implements to the agent and sharing them.
+  User input goes through `dispatch_action(surface, component, action, ActionScope, Gesture)`;
+  `gesture(...)` is its user-activated form.
+- `action`: `Action::parse` (event or function call), `ActionScope`, `Gesture` (`user_activation`,
+  `extensions`). A run goes one step at a time, stopping at the first failing step; an event's
+  `context` entries run in document order, one call to the agent at a time (Plan 4b).
 - `subscribe`: `ChangeSet` (t-1689: surfaces created/deleted, components changed, paths changed) and
   `Watchers` mapping paths/components to subscriber ids; a path change notifies ancestors and
   descendants.

@@ -1,19 +1,40 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use serde_json::{Value, json};
 use speculoos::prelude::*;
 
 use super::{Called, Request};
 use crate::evaluate::test_support::{Recorder, bind, catalog, catalogs};
 use crate::evaluate::{Evaluator, MAX_EVALUATION_STEPS, Routed, Scope};
-use crate::{DataModel, Error, FunctionRegistry};
+use crate::{DataModel, Error, ErrorCode, FunctionRegistry};
 
 /// Runs function `name` of catalog `c` with `args` against a registry binding `lookup` too.
 fn run(name: &str, args: &Value, router: &mut Recorder) -> Called {
+    run_counting(name, args, router).0
+}
+
+/// The code `called` carries, when it carries an error.
+fn error_code(called: &Called) -> Option<ErrorCode> {
+    match called {
+        Called::Invalid(error) | Called::Args(error) => Some(error.code()),
+        _ => None,
+    }
+}
+
+/// As [`run`], with how many times `lookup` ran.
+fn run_counting(name: &str, args: &Value, router: &mut Recorder) -> (Called, usize) {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = runs.clone();
     let catalogs = catalogs();
     let catalog = catalog("c");
     let mut functions = FunctionRegistry::new();
     bind(&mut functions, &catalog);
     functions
-        .register(&catalog, "lookup", |args, _| Ok(json!({"got": args})))
+        .register(&catalog, "lookup", move |args, _| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(json!({"got": args}))
+        })
         .unwrap();
     functions
         .register(&catalog, "ghost", |_, _| {
@@ -29,11 +50,12 @@ fn run(name: &str, args: &Value, router: &mut Recorder) -> Called {
         args: args.as_object(),
     };
     let data = DataModel::default();
-    Evaluator::new(&catalogs, &functions).call_function(
+    let called = Evaluator::new(&catalogs, &functions).call_function(
         &request,
         &Scope::new("s1", Some("c"), &data),
         router,
-    )
+    );
+    (called, runs.load(Ordering::SeqCst))
 }
 
 #[test]
@@ -72,6 +94,7 @@ fn call_function_with_arguments_breaking_the_schema_is_invalid() {
     let called = run("lookup", &json!({"q": 3}), &mut router);
 
     assert!(matches!(called, Called::Invalid(_)));
+    assert_that!(error_code(&called)).is_equal_to(Some(ErrorCode::ValidationFailed));
 }
 
 #[test]
@@ -85,6 +108,7 @@ fn call_function_with_a_failing_argument_is_args_error() {
     );
 
     assert!(matches!(called, Called::Args(_)));
+    assert_that!(error_code(&called)).is_equal_to(Some(ErrorCode::DataError));
 }
 
 #[test]
@@ -109,6 +133,7 @@ fn call_function_with_an_argument_failed_unreported_is_args_error() {
     let called = run("lookup", &json!({"q": {"@call": "remote"}}), &mut router);
 
     assert!(matches!(called, Called::Args(_)));
+    assert_that!(error_code(&called)).is_equal_to(Some(ErrorCode::ExpressionError));
 }
 
 #[test]
@@ -125,9 +150,12 @@ fn call_function_past_the_budget_is_an_args_error_and_runs_nothing() {
     let mut router = Recorder::new(|_| Routed::Value(json!(1)));
     let nested = vec![json!({"@call": "inner"}); MAX_EVALUATION_STEPS + 10];
 
-    let called = run("lookup", &json!({"q": "x", "v": nested}), &mut router);
+    let (called, runs) = run_counting("lookup", &json!({"q": "x", "v": nested}), &mut router);
 
     assert!(matches!(called, Called::Args(_)));
+    assert_that!(error_code(&called)).is_equal_to(Some(ErrorCode::RecursionLimitExceeded));
+    assert_that!(runs).is_equal_to(0);
+    assert_that!(router.asked.len()).is_equal_to(MAX_EVALUATION_STEPS);
 }
 
 #[test]

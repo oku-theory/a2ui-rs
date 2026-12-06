@@ -12,7 +12,7 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   returns a `Write` (path, previous value) whose `changes(watched)` compares values;
   `set_undoable`/`undo` restore the first changed slot exactly (created containers, list length).
 - `subscribe`: `Watchers<K>`; `notified(write, model)` lists observers whose value changed (path,
-  ancestors, descendants). `context`: `resolve_path(path, scope)`.
+  ancestors, descendants). `context`: `resolve_path`.
 - `expression`: `parse_template`: `${…}` into `Expr` parts (literal, path, call); `\${` is literal;
   limits 10 000 characters, 1 000 parts, nesting 100.
 - `schema`: embedded v1.0 `common_types`, `agent_to_renderer`; `validate_common_type` (cached).
@@ -28,8 +28,8 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   components, `dataModel`, `value`, call `args`, 50 containers), `schema` (action's branch,
   components opaque; first violation one `Detail`; surface faults carry the id or `""`;
   `callRendererFunction`: `INVALID_FUNCTION_CALL`), `typed` (by hand), `check_bindings` (`@call`
-  chains up to 5, `@path` parses). `batch`: array, `{"messages": […]}`. A response holds a value xor an error: checked at read.
-  `RendererMessage`: `error`, `action`, `call_agent_function`, `renderer_function_response`.
+  chains up to 5, `@path` parses). `batch`: array, `{"messages": […]}`. A response holds a value
+  xor an error. `RendererMessage`: `error`, `action`, `call_agent_function`, `renderer_function_response`.
 - `action`: `Action::parse` (event or function call), `ActionScope`, `Gesture`; `run`: `ActionRun`
   (one step per `userMessage` or `context` entry) and `Replay`, the router matching a step's asks.
 - `surface`: `Surface` (id, catalog id, `sendDataModel`, metadata, `DataModel`, components in
@@ -42,9 +42,9 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   or newly reached; `root` under `Surface`). `ValidationRules` (strict), `StateLimits`;
   `handle_batch` stamps `message_index`; `Outcome` (`outbound`, `settled`, `errors`; `merge`);
   `evaluate`; `reports`. `rpc`: inbound `callRendererFunction` (routed args park a `Run`);
-  `settle`: `call_agent`, responses, `expire`, `cancel_surface_calls`, `dispose`; `actions`:
-  `dispatch_action`, `gesture`; `reactive`: `evaluate_reactive(surface, value, Pass)`: a binding
-  shares and caches calls; `Pass::First` resends a failed one, `Pass::Again` keeps it.
+  `settle`: `call_agent`, responses, `expire` (a timed out call is not cached), `dispose`;
+  `actions`: `dispatch_action`, `gesture`; it and `rpc` call each other (`wake_runs`,
+  `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)`.
 ## Dependencies
 `snafu`, `serde_json` (`preserve_order`), `unicode-ident`, `percent-encoding`, `nom` (`alloc`
 only), `jsonschema` (default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).

@@ -93,13 +93,20 @@ impl PendingCalls {
         }
     }
 
-    /// Refuses every call from now on with `DISPOSED`.
+    /// Refuses every call from now on with `DISPOSED`, and forgets every answer kept.
     pub(crate) fn dispose(&mut self) {
         self.disposed = true;
+        self.shared.clear();
+        self.cache.clear();
+    }
+
+    /// Drops the settled answers kept for `surface`.
+    pub(crate) fn forget_answers(&mut self, surface: &str) {
+        self.cache.retain(|(owner, _), _| owner != surface);
     }
 
     /// Why no call can be sent now: the calls were disposed, or nothing listens for them.
-    fn unavailable(&self) -> Option<CallFailure> {
+    pub(crate) fn unavailable(&self) -> Option<CallFailure> {
         if self.disposed {
             Some(CallFailure::new(
                 CallFailure::DISPOSED,
@@ -113,16 +120,6 @@ impl PendingCalls {
         } else {
             None
         }
-    }
-
-    /// Why a call the host sends under `id` cannot be sent now.
-    ///
-    /// Disposal and a missing listener come before a duplicate id.
-    pub(crate) fn refusal(&self, id: &str) -> Option<CallFailure> {
-        self.unavailable().or_else(|| {
-            self.holds(id)
-                .then(|| CallFailure::new(CallFailure::DUPLICATE, "The call id is in use"))
-        })
     }
 
     /// These calls expiring `timeout_ms` after they are sent, unless the host says otherwise.
@@ -266,7 +263,7 @@ impl PendingCalls {
     /// Drops everything held for `surface`, giving the ids of the calls it ends.
     pub(crate) fn forget_surface(&mut self, surface: &str) -> Vec<String> {
         self.shared.retain(|(owner, _), _| owner != surface);
-        self.cache.retain(|(owner, _), _| owner != surface);
+        self.forget_answers(surface);
         let ended: Vec<String> = self
             .in_flight
             .iter()

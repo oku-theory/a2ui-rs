@@ -107,25 +107,20 @@ fn disposed_calls_refuse_with_disposed_and_a_router_fails_the_same() {
         .router("s1", &mut out)
         .agent_call(request("x"), Mode::Imperative);
 
-    assert_that!(calls.refusal("a").map(|f| f.code().to_owned()))
+    assert_that!(calls.unavailable().map(|f| f.code().to_owned()))
         .is_equal_to(Some(CallFailure::DISPOSED.to_owned()));
     assert!(matches!(routed, Routed::Failed { .. }));
     assert_that!(out).is_empty();
 }
 
 #[test]
-fn refusal_orders_no_listener_before_duplicate_and_is_none_when_free() {
-    let mut calls = PendingCalls::new(10).with_routing(false);
-    calls.register("a", "s1", None).unwrap();
+fn unavailable_is_no_listener_without_routing_and_none_when_free() {
+    let routing_off = PendingCalls::new(10).with_routing(false);
+    let free = PendingCalls::new(10);
 
-    let none_routing = calls.refusal("b").map(|f| f.code().to_owned());
-    let mut calls = PendingCalls::new(10);
-    calls.register("a", "s1", None).unwrap();
-
-    assert_that!(none_routing).is_equal_to(Some(CallFailure::NO_LISTENER.to_owned()));
-    assert_that!(calls.refusal("a").map(|f| f.code().to_owned()))
-        .is_equal_to(Some(CallFailure::DUPLICATE.to_owned()));
-    assert_that!(calls.refusal("b").is_none()).is_true();
+    assert_that!(routing_off.unavailable().map(|f| f.code().to_owned()))
+        .is_equal_to(Some(CallFailure::NO_LISTENER.to_owned()));
+    assert_that!(free.unavailable().is_none()).is_true();
 }
 
 #[test]
@@ -147,4 +142,19 @@ fn router_records_the_ids_it_sent_or_shared_as_waits() {
     first.agent_call(request("x"), Mode::Reactive);
 
     assert_that!(first.into_waits()).is_equal_to(vec!["a2ui-1".to_owned()]);
+}
+
+#[test]
+fn dispose_forgets_the_shared_calls_and_the_answers_kept() {
+    let mut calls = PendingCalls::new(10);
+    let key = CallKey::of(&request("x"));
+    calls
+        .shared
+        .insert(("s".to_owned(), key.clone()), "a".to_owned());
+    calls.cache.insert(("s".to_owned(), key), (1, Ok(json!(7))));
+
+    calls.dispose();
+
+    assert_that!(calls.shared.is_empty()).is_true();
+    assert_that!(calls.cache.is_empty()).is_true();
 }

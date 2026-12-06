@@ -38,10 +38,19 @@ const CALL_ID: &str = "$outboundCallId";
 /// catalog does not declare falls back to the agent. `expect.outboundCall` is the one message
 /// sent (its `functionCallId` is the processor's to choose, and `$outboundCallId` stands for it
 /// elsewhere); `inboundResponseValue` or `inboundResponseError` answers it. `expect.result` is the
-/// value the call settled with, `expect.dataModel` the surface's whole model afterwards and
+/// value the call settled with (a case states at least one of `result`, `dataModel` and
+/// `surfaceError`), `expect.dataModel` the surface's whole model afterwards and
 /// `expect.surfaceError` the one error reported.
 pub fn run(case: &Case, args: &Map<String, Value>, at: &str) -> Result<(), String> {
     let expect = expectations(case, &EXPECT_KEYS, at)?;
+    if !["result", "dataModel", "surfaceError"]
+        .iter()
+        .any(|key| expect.contains_key(*key))
+    {
+        return Err(format!(
+            "{at}: a case needs an `expect.result`, `expect.dataModel` or `expect.surfaceError`"
+        ));
+    }
     let scenario = args
         .get("uiActionFallbackScenario")
         .ok_or_else(|| format!("{at}: `uiActionFallbackScenario` is missing"))?;

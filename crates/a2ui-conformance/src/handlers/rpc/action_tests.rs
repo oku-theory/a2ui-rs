@@ -30,9 +30,10 @@ fn run_undeclared_function_falls_back_to_the_agent() {
 fn run_sent_call_differing_fails() {
     let wrong = scenario(
         &format!("{CALL_ASK}      inboundResponseValue: 1\n"),
-        &SENT
+        &(SENT
             .replace("k: 1}}\n", "k: 2}}\n")
-            .replace("args: {k: 1}", "args: {k: 2}"),
+            .replace("args: {k: 1}", "args: {k: 2}")
+            + "    result: 1\n"),
     );
     assert_that!(run(&wrong))
         .is_err()
@@ -91,7 +92,7 @@ fn run_error_expected_but_the_agent_answers_with_a_value_fails() {
 
 #[test]
 fn run_scenario_needs_a_response_for_the_call_it_sent() {
-    let silent = scenario(CALL_ASK, SENT);
+    let silent = scenario(CALL_ASK, &format!("{SENT}    result: 1\n"));
     assert_that!(run(&silent))
         .is_err()
         .matches(|message| message.contains("inboundResponse"));
@@ -99,8 +100,19 @@ fn run_scenario_needs_a_response_for_the_call_it_sent() {
 
 #[test]
 fn run_unknown_scenario_key_fails_naming_it() {
-    let odd = scenario(&format!("{CALL_ASK}      bogus: 1\n"), SENT);
+    let odd = scenario(
+        &format!("{CALL_ASK}      bogus: 1\n"),
+        &format!("{SENT}    result: 1\n"),
+    );
     assert_that!(run(&odd))
         .is_err()
         .matches(|message| message.contains("bogus"));
+}
+
+#[test]
+fn run_case_expecting_only_the_sent_call_fails() {
+    let bare = scenario(&format!("{CALL_ASK}      inboundResponseValue: 1\n"), SENT);
+    assert_that!(run(&bare))
+        .is_err()
+        .matches(|message| message.contains("expect.result"));
 }

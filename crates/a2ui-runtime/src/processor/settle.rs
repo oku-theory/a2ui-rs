@@ -13,12 +13,13 @@ impl MessageProcessor {
     ///
     /// The call times out `timeout_ms` after now, else after the default of
     /// [`MessageProcessor::with_default_timeout_ms`]. A call that cannot be sent is not an error:
-    /// the outcome settles it with `DUPLICATE` (a call in flight holds `id`), `NO_LISTENER`
-    /// (routing is off) or `DISPOSED`.
+    /// the outcome settles it with `NO_LISTENER` (routing is off) or `DISPOSED`.
     ///
     /// # Errors
     ///
-    /// An `IntegrityError` when the processor holds no surface `surface_id`; a `StateLimit` error
+    /// An `IntegrityError` when the processor holds no surface `surface_id`; a validation error
+    /// ([`Error::is_duplicate_call_id`]) when a call in flight holds `id`, which stays in flight
+    /// and is never settled by this refusal; a `StateLimit` error
     /// when [`StateLimits::max_pending_calls`](crate::StateLimits::max_pending_calls) calls
     /// already wait for the agent.
     pub fn call_agent(
@@ -35,9 +36,16 @@ impl MessageProcessor {
             .with_surface(surface_id));
         }
         let mut outcome = Outcome::default();
-        if let Some(failure) = self.calls.refusal(id) {
+        if let Some(failure) = self.calls.unavailable() {
             outcome.settled.push(settled(id, surface_id, Err(failure)));
             return Ok(outcome);
+        }
+        if self.calls.holds(id) {
+            return Err(
+                Error::from(ProcessFailure::DuplicateCallId { id: id.into() })
+                    .with_surface(surface_id)
+                    .with_function_call(id),
+            );
         }
         self.calls.at(self.clock.now_ms());
         let deadline = self.calls.deadline(timeout_ms);
@@ -64,6 +72,7 @@ impl MessageProcessor {
                 &mut outcome,
             );
         }
+        self.calls.forget_answers(surface_id);
         self.drop_runs(Some(surface_id));
         outcome
     }
@@ -82,6 +91,11 @@ impl MessageProcessor {
     /// Ends every call whose deadline has come with `TIMEOUT`, reporting no error.
     ///
     /// A run waiting on such a call is answered with `EXECUTION_ERROR`.
+    ///
+    /// A timed out call is not cached: a binding that asks for it again, on any
+    /// [`Pass`](super::Pass), sends a new call. The host calls this when
+    /// [`MessageProcessor::next_deadline_ms`] comes, and backs off before it evaluates the
+    /// binding again, or the agent is asked once per evaluation.
     pub fn expire(&mut self) -> Outcome {
         let mut outcome = Outcome::default();
         for id in self.calls.expired(self.clock.now_ms()) {

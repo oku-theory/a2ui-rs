@@ -134,13 +134,15 @@ not routed" stays a `[versions]`-skipped case.
   same key sends again only when `invalidate(surface)` was called by Plan 5 on an argument change
   (suite: "failed call is resent only when its arguments change"; a changed argument is a new key,
   so this falls out of the key). A cancelled call is not cached, so the next evaluation resends.
-- `function_call_id`: `"<prefix><n>"`, `n` a per-processor counter, prefix `"a2ui-"` by default,
+- `function_call_id`: `"<prefix>-<n>"`, `n` a per-processor counter, prefix `"a2ui"` by default,
   `with_call_id_prefix` for hosts that need uniqueness across sessions (call 3).
 
 `MessageProcessor::call_agent(surface_id, id, call_function, timeout_ms) -> Result<Outcome,
 Error>` is the explicit form the `handle_rpc` suite drives (`outboundCall`): it registers an
-in-flight call (duplicate id: `DUPLICATE`; no routing: `NO_LISTENER`; after `dispose`: `DISPOSED`)
-and emits `callAgentFunction`. Its result arrives in `Outcome.settled`.
+in-flight call (no routing: `NO_LISTENER`; after `dispose`: `DISPOSED`, both settled at once) and
+emits `callAgentFunction`. Its result arrives in `Outcome.settled`. A duplicate id is an `Err`
+(`Error::is_duplicate_call_id`; the harness reads it as `DUPLICATE`): settling it would report
+the live call's id as failed.
 
 RPC failure codes (`CallFailure.code`): `TIMEOUT`, `CANCELLED`, `DISPOSED`, `DUPLICATE`,
 `NO_LISTENER`, plus the agent's own (`UNKNOWN_FUNCTION`, `INVALID_FUNCTION_CALL`, any string).
@@ -229,10 +231,11 @@ Deadlines are `now_ms() + timeout`; the host schedules `expire`.
 | Plan 6 element | 4b API |
 |---|---|
 | `NodeCtx::fire(action)` | `processor.dispatch_action(surface, component, action, ActionScope, Gesture::default().active())` inside the click handler |
-| `processor.gesture` | `MessageProcessor::gesture(...)`: user activation true; `openUrl` really opens |
+| `processor.gesture` | `MessageProcessor::gesture(...)`: user activation true; `openUrl` really opens. Extensions: `Gesture::with_extensions(map)`, keys UAX #31 identifiers |
 | `A2uiHost::handle(msg)` | `handle(&msg)`, then `on_outbound(outcome.outbound)`, report `outcome.errors` as `RendererMessage::error`, signals from `settled` |
-| `A2uiHost` timer | `set_timeout` calling `expire(now_ms)` at `next_deadline()` |
-| a binding that waits | `Evaluation.pending`, re-evaluate when a `Settled` names its call key |
+| `A2uiHost` timer | `set_timeout` calling `expire()` (the clock supplies now) at `next_deadline_ms()`; a timed out binding call is not cached, so the host backs off before it evaluates the binding again |
+| a binding that waits | `evaluate_reactive(surface, value, Pass)` returns `Resolved.pending`; re-evaluate with `Pass::Again` when a `Settled` arrives |
+| a host call to the agent | `call_agent(surface, id, &call, timeout_ms)`; an id in flight is `Err` (`is_duplicate_call_id`), never a settlement of the live call |
 
 `RendererMessage::to_json` is the wire form `on_outbound` serializes. 4b adds none of this to the
 runtime's dependencies.

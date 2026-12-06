@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{MessageProcessor, Outcome};
 use crate::catalog::AllowedCallers;
 use crate::data::DataModel;
-use crate::error::{Error, ErrorCode, EvalFailure, ProcessFailure};
+use crate::error::{ErrorCode, EvalFailure};
 use crate::evaluate::{Called, Evaluator, Request, Scope};
 use crate::message::{CallRendererFunction, RendererMessage};
 use crate::quoted::Quoted;
@@ -198,17 +198,11 @@ impl MessageProcessor {
             }
             Called::Args(_) | Called::Failed => Attempt::Done(Err(execution())),
         };
-        let limit = self.state_limits.max_pending_calls();
-        let attempt = match attempt {
-            Attempt::Parked(_) if self.parked() >= limit => {
-                let error: Error = ProcessFailure::StateLimit {
-                    what: "pending calls",
-                    limit,
-                }
-                .into();
+        let attempt = match (attempt, self.check_room()) {
+            (Attempt::Parked(_), Err(error)) => {
                 Attempt::Done(Err((error.code(), error.to_string())))
             }
-            other => other,
+            (other, _) => other,
         };
         if matches!(attempt, Attempt::Done(_)) {
             self.abandon(out, start, &sent);

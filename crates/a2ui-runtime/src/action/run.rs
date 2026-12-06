@@ -286,8 +286,8 @@ impl Replay<'_> {
         let Self { inner, asks, taken } = self;
         let sent = inner.sent().to_vec();
         debug_assert_eq!(asks.len(), taken.len(), "one flag per ask");
-        let mut matched = taken.into_iter();
-        asks.retain(|_| matched.next().unwrap_or(true));
+        let matched = std::mem::take(asks).into_iter().zip(taken);
+        asks.extend(matched.filter_map(|(ask, taken)| taken.then_some(ask)));
         Finished { sent }
     }
 }
