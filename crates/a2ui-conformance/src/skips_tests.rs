@@ -141,6 +141,7 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
     }
     let explained = [
         "t-1689",
+        "Plan 5 task",
         "Decision 72",
         "v0.9",
         "no JSON form",
@@ -152,19 +153,24 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
     }
 }
 
+/// Each `[actions]` entry and the delimited mark of the task or plan that removes it.
+const ACTIONS_UNTIL: [(&str, &str); 4] = [
+    ("accessibility_check", "(Plan 6)"),
+    ("measure_growth", "Plan 5 task 1:"),
+    ("render_surface", "(Plan 6)"),
+    ("resolve_nodes", "Plan 5 task 7:"),
+];
+
 #[test]
-fn actions_table_has_only_the_plan_5_and_6_entries() {
+fn actions_table_pins_the_mark_of_what_removes_each_entry() {
     let skips = Skips::parse(include_str!("../skips.toml")).unwrap();
     let mut names: Vec<&str> = skips.actions.keys().map(String::as_str).collect();
     names.sort_unstable();
-    assert_that!(names).is_equal_to(vec![
-        "accessibility_check",
-        "measure_growth",
-        "render_surface",
-        "resolve_nodes",
-    ]);
-    for (name, reason) in &skips.actions {
-        let planned = reason.contains("Plan 5") || reason.contains("Plan 6");
-        assert_that!(planned).named(name).is_true();
+    let expected: Vec<&str> = ACTIONS_UNTIL.iter().map(|(name, _)| *name).collect();
+    assert_that!(names).is_equal_to(expected);
+    for (name, until) in ACTIONS_UNTIL {
+        assert_that!(skips.actions[name].contains(until))
+            .named(name)
+            .is_true();
     }
 }
