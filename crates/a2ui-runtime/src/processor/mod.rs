@@ -32,16 +32,18 @@ use serde_json::Value;
 use crate::action::run::ActionRun;
 use crate::catalog::CatalogSet;
 use crate::clock::Clock;
+use crate::data::{Undo, Write};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{Evaluation, Evaluator, Scope};
 use crate::function::FunctionRegistry;
 use crate::message::{
     AgentMessage, CreateSurface, MessageLimits, UpdateComponents, UpdateDataModel,
 };
-use crate::node::{Node, NodeId, NodeIds, NodeTree};
+use crate::node::{Node, NodeId, NodeIds, NodeTree, Touched};
 use crate::pointer::Pointer;
 use crate::rpc::PendingCalls;
 use crate::surface::Surface;
+use nodes::Source;
 
 pub use changes::{ChangeSet, NodeChange};
 pub use limits::StateLimits;
@@ -103,9 +105,10 @@ impl MessageProcessor {
     /// This processor resolving each surface into a tree of nodes, read with
     /// [`MessageProcessor::root`] and [`MessageProcessor::node`], when `on`.
     ///
-    /// Off by default, and set before the first `createSurface`: a surface created earlier has no
-    /// tree. The tree of a surface is built as its `createSurface` is applied and nothing
-    /// refreshes it yet (Plan 5 task 7), so it goes stale after the surface's next update.
+    /// Off by default, and set before the first `createSurface`. The tree of a surface is built
+    /// as its `createSurface` is applied, then refreshed by each `updateComponents` and
+    /// `updateDataModel` that reaches it; a surface created earlier gets its tree, built from
+    /// nothing, at its next such message.
     pub fn with_nodes(self, on: bool) -> Self {
         Self {
             with_nodes: on,
@@ -245,12 +248,10 @@ impl MessageProcessor {
                 .map_err(|error| error.with_surface(&create.surface_id)),
             AgentMessage::UpdateComponents(update) => self
                 .update_components(update, rules)
-                .map_err(|error| error.with_surface(&update.surface_id))
-                .map(|()| Outcome::default()),
+                .map_err(|error| error.with_surface(&update.surface_id)),
             AgentMessage::UpdateDataModel(update) => self
                 .update_data_model(update)
-                .map_err(|error| error.with_surface(&update.surface_id))
-                .map(|()| Outcome::default()),
+                .map_err(|error| error.with_surface(&update.surface_id)),
             AgentMessage::DeleteSurface(delete) => Ok(self.delete_surface(&delete.surface_id)),
             AgentMessage::CallRendererFunction(call) => {
                 Ok(self.call_renderer_function(call, user_activation))
@@ -315,13 +316,11 @@ impl MessageProcessor {
 
     /// The root node of surface `surface`, when this processor resolves nodes and the surface
     /// holds a `root` component.
-    ///
-    /// As of the surface's `createSurface`: later updates do not reach the tree yet.
     pub fn root(&self, surface: &str) -> Option<NodeId> {
         self.trees.get(surface)?.root()
     }
 
-    /// The node `id` of surface `surface`, as of its `createSurface`.
+    /// The node `id` of surface `surface`, as of the last message applied.
     pub fn node(&self, surface: &str, id: NodeId) -> Option<&Node> {
         self.trees.get(surface)?.node(id)
     }
@@ -400,33 +399,35 @@ impl MessageProcessor {
         if surface.data_model().weighs_more_than(max_nodes) {
             return Err(state_limit("Data model node", max_nodes));
         }
-        let mut outcome = Outcome::default();
-        if self.with_nodes {
-            let built = self.build_tree(&surface)?;
-            self.changes.created(id, &built.tree);
-            self.trees.insert(id.clone(), built.tree);
-            outcome = built.outcome;
-        }
+        let prepared = if self.with_nodes {
+            Some(self.prepare_nodes(Source::New(&surface), None, &Touched::default())?)
+        } else {
+            None
+        };
+        let outcome =
+            prepared.map_or_else(Outcome::default, |prepared| self.commit_nodes(id, prepared));
         self.changes.created_surfaces.push(id.clone());
         self.surfaces.insert(id.clone(), surface);
         Ok(outcome)
     }
 
     /// Checks every component of `update`, then stores them all.
+    ///
+    /// With nodes on, the tree is refreshed first, so a message the node limit refuses changes
+    /// nothing. The outcome holds the calls and errors the refresh produced.
     fn update_components(
         &mut self,
         update: &UpdateComponents,
         rules: ValidationRules,
-    ) -> Result<(), Error> {
-        let surface = self.surfaces.get_mut(&update.surface_id).ok_or_else(|| {
-            ProcessFailure::SurfaceNotFound {
-                id: (&update.surface_id).into(),
-            }
-        })?;
-        let components = &update.components;
+    ) -> Result<Outcome, Error> {
+        let id = &update.surface_id;
+        let surface = self
+            .surfaces
+            .get(id)
+            .ok_or_else(|| ProcessFailure::SurfaceNotFound { id: id.into() })?;
         let staged = components::check(
             surface,
-            components,
+            &update.components,
             rules,
             &self.catalogs,
             &self.state_limits,
@@ -434,23 +435,69 @@ impl MessageProcessor {
         let view = surface.view(&staged);
         let delta = topology::stage(&view, &self.catalogs, rules)?;
         composition::check(&view, &delta, &self.catalogs)?;
-        surface.commit(staged, delta);
-        Ok(())
+        let prepared = if self.with_nodes {
+            let touched = Touched {
+                components: staged
+                    .components
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .chain(staged.removed.iter().map(String::as_str))
+                    .collect(),
+                nodes: Vec::new(),
+            };
+            Some(self.prepare_nodes(Source::Stored(id), Some(&staged), &touched)?)
+        } else {
+            None
+        };
+        if let Some(surface) = self.surfaces.get_mut(id) {
+            surface.commit(staged, delta);
+        }
+        Ok(prepared.map_or_else(Outcome::default, |prepared| self.commit_nodes(id, prepared)))
     }
 
-    /// Writes the message's value.
+    /// Writes the message's value, then refreshes the nodes that read what it changed.
     ///
     /// A scalar or array root is refused, and a write past the node limit is undone and refused.
-    fn update_data_model(&mut self, update: &UpdateDataModel) -> Result<(), Error> {
-        self.write_data(&update.surface_id, &update.path, &update.value)?;
-        self.changes
-            .paths
-            .push((update.surface_id.clone(), update.path.clone()));
-        Ok(())
+    fn update_data_model(&mut self, update: &UpdateDataModel) -> Result<Outcome, Error> {
+        let id = &update.surface_id;
+        let written = self.write_data(id, &update.path, &update.value)?;
+        let mut outcome = Outcome::default();
+        if let (true, Some((undo, write))) = (self.with_nodes, written) {
+            let touched = Touched {
+                components: Vec::new(),
+                nodes: match (self.trees.get(id), self.surfaces.get(id)) {
+                    (Some(tree), Some(surface)) => tree.notified(&write, surface.data_model()),
+                    _ => Vec::new(),
+                },
+            };
+            match self.prepare_nodes(Source::Stored(id), None, &touched) {
+                Ok(prepared) => outcome = self.commit_nodes(id, prepared),
+                Err(error) => {
+                    // Only a deletion has no undo, and a deletion adds no node, so it cannot
+                    // reach the node limit; templates (Plan 5 task 8) can refuse it.
+                    debug_assert!(undo.is_some(), "a refused refresh after a deletion");
+                    if let (Some(undo), Some(surface)) = (undo, self.surfaces.get_mut(id)) {
+                        let undone = surface.data_model_mut().undo(undo);
+                        debug_assert!(undone.is_ok(), "the undo of a write failed");
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        self.changes.paths.push((id.clone(), update.path.clone()));
+        Ok(outcome)
     }
 
     /// Writes `value` at `path` of surface `surface_id`, within the data model node limit.
-    fn write_data(&mut self, surface_id: &str, path: &Pointer, value: &Value) -> Result<(), Error> {
+    ///
+    /// Gives how to undo the write, which a deletion has none of, and what it changed; `None`
+    /// when nothing changed.
+    fn write_data(
+        &mut self,
+        surface_id: &str,
+        path: &Pointer,
+        value: &Value,
+    ) -> Result<Option<(Option<Undo>, Write)>, Error> {
         let max_nodes = self.state_limits.max_data_model_nodes();
         let model = self
             .surfaces
@@ -464,16 +511,16 @@ impl MessageProcessor {
         }
         if value.is_null() {
             // A deletion never adds a node.
-            model.set(path, Value::Null)?;
-            return Ok(());
+            return Ok(model.set(path, Value::Null)?.map(|write| (None, write)));
         }
-        if let Some(undo) = model.set_undoable(path, value.clone())?
-            && model.weighs_more_than(max_nodes)
-        {
+        let Some((undo, write)) = model.set_undoable(path, value.clone())? else {
+            return Ok(None);
+        };
+        if model.weighs_more_than(max_nodes) {
             model.undo(undo)?;
             return Err(state_limit("Data model node", max_nodes));
         }
-        Ok(())
+        Ok(Some((Some(undo), write)))
     }
 }
 

@@ -165,7 +165,7 @@ fn undo_after_set_undoable_restores_the_model_exactly(
     let mut model = original.clone();
     let path = Pointer::parse(path).unwrap();
 
-    let undo = model.set_undoable(&path, value).unwrap().unwrap();
+    let (undo, _) = model.set_undoable(&path, value).unwrap().unwrap();
     assert_that!(model).is_not_equal_to(&original);
     model.undo(undo).unwrap();
 

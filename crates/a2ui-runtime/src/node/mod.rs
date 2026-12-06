@@ -5,7 +5,9 @@
 //! surface when its `createSurface` is applied. A [`Node`] keeps the definition id and the type
 //! of its component, a [`NodeState`], and one [`Prop`] per property the catalog types.
 
+mod delta;
 mod id;
+mod refresh;
 mod resolve;
 mod tree;
 mod validation;
@@ -14,9 +16,11 @@ use serde_json::Value;
 
 use crate::pointer::Pointer;
 
+pub(crate) use delta::Delta;
 pub use id::NodeId;
 pub(crate) use id::NodeIds;
-pub(crate) use resolve::{Built, Inputs, build};
+pub(crate) use refresh::{Touched, refresh};
+pub(crate) use resolve::Inputs;
 pub(crate) use tree::NodeTree;
 pub use validation::{CheckResult, Severity, Validation};
 
@@ -59,6 +63,21 @@ pub enum Prop {
     Action(Value),
 }
 
+impl Prop {
+    /// Adds the nodes this prop holds, in order, to `out`.
+    fn collect_nodes(&self, out: &mut Vec<NodeId>) {
+        match self {
+            Prop::Node(node) => out.push(*node),
+            Prop::Nodes(nodes) => out.extend(nodes),
+            Prop::List(items) => items.iter().for_each(|item| item.collect_nodes(out)),
+            Prop::Object(fields) => fields
+                .iter()
+                .for_each(|(_, field)| field.collect_nodes(out)),
+            Prop::Plain(_) | Prop::Binding { .. } | Prop::Action(_) => {}
+        }
+    }
+}
+
 /// One node of a surface's tree.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +107,15 @@ pub struct Node {
 }
 
 impl Node {
+    /// The nodes this node's props hold, in prop order.
+    pub(crate) fn children(&self) -> Vec<NodeId> {
+        let mut children = Vec::new();
+        for (_, prop) in &self.props {
+            prop.collect_nodes(&mut children);
+        }
+        children
+    }
+
     /// The property called `name`, if the node has it.
     pub fn prop(&self, name: &str) -> Option<&Prop> {
         self.props

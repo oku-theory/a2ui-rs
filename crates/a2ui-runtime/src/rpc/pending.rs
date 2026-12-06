@@ -158,6 +158,39 @@ impl PendingCalls {
         }
     }
 
+    /// A router that only records the calls `surface` wants, changing nothing.
+    ///
+    /// It answers as [`PendingCalls::router`] would, `Pending` for a call it records, and does
+    /// not touch the cache or the calls in flight; [`PendingCalls::send`] sends what it recorded.
+    pub(crate) fn recorder<'a>(&'a self, surface: &'a str) -> Recorder<'a> {
+        Recorder {
+            calls: self,
+            surface,
+            wanted: Vec::new(),
+        }
+    }
+
+    /// Sends each of `wanted`, as the router that recorded them would have, its messages into `out`.
+    ///
+    /// A call another recorded call or a call in flight already shares is joined, and a cached
+    /// failure is dropped so the call goes out again: these are bindings read for the first time.
+    pub(crate) fn send(
+        &mut self,
+        surface: &str,
+        wanted: Vec<(CallKey, AgentRequest)>,
+        out: &mut Vec<RendererMessage>,
+    ) {
+        let mut router = self.router(surface, out).forgetting_failures();
+        for (_, request) in wanted {
+            let routed = router.agent_call(request, Mode::Reactive);
+            // The recorder applied the gates the router applies, so a call it recorded goes out.
+            debug_assert!(
+                !matches!(routed, Routed::Failed { .. }),
+                "a recorded call failed when sent: the recorder and the router disagree"
+            );
+        }
+    }
+
     /// Whether a call in flight holds `id`.
     pub(crate) fn holds(&self, id: &str) -> bool {
         self.in_flight.contains_key(id)
@@ -432,6 +465,65 @@ impl Router for SurfaceRouter<'_> {
             return Routed::Pending;
         }
         self.send(request, Some(slot.1))
+    }
+}
+
+/// The [`Router`] of one surface that records the calls it would send, changing nothing.
+///
+/// A recorded call counts against the cap on calls in flight, and one wanted twice is recorded
+/// once, so what [`PendingCalls::send`] sends later is what a real router would have sent.
+///
+/// It treats every call as [`Mode::Reactive`], ignoring the mode it is given: [`SurfaceRouter`]
+/// sends an imperative call uncached and unshared, so a caller that asks for one here would see
+/// it deduplicated. Node bindings only ever ask reactively.
+pub(crate) struct Recorder<'a> {
+    calls: &'a PendingCalls,
+    surface: &'a str,
+    wanted: Vec<(CallKey, AgentRequest)>,
+}
+
+impl Recorder<'_> {
+    /// The calls recorded so far, in the order they were asked for.
+    pub(crate) fn into_wanted(self) -> Vec<(CallKey, AgentRequest)> {
+        self.wanted
+    }
+}
+
+impl Router for Recorder<'_> {
+    fn agent_call(&mut self, request: AgentRequest, _: Mode) -> Routed {
+        if let Some(failure) = self.calls.unavailable() {
+            let naming = CallFailure::new(
+                failure.code(),
+                &format!("{} for function '{}'", failure.message(), request.name),
+            );
+            return Routed::Failed {
+                error: naming.error(),
+                reported: false,
+            };
+        }
+        let key = CallKey::of(&request);
+        let slot = (self.surface.to_owned(), key.clone());
+        // A cached failure is dropped when the call is sent, so it counts as no answer here.
+        match self.calls.cache.get(&slot) {
+            Some((_, Ok(value))) => return Routed::Value(value.clone()),
+            Some((_, Err(_))) | None => {}
+        }
+        if self.calls.shared.contains_key(&slot) || self.wanted.iter().any(|(held, _)| *held == key)
+        {
+            return Routed::Pending;
+        }
+        if self.calls.in_flight.len() + self.wanted.len() >= self.calls.max_pending {
+            return Routed::Failed {
+                error: ProcessFailure::StateLimit {
+                    what: "pending calls",
+                    limit: self.calls.max_pending,
+                }
+                .into(),
+                reported: false,
+            };
+        }
+        self.wanted.push((key, request));
+        Routed::Pending
     }
 }
 

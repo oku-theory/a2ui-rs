@@ -13,7 +13,7 @@ use crate::pointer::Pointer;
 #[non_exhaustive]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChangeSet {
-    /// The nodes made and destroyed, in order.
+    /// The nodes made, destroyed and updated, in order.
     pub nodes: Vec<NodeChange>,
     /// The data paths `updateDataModel` wrote, each with the id of its surface, in order. Writes
     /// made by actions are not reported yet.
@@ -33,15 +33,6 @@ impl ChangeSet {
         self.deleted_surfaces.extend(other.deleted_surfaces);
     }
 
-    /// Records every node of `tree`, a tree just built for `surface`, as made.
-    pub(super) fn created(&mut self, surface: &str, tree: &NodeTree) {
-        self.nodes
-            .extend(tree.ids().map(|node| NodeChange::Created {
-                surface: surface.to_owned(),
-                node,
-            }));
-    }
-
     /// Records every node of `tree`, a tree of `surface` that is dropped, as destroyed.
     fn destroyed(&mut self, surface: &str, tree: &NodeTree) {
         self.nodes
@@ -52,7 +43,7 @@ impl ChangeSet {
     }
 }
 
-/// One node made or destroyed.
+/// One node made, destroyed or changed.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub enum NodeChange {
@@ -69,6 +60,21 @@ pub enum NodeChange {
         surface: String,
         /// The node.
         node: NodeId,
+    },
+    /// A node that stays differs from what it was.
+    ///
+    /// A message reports a node once, and not when it created the node.
+    Updated {
+        /// The surface of the node.
+        surface: String,
+        /// The node.
+        node: NodeId,
+        /// The names of the props added, removed or changed.
+        props: Vec<String>,
+        /// Whether the node's metadata changed.
+        metadata: bool,
+        /// Whether the result of the node's checks changed.
+        validation: bool,
     },
 }
 

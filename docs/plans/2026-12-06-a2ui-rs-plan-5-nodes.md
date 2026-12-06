@@ -323,3 +323,34 @@ Task 7 is cut in slices; slice 1 is the change queue, with no refresh yet.
   `rpc/pending.rs`), `remove_component` with its `ProcessFailure` variant and size test, the
   `composition.rs` marker, and the conformance `resolve_nodes` handler with its ops, the v0.9.1 upgrader,
   `nodes_upgrade.toml` and the skips.
+
+## Amendments from Task 7, slice 2 (t-2078)
+
+Slice 2 is the refresh delta; `build` is gone, a fresh build is a refresh against an empty `NodeTree`.
+
+- `node/refresh.rs` computes a pure `Delta` (`node/delta.rs`: held nodes with their reads, created,
+  destroyed, `Updated` per node, outcome) against candidate definitions or data; `NodeTree::commit`
+  applies it. A refusal (node limit, errors) leaves tree, watchers, queue and calls untouched; the
+  `NodeId`s it allocated are burned. The limit is checked exactly at the end (`len - destroyed + created`).
+- Identity: a node keeps its id while component id, type, data path and occurrence among siblings hold.
+  A pending placeholder whose definition arrives, or a type change, destroys the node with its subtree,
+  creates a fresh one and marks the parent `Updated` once. Dirty nodes are processed in ascending id order.
+- `NodeChange::Updated {surface, node, props, metadata, validation}` added; `ChangeSet::created` removed.
+  A node is `Updated` only when something differs; `Created` then `Updated` is kept across a batch.
+- `rpc/pending.rs` has a `Recorder` router: it mutates nothing, records wanted calls, counts
+  `in_flight + wanted` against the limit and treats a cached failure as a miss. `PendingCalls::send`
+  replays the wanted calls at commit only.
+- `update_data_model` finds readers with `NodeTree::notified(write)`; on a refused refresh the write is
+  undone (`set_undoable` now returns `(Undo, Write)`). A deletion has no undo and cannot fail until
+  templates exist (Task 8), so the undo-on-error path is untested until then.
+- Limitation: refresh uses First semantics, so a failed call is re-sent when its node is refreshed;
+  `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh no node until Task 9.
+- `Updated.metadata` and `.validation` are always false until nodes carry them (Tasks 10, 11), and no
+  test pins them. The `Recorder` treats every call as reactive and ignores `Mode`. The refresh-time
+  retry of a cached failure (First semantics) is tracked with Task 12 (t-2078 follow-up).
+  `NodeTree::commit` debug-asserts that a held node is not destroyed and that a child's id exceeds its
+  parent's; Task 8's template matching must keep both.
+- Remaining for Task 7: `remove_component` with its `ProcessFailure` variant and size test, the
+  `composition.rs` marker, and the `resolve_nodes` harness ops (`set_data`, `same_nodes`,
+  `replaced_nodes`, `destroyed`, `data`, `update_components`), the v0.9.1 upgrader, `nodes_upgrade.toml`
+  and the `skips.toml` `[actions]` removal.

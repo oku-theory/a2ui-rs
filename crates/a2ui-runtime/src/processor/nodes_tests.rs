@@ -481,7 +481,7 @@ fn pending_boolean_binding_stays_null_until_answered() {
 }
 
 #[test]
-fn refused_build_forgets_its_calls_and_sends_nothing() {
+fn refused_message_sends_no_call() {
     let mut processor = processor(true).with_state_limits(StateLimits::default().with_max_nodes(2));
     let error = processor
         .handle(&create(
@@ -502,3 +502,6 @@ fn refused_build_forgets_its_calls_and_sends_nothing() {
         .unwrap();
     assert_that!(outcome.outbound.len()).is_equal_to(1);
 }
+
+#[path = "refresh_tests.rs"]
+mod refresh;

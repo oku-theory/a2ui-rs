@@ -148,7 +148,7 @@ impl DataModel {
         &mut self,
         path: &Pointer,
         value: Value,
-    ) -> Result<Option<Undo>, Error> {
+    ) -> Result<Option<(Undo, Write)>, Error> {
         let mut point = None;
         self.walk_writable(path, |depth, parent| point = Some((depth, parent)))?;
         let undo = match point {
@@ -170,7 +170,7 @@ impl DataModel {
                     .map_or(Previous::Length(items.len()), Previous::Value),
             },
         };
-        Ok(self.set(path, value)?.map(|_| undo))
+        Ok(self.set(path, value)?.map(|write| (undo, write)))
     }
 
     /// Puts back what the write `undo` came from changed.

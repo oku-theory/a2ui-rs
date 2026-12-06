@@ -1,9 +1,10 @@
 //! Builds the tree of a surface: expands children from `root` and reads each node's props.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+use super::delta::{Delta, Reads};
 use super::{Node, NodeId, NodeIds, NodeState, NodeTree, Prop};
 use crate::catalog::{CatalogSet, DynType, PropKind, PropSpec, SlotStep};
 use crate::coerce;
@@ -11,90 +12,78 @@ use crate::context::resolve_path;
 use crate::error::{Error, ProcessFailure};
 use crate::keys::PATH_KEY;
 use crate::pointer::Pointer;
-use crate::processor::{Outcome, Pass, Resolved, ScopeSpec, component_catalog, state_limit};
-use crate::rpc::CallKey;
-use crate::surface::{Surface, unescape_deep};
+use crate::processor::{Resolved, ScopeSpec, component_catalog, state_limit};
+use crate::surface::{Surface, View, unescape_deep};
 
-/// What a tree is built from.
+/// The component definitions a refresh reads, stored or as a staged message would leave them.
+pub(crate) trait Components {
+    /// The component `id`, if there is one.
+    fn component(&self, id: &str) -> Option<&Map<String, Value>>;
+}
+
+impl Components for Surface {
+    fn component(&self, id: &str) -> Option<&Map<String, Value>> {
+        Surface::component(self, id)
+    }
+}
+
+impl Components for View<'_> {
+    fn component(&self, id: &str) -> Option<&Map<String, Value>> {
+        self.get(id)
+    }
+}
+
+/// What a tree is refreshed from.
 pub(crate) struct Inputs<'a> {
-    /// The surface, not yet held by the processor.
+    /// The surface, which the processor may not hold yet; its data model is the one to read.
     pub(crate) surface: &'a Surface,
+    /// The components as the surface will hold them.
+    pub(crate) components: &'a dyn Components,
     /// The catalogs its components are looked up in.
     pub(crate) catalogs: &'a CatalogSet,
     /// The most nodes the tree may hold.
     pub(crate) max_nodes: usize,
 }
 
-/// A tree and what building it produced: calls sent and errors to report.
-pub(crate) struct Built {
-    pub(crate) tree: NodeTree,
-    pub(crate) outcome: Outcome,
-}
-
-/// Builds the tree of `inputs.surface`, evaluating each binding with `eval`.
-///
-/// # Errors
-///
-/// A state limit error when the tree would hold more than `inputs.max_nodes` nodes, noticed as
-/// the node past the limit is made.
-pub(crate) fn build<E>(inputs: &Inputs<'_>, ids: &mut NodeIds, eval: E) -> Result<Built, Error>
-where
-    E: FnMut(&Value, ScopeSpec, Pass) -> Resolved,
-{
-    let mut builder = Builder {
-        inputs,
-        ids,
-        eval,
-        made: 0,
-        reported: BTreeSet::new(),
-        tree: NodeTree::default(),
-        outcome: Outcome::default(),
-    };
-    let root = match inputs.surface.component("root") {
-        Some(_) => Some(builder.expand("root")?),
-        None => None,
-    };
-    let Builder {
-        mut tree, outcome, ..
-    } = builder;
-    tree.set_root(root);
-    Ok(Built { tree, outcome })
-}
-
-/// What one node read while its props were resolved.
+/// The children of the node being refreshed that a new child may be matched to.
 #[derive(Default)]
-struct Reads {
-    paths: Vec<Pointer>,
-    calls: Vec<CallKey>,
+pub(super) struct Matching {
+    /// The old children, by component id, data path and occurrence among its siblings.
+    pub(super) pool: BTreeMap<(String, Pointer, usize), NodeId>,
+    /// How many children of each component id and data path the new props named so far.
+    pub(super) seen: BTreeMap<(String, Pointer), usize>,
 }
 
-struct Builder<'a, E> {
-    inputs: &'a Inputs<'a>,
-    ids: &'a mut NodeIds,
-    eval: E,
-    /// The nodes started so far, finished or not.
-    made: usize,
+pub(super) struct Builder<'a, E> {
+    pub(super) inputs: &'a Inputs<'a>,
+    pub(super) ids: &'a mut NodeIds,
+    pub(super) eval: E,
+    /// The tree being refreshed, as it stands.
+    pub(super) base: &'a NodeTree,
+    /// The nodes made so far, finished or not.
+    pub(super) made: usize,
     /// The components reported as of an unknown type, each reported once.
-    reported: BTreeSet<String>,
-    tree: NodeTree,
-    outcome: Outcome,
+    pub(super) reported: BTreeSet<String>,
+    pub(super) delta: Delta,
+    pub(super) matching: Matching,
 }
 
 impl<E> Builder<'_, E>
 where
-    E: FnMut(&Value, ScopeSpec, Pass) -> Resolved,
+    E: FnMut(&Value, ScopeSpec) -> Resolved,
 {
     /// The node of component `id` and, beneath it, the nodes of its children.
     ///
     /// The recursion is as deep as the surface's topology allows, which its checks bound: a
     /// cycle, a self reference or a component too deep never reaches a build.
-    fn expand(&mut self, id: &str) -> Result<NodeId, Error> {
+    pub(super) fn expand(&mut self, id: &str) -> Result<NodeId, Error> {
         let max = self.inputs.max_nodes;
         if self.made >= max {
             return Err(state_limit("Node", max));
         }
         self.made += 1;
         let node_id = self.ids.next();
+        self.delta.created.push(node_id);
         let mut node = Node {
             id: node_id,
             component_id: id.to_owned(),
@@ -106,16 +95,25 @@ where
             metadata: None,
             validation: None,
         };
+        let mut reads = Reads::default();
         // The id is held before its children, so they number after it.
-        if let Some(component) = self.inputs.surface.component(id) {
-            self.fill(&mut node, component)?;
+        if let Some(component) = self.inputs.components.component(id) {
+            // A new node's children are all new: the old ones are matched to the node refreshed.
+            let outer = std::mem::take(&mut self.matching);
+            let filled = self.fill(&mut node, component);
+            self.matching = outer;
+            reads = filled?;
         }
-        self.tree.insert(node);
+        self.delta.held.push((node, reads));
         Ok(node_id)
     }
 
     /// Gives `node` the type and props of `component`.
-    fn fill(&mut self, node: &mut Node, component: &Map<String, Value>) -> Result<(), Error> {
+    pub(super) fn fill(
+        &mut self,
+        node: &mut Node,
+        component: &Map<String, Value>,
+    ) -> Result<Reads, Error> {
         let surface = self.inputs.surface;
         let catalog = component_catalog(
             component,
@@ -133,17 +131,17 @@ where
                     id: (&node.component_id).into(),
                     kind: kind.unwrap_or_default().into(),
                 };
-                self.outcome
+                self.delta
+                    .outcome
                     .errors
                     .push(Error::from(failure).with_surface(surface.id()));
             }
-            return Ok(());
+            return Ok(Reads::default());
         };
         node.state = NodeState::Resolved;
         let mut reads = Reads::default();
         node.props = self.props(node, component, def.props(), &mut reads)?;
-        self.tree.watch(node.id, reads.paths, reads.calls);
-        Ok(())
+        Ok(reads)
     }
 
     /// The props `specs` name, one per top-level property the component carries.
@@ -236,11 +234,11 @@ where
                     base: node.data_path.clone(),
                     index: None,
                 };
-                let resolved = (self.eval)(value, spec, Pass::First);
+                let resolved = (self.eval)(value, spec);
                 let write = bare_path(value, &node.data_path);
                 reads.paths.extend(resolved.reads);
                 reads.calls.extend(resolved.calls);
-                self.outcome.merge(resolved.outcome);
+                self.delta.outcome.merge(resolved.outcome);
                 let value = if resolved.pending {
                     Value::Null
                 } else if dyn_type == DynType::Boolean {
@@ -250,14 +248,16 @@ where
                 };
                 Ok(Prop::Binding { value, write })
             }
-            (PropKind::Child, Value::String(id)) => Ok(Prop::Node(self.expand(id)?)),
+            (PropKind::Child, Value::String(id)) => {
+                Ok(Prop::Node(self.child(id, &node.data_path)?))
+            }
             (PropKind::Children, Value::Array(items)) => {
                 let mut children = Vec::with_capacity(items.len());
                 for item in items {
                     // A non-string item is no id; the catalog's schema refuses such a list before a build, so
                     // none reaches here.
                     if let Value::String(id) = item {
-                        children.push(self.expand(id)?);
+                        children.push(self.child(id, &node.data_path)?);
                     }
                 }
                 Ok(Prop::Nodes(children))

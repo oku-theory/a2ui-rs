@@ -5,10 +5,10 @@ use serde_json::Value;
 use super::{MessageProcessor, Outcome};
 use crate::catalog::CatalogSet;
 use crate::error::{Error, ProcessFailure};
-use crate::evaluate::{Evaluator, Scope};
+use crate::evaluate::{Evaluator, Router, Scope};
 use crate::function::FunctionRegistry;
 use crate::pointer::Pointer;
-use crate::rpc::{CallKey, PendingCalls};
+use crate::rpc::CallKey;
 use crate::surface::Surface;
 
 /// Where a binding is evaluated: the data path relative paths start at, and the `@index` item.
@@ -94,14 +94,19 @@ impl MessageProcessor {
             })
             .with_surface(surface_id)
         })?;
-        let now_ms = self.clock.now_ms();
-        let evaluating = Evaluating {
+        self.calls.at(self.clock.now_ms());
+        let mut outbound = Vec::new();
+        let mut router = self.calls.router(surface_id, &mut outbound);
+        if pass == Pass::First {
+            router = router.forgetting_failures();
+        }
+        let mut resolved = Evaluating {
             catalogs: &self.catalogs,
             functions: &self.functions,
-            calls: &mut self.calls,
-            now_ms,
-        };
-        Ok(evaluating.evaluate(surface, value, spec, pass))
+        }
+        .evaluate(surface, value, spec, &mut router);
+        resolved.outcome.outbound = outbound;
+        Ok(resolved)
     }
 }
 
@@ -112,37 +117,31 @@ impl MessageProcessor {
 pub(super) struct Evaluating<'a> {
     pub(super) catalogs: &'a CatalogSet,
     pub(super) functions: &'a FunctionRegistry,
-    pub(super) calls: &'a mut PendingCalls,
-    pub(super) now_ms: u64,
 }
 
 impl Evaluating<'_> {
-    /// `value` evaluated in `spec`'s scope of `surface`, as [`MessageProcessor::evaluate_scoped`].
+    /// `value` evaluated in `spec`'s scope of `surface`, its calls asked of `router`.
+    ///
+    /// The outcome holds the errors only: the caller takes the messages `router` sent.
     pub(super) fn evaluate(
         self,
         surface: &Surface,
         value: &Value,
         spec: ScopeSpec,
-        pass: Pass,
+        router: &mut dyn Router,
     ) -> Resolved {
         let scope = Scope::new(surface.id(), surface.catalog_id(), surface.data_model())
             .at(spec.base, spec.index);
-        self.calls.at(self.now_ms);
-        let mut outcome = Outcome::default();
-        let mut router = self.calls.router(surface.id(), &mut outcome.outbound);
-        if pass == Pass::First {
-            router = router.forgetting_failures();
-        }
-        let evaluation = Evaluator::new(self.catalogs, self.functions).evaluate_routed(
-            value,
-            &scope,
-            &mut router,
-        );
-        outcome.errors = evaluation
-            .errors
-            .into_iter()
-            .map(|error| error.with_surface(surface.id()))
-            .collect();
+        let evaluation =
+            Evaluator::new(self.catalogs, self.functions).evaluate_routed(value, &scope, router);
+        let outcome = Outcome {
+            errors: evaluation
+                .errors
+                .into_iter()
+                .map(|error| error.with_surface(surface.id()))
+                .collect(),
+            ..Outcome::default()
+        };
         Resolved {
             value: evaluation.value,
             pending: evaluation.pending,
