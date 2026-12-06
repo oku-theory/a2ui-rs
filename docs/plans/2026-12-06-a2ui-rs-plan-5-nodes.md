@@ -201,14 +201,14 @@ leptos design lines 93/103/112.
 ### Task 9 (t-2080): data reactivity and writes
 
 1. Tests: a write under a read path refreshes watchers, an unrelated write does not; `write` applies
-   `Binding.write`; the 6 `dynamic_boolean_*` cases; the formatString, format_currency, format_date,
+   `Binding.write`; the formatString, format_currency, format_date,
    logical, pluralize and catalog-id-override cases.
 2. Implement `write`, watch registration, coercion by `DynType`. Commit.
 
 ### Task 10 (t-2081): checks
 
 1. Pin `validationResult` presence and `severity` from `validation_result.yaml` before code.
-2. Tests, then `node/validation.rs`; the remaining 2 `dynamic_boolean_*` cases,
+2. Tests, then `node/validation.rs`;
    `reactive_check_props_on_node`, the 6 `validation_result` cases. Commit.
 
 ### Task 11 (t-2082): actions and metadata
@@ -476,6 +476,12 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   `pluralize_categories`, `multi_catalog_function_call_catalog_id_override`). The
   `nodes_upgrade.toml` copy of `scoped_binding_write` moved to `task = 7`.
 - Not done here: action writes (`actions.rs`) still skip the node refresh (Task 11), and the
-  `DynamicNumber` / `DynamicStringList` coercions have no fixture yet. The six
-  `dynamic_boolean_*` cases Task 9 assigns remain, and `catalogId` aliasing scans component calls
-  only (Task 11 `invoke` steps need it too).
+  `DynamicNumber` / `DynamicStringList` coercions have no fixture yet (accepted: no task owns a
+  fixture for them). `catalogId` aliasing scans component calls only (Task 11 `invoke` steps need
+  it too).
+- Correction: the eight `dynamic_boolean_*` cases already pass (Task 7 resolves them, no skip names
+  them; `nodes_upgrade.toml` keeps `task = 7`), so neither Task 9 nor Task 10 owns any of them.
+  Task 10 owns only the `isValid`-dependent cases (`reactive_check_props_on_node`, the
+  `validation_result` cases).
+- Task 9 is complete for the cases that exist; the deferrals above (action-write node refresh to
+  Task 11, the two coercions without fixture, `invoke` catalogId aliasing) are accepted.
