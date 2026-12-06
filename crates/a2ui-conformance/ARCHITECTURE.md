@@ -21,7 +21,9 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   `upstream_root`, `read_json`, `expect_file`.
 - `handlers`: `handler(action)`, one runner per implemented action: schema_doc, common_type, round_trip, from_json, to_json, derive,
   validation_schema (`schema_eq`), catalog_checks (entries, `selfContained`, `matchesBuiltinCatalog`); `catalog_input`
-  (`catalogId`/`protocolVersion` overrides); `processing` (`process_messages`, `validate`); `catalogs`; `surfaces`; `reports`; `functions`
+  (`catalogId`/`protocolVersion` overrides); `processing` (`process_messages` reads components as sent, `validate` on a
+  node-building processor, refusing to read the nodes of a surface updated since createSurface until Plan 5 task 7);
+  `snapshot`: the resolved components and validation by instance id; `catalogs`; `surfaces`; `reports`; `functions`
   (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`, `catalog`, `processor`) of `actions`, `rpc`, `routing`;
   `actions`: `dispatch_action` with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario (`inbound`, `calls`,
   `action`), `echo` the function table (`uiBindingScenario` is skipped, t-1689); `routing`: `route_agent_function`, per-case catalogs and

@@ -115,6 +115,11 @@ use super::*;
     "Component 'm1' (Many) has more than 16 schema violations; first: x",
     (Category::Validation, ErrorCode::ValidationFailed)
 )]
+#[case::unknown_component_type(
+    ProcessFailure::UnknownComponentType { id: "w".into(), kind: "Widget".into() },
+    "Component 'w' has unknown type 'Widget'",
+    (Category::Catalog, ErrorCode::UnknownComponentType)
+)]
 #[case::escaped_key_collision(
     ProcessFailure::EscapedKeyCollision { escaped: "@@path".into(), plain: "@path".into() },
     "Key '@@path' collides with '@path' after unescaping",

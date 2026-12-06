@@ -34,6 +34,7 @@ fn checked(surface: Value) -> Result<(), String> {
         &processor(),
         &json!({"surfaces": {"s1": surface}}),
         "step 0",
+        View::Raw,
     )
 }
 
@@ -90,7 +91,7 @@ fn unknown_expectation_key_fails(#[case] surface: Value, #[case] passes: bool) {
 #[test]
 fn absent_surface_expected_absent_passes() {
     let expected = json!({"surfaces": {"s9": {"exists": false}}});
-    assert_that!(check(&processor(), &expected, "step 0")).is_ok();
+    assert_that!(check(&processor(), &expected, "step 0", View::Raw)).is_ok();
 }
 
 #[test]
@@ -103,6 +104,76 @@ fn failure_names_the_context() {
 #[case::no_surfaces(json!({}))]
 #[case::empty_surfaces(json!({"surfaces": {}}))]
 fn vacuous_expect_fails(#[case] expected: Value) {
-    let result = check(&processor(), &expected, "step 0");
+    let result = check(&processor(), &expected, "step 0", View::Raw);
     assert_that!(result.unwrap_err()).contains("checks nothing");
+}
+
+/// A processor resolving nodes: `root` (Column) over `t` (a Text bound to `/name`) and `o`, an
+/// orphan Text that `root` does not reach.
+fn resolving() -> MessageProcessor {
+    let document = json!({"catalogId": "c", "protocolVersion": "1.0", "components": {
+        "Column": {"type": "object", "properties": {
+            "children": {"$ref": "common_types.json#/$defs/ChildList"}}},
+        "Text": {"type": "object", "properties": {
+            "text": {"$ref": "common_types.json#/$defs/DynamicString"}}}}});
+    let mut set = CatalogSet::new();
+    set.insert(Catalog::from_json(&document, None, None).unwrap())
+        .unwrap();
+    let mut processor = MessageProcessor::new(
+        set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_rules(a2ui_runtime::ValidationRules::permissive())
+    .with_nodes(true);
+    processor
+        .handle_batch(&json!([{"version": "1.0", "createSurface": {
+            "surfaceId": "s1", "catalogId": "c",
+            "components": [
+                {"id": "root", "component": "Column", "children": ["t"]},
+                {"id": "t", "component": "Text", "text": {"@path": "/name"}},
+                {"id": "o", "component": "Text", "text": {"@path": "/name"}}],
+            "dataModel": {"name": "Ada"}}}]))
+        .unwrap();
+    processor
+}
+
+fn resolved(surface: Value) -> Result<(), String> {
+    check(
+        &resolving(),
+        &json!({"surfaces": {"s1": surface}}),
+        "step 0",
+        View::Resolved,
+    )
+}
+
+#[rstest]
+#[case::binding_is_evaluated(json!({"t": {"component": "Text", "text": "Ada"}}), true)]
+#[case::raw_binding_is_not_the_value(json!({"t": {"text": {"@path": "/name"}}}), false)]
+#[case::children_are_instance_ids(json!({"root": {"children": ["t"]}}), true)]
+#[case::unreached_component_reads_as_sent(json!({"o": {"text": {"@path": "/name"}}}), true)]
+fn resolved_view_reads_the_node_snapshot(#[case] components: Value, #[case] passes: bool) {
+    let result = resolved(json!({"components": components}));
+    assert_that!(result.is_ok()).is_equal_to(passes);
+}
+
+#[test]
+fn resolved_view_of_a_processor_without_nodes_reads_components_as_sent() {
+    let result = check(
+        &processor(),
+        &json!({"surfaces": {"s1": {"components": {"t": {"text": "hi"}}}}}),
+        "step 0",
+        View::Resolved,
+    );
+    assert_that!(result.is_ok()).is_true();
+}
+
+#[rstest]
+#[case::is_valid(json!({"isValid": {"t": true}}), true)]
+#[case::invalid_claim(json!({"isValid": {"t": false}}), false)]
+#[case::errors(json!({"validationErrors": {"t": []}}), true)]
+#[case::results(json!({"validationResults": {"t": []}}), true)]
+#[case::result_is_null(json!({"validationResult": {"t": null}}), true)]
+#[case::unknown_component(json!({"isValid": {"nope": true}}), false)]
+fn a_node_without_checks_is_valid_and_holds_none(#[case] surface: Value, #[case] passes: bool) {
+    assert_that!(resolved(surface).is_ok()).is_equal_to(passes);
 }

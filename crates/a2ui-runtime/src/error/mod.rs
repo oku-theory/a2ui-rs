@@ -89,6 +89,8 @@ pub enum ErrorCode {
     ExecutionError,
     /// An action that is malformed, such as an event with no name.
     InvalidAction,
+    /// A component whose type its catalog does not define, resolved to a placeholder node.
+    UnknownComponentType,
 }
 
 impl ErrorCode {
@@ -107,6 +109,7 @@ impl ErrorCode {
             Self::UnallowedChild => "UNALLOWED_CHILD",
             Self::ExecutionError => "EXECUTION_ERROR",
             Self::InvalidAction => "INVALID_ACTION",
+            Self::UnknownComponentType => "UNKNOWN_COMPONENT_TYPE",
         }
     }
 }

@@ -30,7 +30,7 @@ use jsonschema::Validator;
 use serde_json::{Map, Value};
 
 pub use derive::{Derivation, DeriveEntry};
-pub(crate) use props::PropSpec;
+pub(crate) use props::{DynType, PropKind, PropSpec};
 pub use set::CatalogSet;
 pub use shape::ComponentShape;
 pub(crate) use slots::{ChildSlot, SlotKind, SlotStep};
@@ -121,10 +121,6 @@ impl ComponentDef {
     }
 
     /// The kind of each property position, in walk (key) order, then the plain properties by name.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "node resolution reads it (Plan 5 task 6)")
-    )]
     pub(crate) fn props(&self) -> &[PropSpec] {
         &self.props
     }

@@ -106,20 +106,12 @@ impl Surface {
     ///
     /// Keys at every depth are unescaped; values are untouched.
     pub fn unescaped_component(&self, id: &str) -> Option<Map<String, Value>> {
-        let mut component = self.component(id)?.clone();
-        unescape_keys(&mut component);
-        let mut pending: Vec<&mut Value> = component.values_mut().collect();
-        while let Some(node) = pending.pop() {
-            match node {
-                Value::Object(map) => {
-                    unescape_keys(map);
-                    pending.extend(map.values_mut());
-                }
-                Value::Array(items) => pending.extend(items.iter_mut()),
-                _ => {}
-            }
+        let mut component = Value::Object(self.component(id)?.clone());
+        unescape_deep(&mut component);
+        match component {
+            Value::Object(map) => Some(map),
+            _ => None,
         }
-        Some(component)
     }
 
     /// The component graph the stored components make.
@@ -162,6 +154,21 @@ impl Surface {
 
     pub(crate) fn data_model_mut(&mut self) -> &mut DataModel {
         &mut self.data_model
+    }
+}
+
+/// Strips one `@` from each key starting `@@`, at every depth of `root`; values are untouched.
+pub(crate) fn unescape_deep(root: &mut Value) {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        match node {
+            Value::Object(map) => {
+                unescape_keys(map);
+                pending.extend(map.values_mut());
+            }
+            Value::Array(items) => pending.extend(items.iter_mut()),
+            _ => {}
+        }
     }
 }
 

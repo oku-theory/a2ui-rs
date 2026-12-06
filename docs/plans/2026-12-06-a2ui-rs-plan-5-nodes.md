@@ -283,3 +283,14 @@ leptos design lines 93/103/112.
   registration order. The prefix-index claim is tested on `candidates` (cfg(test)).
 - `evaluate_scoped(surface, value, ScopeSpec, Pass)` and `ScopeSpec { base, index }` are `pub(crate)`;
   `evaluate_reactive` is `evaluate_scoped(.., ScopeSpec::root(), ..)`. Task 5 owns no skips or markers.
+
+## Amendments from Task 6 (t-2077)
+
+- The node limit reuses `Error` `StateLimit { what: "Node" }` (message "Node limit of N exceeded"); no new `NodeLimit` variant. Counting is per occurrence, so a diamond counts each visit. The limit is ignored while nodes are off.
+- A new `ProcessFailure::UnknownComponentType` (`ErrorCode::UnknownComponentType`, wire `UNKNOWN_COMPONENT_TYPE`, category catalog, carries the surface id) is raised once per unknown-typed component (not per occurrence) when the tree is built; upstream's `node_resolution.yaml` demands it, so the wire emission is by design; the node is a placeholder (`NodeState::UnknownType`). Upstream's `unknown_component_type_placeholder` needs it.
+- Only `DynamicBoolean` props are coerced (`"True"` true, other strings, `{valid:false}` and null false); other kinds keep the evaluated value. A binding whose agent call is still pending is `null` whatever its kind, boolean included, until the answer comes. `Checks` specs are filtered out of node props.
+- A node carries only the props its catalog declares; a `children` list with a non-string item is refused by the schema before a build. There is no separate size test: the limit tests count nodes per occurrence.
+- Template children are empty, and `validation` and `metadata` are `None`, until Tasks 8, 10 and 11 fill them.
+- The tree is created only at `createSurface`, before the surface is stored; `evaluate_scoped` was split so an `Evaluating` struct evaluates against a surface not yet inserted. A failed build calls `PendingCalls::forget_surface` and drops the outbound calls.
+- `NodeTree` registers each node's reads and calls as watches (`Watchers<NodeId>` and a `CallKey` index); Tasks 7 and 9 consume them.
+- Conformance `validate` now builds a node-building processor and reads the resolved snapshot (`handlers/snapshot.rs`): nodes by instance id, `Node`/`Nodes` props as instance ids. A component no node holds (orphan, missing root) falls back to the raw component; a pending node has no entry. `isValid`, `validationErrors`, `validationResults` and `validationResult` are surface keys by component id, valid and empty for a node without checks. No green `validate` case expected raw bindings, so there is no second mode. Because nothing refreshes the tree until Task 7, the harness refuses a resolved `components` or validation expectation on a surface updated since its `createSurface`. `resolve_nodes` stays in `skips.toml` `[actions]`.

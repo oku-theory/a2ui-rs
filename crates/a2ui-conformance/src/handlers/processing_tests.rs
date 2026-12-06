@@ -104,3 +104,24 @@ fn unknown_step_key_fails() {
     let rest = "  steps:\n    - {messages: [], surprise: 1, expect: {surfaces: {}}}\n";
     assert_that!(run(&with_stub(rest)).unwrap_err()).contains("Unknown key 'surprise'");
 }
+
+/// A `validate` case creating `s`, then updating its data model, expecting `expect` after.
+fn updated_case(expect: &str) -> Case {
+    with_stub(&format!(
+        "  steps:\n    - messages: [{{version: \"1.0\", createSurface: {{surfaceId: s, catalogId: c, \
+         components: [{{id: root, component: Text}}]}}}}]\n    \
+         - messages: [{{version: \"1.0\", updateDataModel: {{surfaceId: s, value: {{a: 1}}}}}}]\n      \
+         expect: {{surfaces: {{s: {expect}}}}}\n"
+    ))
+}
+
+#[test]
+fn validate_refuses_to_read_the_nodes_of_an_updated_surface() {
+    let error = validate(&updated_case("{components: {root: {component: Text}}}")).unwrap_err();
+    assert_that!(error.as_str()).contains("stale until Plan 5 task 7");
+}
+
+#[test]
+fn validate_still_reads_the_surface_keys_of_an_updated_surface() {
+    assert_that!(validate(&updated_case("{dataModel: {a: 1}}"))).is_ok();
+}

@@ -53,6 +53,8 @@ pub(crate) enum ProcessFailure {
     },
     /// Components reaching themselves; `ids` is the loop, cut short when `more` holds.
     CircularReference { ids: Vec<Quoted>, more: bool },
+    /// A node whose component type its catalog does not define.
+    UnknownComponentType { id: Quoted, kind: Quoted },
     /// A surface with components but no `root`.
     MissingRoot,
     /// A component `root` does not reach.
@@ -125,6 +127,7 @@ impl ProcessFailure {
         match self {
             Self::DuplicateCatalog { .. }
             | Self::CatalogNotFound { .. }
+            | Self::UnknownComponentType { .. }
             | Self::NoDefaultCatalog { .. } => Category::Catalog,
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
@@ -167,6 +170,7 @@ impl ProcessFailure {
             | Self::DuplicateCallId { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
+            Self::UnknownComponentType { .. } => ErrorCode::UnknownComponentType,
             Self::UnallowedParent { .. } => ErrorCode::UnallowedParent,
             Self::UnallowedChild { .. } => ErrorCode::UnallowedChild,
             Self::SelfReference { .. }
@@ -251,6 +255,9 @@ impl fmt::Display for ProcessFailure {
                     Some(first) => write!(f, " -> '{first}'"),
                     None => Ok(()),
                 }
+            }
+            Self::UnknownComponentType { id, kind } => {
+                write!(f, "Component '{id}' has unknown type '{kind}'")
             }
             Self::MissingRoot => write!(f, "Missing root component 'root'"),
             Self::Unreachable { id } => write!(f, "Component '{id}' is not reachable from 'root'"),

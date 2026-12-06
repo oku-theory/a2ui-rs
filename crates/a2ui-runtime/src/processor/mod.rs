@@ -11,6 +11,7 @@ mod composition;
 #[cfg(test)]
 pub(crate) mod host_support;
 mod limits;
+mod nodes;
 mod outcome;
 mod reactive;
 mod reports;
@@ -36,13 +37,16 @@ use crate::function::FunctionRegistry;
 use crate::message::{
     AgentMessage, CreateSurface, MessageLimits, UpdateComponents, UpdateDataModel,
 };
+use crate::node::{Node, NodeId, NodeIds, NodeTree};
 use crate::pointer::Pointer;
 use crate::rpc::PendingCalls;
 use crate::surface::Surface;
 
 pub use limits::StateLimits;
 pub use outcome::{Outcome, Settled};
+pub(crate) use reactive::ScopeSpec;
 pub use reactive::{Pass, Resolved};
+pub(crate) use resolve::component_catalog;
 pub use rules::ValidationRules;
 
 /// Keeps a renderer's surfaces and applies the agent's messages to them.
@@ -62,6 +66,10 @@ pub struct MessageProcessor {
     calls: PendingCalls,
     runs: Vec<rpc::Run>,
     actions: Vec<ActionRun>,
+    /// Whether surfaces resolve to node trees.
+    with_nodes: bool,
+    trees: BTreeMap<String, NodeTree>,
+    node_ids: NodeIds,
 }
 
 impl MessageProcessor {
@@ -81,6 +89,22 @@ impl MessageProcessor {
             clock,
             runs: Vec::new(),
             actions: Vec::new(),
+            with_nodes: false,
+            trees: BTreeMap::new(),
+            node_ids: NodeIds::default(),
+        }
+    }
+
+    /// This processor resolving each surface into a tree of nodes, read with
+    /// [`MessageProcessor::root`] and [`MessageProcessor::node`], when `on`.
+    ///
+    /// Off by default, and set before the first `createSurface`: a surface created earlier has no
+    /// tree. The tree of a surface is built as its `createSurface` is applied and nothing
+    /// refreshes it yet (Plan 5 task 7), so it goes stale after the surface's next update.
+    pub fn with_nodes(self, on: bool) -> Self {
+        Self {
+            with_nodes: on,
+            ..self
         }
     }
 
@@ -196,8 +220,7 @@ impl MessageProcessor {
         match message {
             AgentMessage::CreateSurface(create) => self
                 .create_surface(create, rules)
-                .map_err(|error| error.with_surface(&create.surface_id))
-                .map(|()| Outcome::default()),
+                .map_err(|error| error.with_surface(&create.surface_id)),
             AgentMessage::UpdateComponents(update) => self
                 .update_components(update, rules)
                 .map_err(|error| error.with_surface(&update.surface_id))
@@ -217,6 +240,7 @@ impl MessageProcessor {
     /// Removes the surface and ends its calls, which the outcome settles `CANCELLED`.
     fn delete_surface(&mut self, id: &str) -> Outcome {
         self.surfaces.remove(id);
+        self.trees.remove(id);
         let outcome = self.cancel_surface_calls(id);
         self.calls.forget_surface(id);
         outcome
@@ -262,6 +286,19 @@ impl MessageProcessor {
         self.surfaces.get(id)
     }
 
+    /// The root node of surface `surface`, when this processor resolves nodes and the surface
+    /// holds a `root` component.
+    ///
+    /// As of the surface's `createSurface`: later updates do not reach the tree yet.
+    pub fn root(&self, surface: &str) -> Option<NodeId> {
+        self.trees.get(surface)?.root()
+    }
+
+    /// The node `id` of surface `surface`, as of its `createSurface`.
+    pub fn node(&self, surface: &str, id: NodeId) -> Option<&Node> {
+        self.trees.get(surface)?.node(id)
+    }
+
     /// The catalogs surfaces are checked against.
     pub fn catalogs(&self) -> &CatalogSet {
         &self.catalogs
@@ -299,12 +336,14 @@ impl MessageProcessor {
     }
 
     /// Checks a `createSurface` (duplicate, surface count, catalog, components, data model size),
-    /// then inserts the surface.
+    /// resolves its tree when nodes are on, then inserts the surface.
+    ///
+    /// The outcome holds the calls and errors resolving the tree produced.
     fn create_surface(
         &mut self,
         create: &CreateSurface,
         rules: ValidationRules,
-    ) -> Result<(), Error> {
+    ) -> Result<Outcome, Error> {
         let id = &create.surface_id;
         if self.surfaces.contains_key(id) {
             return Err(ProcessFailure::SurfaceExists { id: id.into() }.into());
@@ -334,8 +373,14 @@ impl MessageProcessor {
         if surface.data_model().weighs_more_than(max_nodes) {
             return Err(state_limit("Data model node", max_nodes));
         }
+        let mut outcome = Outcome::default();
+        if self.with_nodes {
+            let built = self.build_tree(&surface)?;
+            self.trees.insert(id.clone(), built.tree);
+            outcome = built.outcome;
+        }
         self.surfaces.insert(id.clone(), surface);
-        Ok(())
+        Ok(outcome)
     }
 
     /// Checks every component of `update`, then stores them all.
@@ -399,7 +444,7 @@ impl MessageProcessor {
     }
 }
 
-fn state_limit(what: &'static str, limit: usize) -> Error {
+pub(crate) fn state_limit(what: &'static str, limit: usize) -> Error {
     ProcessFailure::StateLimit { what, limit }.into()
 }
 

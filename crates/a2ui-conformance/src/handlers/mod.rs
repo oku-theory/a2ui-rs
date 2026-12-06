@@ -19,6 +19,7 @@ mod round_trip;
 mod routing;
 mod rpc;
 mod schema_doc;
+mod snapshot;
 mod surfaces;
 mod to_json;
 mod validation_schema;

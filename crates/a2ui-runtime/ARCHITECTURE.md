@@ -36,6 +36,9 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   in the message or newly reached). `ValidationRules` (strict), `StateLimits`; `handle_batch` stamps `message_index`; `Outcome`
   (`outbound`, `settled`, `errors`; `merge`); `rpc`: inbound `callRendererFunction` (routed args park a `Run`); `settle`:
   `call_agent`, responses, `expire`, `dispose`; `actions`: `dispatch_action`, `gesture`, calling `rpc` back (`wake_runs`,
-  `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)` = `evaluate_scoped(.., ScopeSpec::root(), Pass)`.
+  `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)` = `evaluate_scoped(.., ScopeSpec::root(), Pass)`;
+  `nodes`: with `with_nodes(true)`, `createSurface` builds the `NodeTree` before the surface is stored and refuses it past `max_nodes`.
+- `node`: `Node` (`NodeId`, component and instance ids, `NodeState`, `Prop`s: `Binding` carries the value and a write path, `Validation`),
+  `NodeTree` (nodes, reads and calls by node), `build` (walks the catalog's `PropSpec`s from `root`, one node per occurrence).
 ## Dependencies
 `snafu`, `serde_json` (`preserve_order`), `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema` (default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).
