@@ -29,7 +29,8 @@ design says; re-export in `lib.rs` and its crate doc.
 | Case | Task |
 | --- | --- |
 | unknown_component_type_placeholder, pending_child_replacement | T6 (UnknownType, Pending), T7 (arrival) |
-| component_type_change_replaces_node, explicit_child_list_reorder_preserves_identity, complete_property_update | T7 |
+| component_type_change_replaces_node, explicit_child_list_reorder_preserves_identity | T7 |
+| complete_property_update | T8 |
 | nested_array_child_references_tabs | T6 |
 | inline_create_applies_data_before_components, separate_data_message_keeps_arrival_order | T7 |
 | scoped_binding_write | T9 |
@@ -107,9 +108,10 @@ shippable (owner decision 7).
 | delete_surface_disposes_tree (shared_child), dispose cases | T7 |
 | out_of_order (needs `set_data`), same_nodes, replaced_nodes, destroyed | T7 |
 | template_membership, index, `@index` x4, multi-catalog | T8 |
-| data reactivity, 6 `dynamic_boolean_*` cases, writes, formatString x6, format_currency, format_date, logical, pluralize, catalog-id override | T9 |
-| the other 2 `dynamic_boolean_*` cases, `reactive_check_props_on_node` (empty), `validation_result` x6 | T10 |
-| function_action_without_event, metadata_only_update, `event_property_is_not_an_action` (catalog `event_property_catalog_v1_0.json`) | T11 |
+| data reactivity, writes, formatString x6, format_currency, format_date, logical, pluralize, catalog-id override | T9 |
+| `reactive_check_props_on_node` (empty), `validation_result` x6 | T10 |
+| function_action_without_event, metadata_only_update | T11 |
+| the 8 `dynamic_boolean_*` cases (derived copies), `event_property_is_not_an_action` (catalog `event_property_catalog_v1_0.json`) | T7: they pass on the tree Task 6 built (coercion in `node/resolve.rs`) |
 | calls settled, `uiBindingScenario` x3, schema-only routing case | T12 |
 | `cyclic_component_reference_same_scope` | stays skipped (owner decision 2) |
 
@@ -379,3 +381,43 @@ Slice 3 is `remove_component` (`processor/remove.rs`).
 - Remaining for Task 7: the `resolve_nodes` harness ops (`set_data`, `same_nodes`, `replaced_nodes`,
   `destroyed`, `data`, `update_components`, `remove_component`), the v0.9.1 upgrader, `nodes_upgrade.toml`
   and the `skips.toml` `[actions]` removal.
+
+## Amendments from Task 7, slice 4 (t-2078)
+
+Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9.1 upgrader and
+`nodes_upgrade.toml`. It finishes Task 7.
+
+- Ops run: `set_data`, `update_components`, `remove_component`, `process_messages`, `dispose`. `write`
+  and `invoke` are not run (Tasks 9 and 11): a case using one is skipped by name in `skips.toml`
+  `[cases]` with its task. Assertions run: `nodes` (every mounted address, named fields only, plus
+  `metadata`), `emissions`, `created_emissions`, `metadata_emissions`, `same_nodes`, `replaced_nodes`,
+  `destroyed`, `data`, `errors`. `events` and `functions` are refused as unknown keys until Task 11.
+- Upstream's md says `emissions` is required on every step, but its `dynamic_boolean_*` steps omit it.
+  The harness reads an absent `emissions` as `{}`, like `metadata_emissions`.
+- The initial `expect` of a case is `{nodes: ...}`, read as `expect.nodes`.
+- The harness runs under relaxed rules (orphans, dangling references, missing root, unknown elements)
+  because the cases stream components out of order and add an unregistered type.
+- Version classification: a `resolve_nodes` case takes the version of its fixture's catalog. A path
+  under `specification/vN_M[_P]/` names it (the v0.9.1 catalog is not vendored), else the catalog's
+  `protocolVersion`. The upstream v0.9.1 cases stay skipped by `[versions]`.
+- `nodes_upgrade.toml` lists 23 derived copies (every v0.9.1 case but
+  `cyclic_component_reference_same_scope`, skipped by name for Decision 72). Each copy runs as
+  `<case>::upgraded`, skipped by name in `[cases]` until its `task`, and is not recorded in the
+  manifest. A trial `nodes_upgrade_toml_matches_the_suite` fails when the list, the suite and the skips
+  disagree.
+- Run now, not skipped: the 8 `dynamic_boolean_coercion_*` derived copies (`task = 7` in
+  `nodes_upgrade.toml`), the native v1.0 `event_property_is_not_an_action` and the two `inline_create` cases.
+- Skipped by name until their task: templates (`template_membership`, `complete_property_update`: T8;
+  `scoped_binding_write`: T9), `write`/`invoke` and the v1.0 function-call action (T11), node metadata
+  (`metadata_*`: T11), node validation (`reactive_check_props_on_node`: T10). `function_action_without_event` is a derived copy of a v0.9.1
+  case; its v1.0 function-call action is not upgraded by the mechanical rewrite, so it stays skipped (T11).
+- `nodes_upgrade.toml`'s `task` and `skips.toml` are tied: a copy marked later than 7 must be skipped
+  by name for that task, one marked 7 must not be. The rewrite refuses a `createSurface` message and
+  would take a literal `{path: x}` object for a binding (no case has one).
+- A node made and destroyed by one step has no observed address and is not counted in `destroyed`.
+  `fixture` sets a case's version only for `resolve_nodes`.
+- Not run yet: the runner-level checks of `node_resolution.md` that the last emitted props equal the
+  final props, that earlier binding values stay snapshots, and that the initial expectation ran no
+  action or function.
+- `resolve_nodes` left `[actions]`. The stale-tree guard of `processing.rs` is gone: `validate` reads
+  the refreshed tree.

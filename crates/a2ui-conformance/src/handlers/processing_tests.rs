@@ -105,20 +105,27 @@ fn unknown_step_key_fails() {
     assert_that!(run(&with_stub(rest)).unwrap_err()).contains("Unknown key 'surprise'");
 }
 
-/// A `validate` case creating `s`, then updating its data model, expecting `expect` after.
+/// A `validate` case creating `s`, then adding an orphan `extra` component, expecting `expect`.
 fn updated_case(expect: &str) -> Case {
     with_stub(&format!(
         "  steps:\n    - messages: [{{version: \"1.0\", createSurface: {{surfaceId: s, catalogId: c, \
          components: [{{id: root, component: Text}}]}}}}]\n    \
-         - messages: [{{version: \"1.0\", updateDataModel: {{surfaceId: s, value: {{a: 1}}}}}}]\n      \
+         - validationConfig: {{allowOrphanComponents: true}}\n      \
+         messages: [{{version: \"1.0\", updateComponents: {{surfaceId: s, components: \
+         [{{id: extra, component: Text}}]}}}}, \
+         {{version: \"1.0\", updateDataModel: {{surfaceId: s, value: {{a: 1}}}}}}]\n      \
          expect: {{surfaces: {{s: {expect}}}}}\n"
     ))
 }
 
 #[test]
-fn validate_refuses_to_read_the_nodes_of_an_updated_surface() {
-    let error = validate(&updated_case("{components: {root: {component: Text}}}")).unwrap_err();
-    assert_that!(error.as_str()).contains("stale until Plan 5 task 7");
+fn validate_reads_the_nodes_of_an_updated_surface() {
+    assert_that!(validate(&updated_case(
+        "{components: {extra: {component: Text}}}"
+    )))
+    .is_ok();
+    assert_that!(validate(&updated_case("{components: {nothing: {component: Text}}}")).is_err())
+        .is_true();
 }
 
 #[test]

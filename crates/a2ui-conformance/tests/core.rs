@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use a2ui_conformance::{
-    Case, Manifest, Skips, Status, VersionError, handlers, load_suite, upstream_root,
+    Case, Manifest, Skips, Status, Upgrades, VersionError, handlers, load_suite, upstream_root,
 };
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -24,6 +24,10 @@ fn trials() -> Result<Vec<Trial>, String> {
     let skips = Skips::parse(
         &std::fs::read_to_string(crate_dir.join("skips.toml")).map_err(|err| err.to_string())?,
     )?;
+    let upgrades = Upgrades::parse(
+        &std::fs::read_to_string(crate_dir.join("nodes_upgrade.toml"))
+            .map_err(|err| err.to_string())?,
+    )?;
     let manifest = Manifest::from_env()?.map(Arc::new);
     let cases = all_cases(&root)?;
     let versions: Vec<Result<Option<String>, VersionError>> = cases
@@ -36,6 +40,7 @@ fn trials() -> Result<Vec<Trial>, String> {
         .map(|(case, version)| (case, version.as_ref().ok().and_then(|v| v.as_deref())))
         .collect();
     let unused = skips.unused(&classified);
+    let upgrade_problems = upgrades.problems(&classified, &skips);
     let mut trials = vec![Trial::test(
         "skips_toml_entries_all_match_a_case",
         move || {
@@ -46,6 +51,22 @@ fn trials() -> Result<Vec<Trial>, String> {
             }
         },
     )];
+    trials.push(Trial::test(
+        "nodes_upgrade_toml_matches_the_suite",
+        move || {
+            if upgrade_problems.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("nodes_upgrade.toml: {upgrade_problems:?}").into())
+            }
+        },
+    ));
+    for case in cases
+        .iter()
+        .filter(|case| case.action == "resolve_nodes" && upgrades.has(&case.name))
+    {
+        trials.push(upgraded(case.clone(), &skips));
+    }
     let timed: Vec<Case> = cases
         .iter()
         .filter(|case| case.action == "measure_growth")
@@ -138,6 +159,31 @@ fn trial(
         }
         outcome.map_err(Failed::from)
     }))
+}
+
+/// The trial of the derived v1.0 copy of a v0.9.1 `resolve_nodes` case.
+///
+/// It is skipped by the case's name, never by its version, and is not recorded in the manifest:
+/// upstream's comparer knows the upstream case only. Like a skipped case, a skipped copy is an
+/// ignored trial that fails if it is forced to run.
+fn upgraded(case: Case, skips: &Skips) -> Trial {
+    let name = format!(
+        "{}::{}::upgraded",
+        case.suite.trim_end_matches(".yaml"),
+        case.name
+    );
+    match skips.named(&case.name) {
+        Some(reason) => {
+            let reason = reason.to_owned();
+            Trial::test(name, move || {
+                Err(Failed::from(format!("skipped: {reason}")))
+            })
+            .with_ignored_flag(true)
+        }
+        None => Trial::test(name, move || {
+            handlers::nodes::run_upgraded(&case).map_err(Failed::from)
+        }),
+    }
 }
 
 /// The ignored trial of a skipped case, recorded in the manifest.

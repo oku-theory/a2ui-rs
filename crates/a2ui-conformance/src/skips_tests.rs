@@ -133,6 +133,7 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "dispatch_action",
         "handle_rpc",
         "route_agent_function",
+        "resolve_nodes",
     ];
     for action in implemented {
         assert_that!(skips.actions.contains_key(action))
@@ -153,10 +154,9 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
 }
 
 /// Each `[actions]` entry and the delimited mark of the task or plan that removes it.
-const ACTIONS_UNTIL: [(&str, &str); 3] = [
+const ACTIONS_UNTIL: [(&str, &str); 2] = [
     ("accessibility_check", "(Plan 6)"),
     ("render_surface", "(Plan 6)"),
-    ("resolve_nodes", "Plan 5 task 7:"),
 ];
 
 #[test]

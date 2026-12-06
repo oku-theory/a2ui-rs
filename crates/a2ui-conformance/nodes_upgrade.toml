@@ -1,0 +1,124 @@
+# The v1.0 copies of upstream's v0.9.1 `resolve_nodes` cases (Plan 5, owner decision 1).
+#
+# Upstream's cases run on the v0.9.1 basic catalog, which a2ui-rs does not implement, so
+# `[versions]` skips them. Each case below also runs on the v1.0 basic catalog through the
+# mechanical upgrade of `handlers/nodes/upgrade.rs`, as `<case>::upgraded`; the copy is not
+# recorded in the executed-case manifest. `task` is the Plan 5 task whose work turns the copy
+# on, 7 for a copy that runs now: for a later task `skips.toml` `[cases]` skips the case by name
+# for "Plan 5 task <task>", and the suite fails when `task` and the skip disagree.
+# `cyclic_component_reference_same_scope` has no copy: it stays skipped (Decision 72).
+
+[[case]]
+name = "scoped_binding_write"
+fixture = "test_data/node/two_people.yaml"
+task = 9
+
+[[case]]
+name = "complete_property_update"
+fixture = "test_data/node/two_people.yaml"
+task = 8
+
+[[case]]
+name = "template_membership"
+fixture = "test_data/node/two_people.yaml"
+task = 8
+
+[[case]]
+name = "shared_definition_independent_instances"
+fixture = "test_data/node/shared_child.yaml"
+task = 7
+
+[[case]]
+name = "root_lifecycle"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "pending_child_replacement"
+fixture = "test_data/node/pending.yaml"
+task = 7
+
+[[case]]
+name = "dispatch_time_event_context"
+fixture = "test_data/node/action.yaml"
+task = 11
+
+[[case]]
+name = "function_action_without_event"
+fixture = "test_data/node/action.yaml"
+task = 11
+
+[[case]]
+name = "unknown_component_type_placeholder"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "explicit_child_list_reorder_preserves_identity"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "component_type_change_replaces_node"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "nested_array_child_references_tabs"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "reactive_check_props_on_node"
+fixture = "test_data/node/empty.yaml"
+task = 10
+
+[[case]]
+name = "out_of_order_streaming_before_root"
+fixture = "test_data/node/empty.yaml"
+task = 7
+
+[[case]]
+name = "delete_surface_disposes_tree"
+fixture = "test_data/node/shared_child.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_string_true_any_case"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_string_false"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_other_string"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_nonzero_number"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_zero"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_null"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_validation_result"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7
+
+[[case]]
+name = "dynamic_boolean_coercion_other_object"
+fixture = "test_data/node/checkbox_flag.yaml"
+task = 7

@@ -207,3 +207,42 @@ fn effective_version_non_object_first_catalog_names_the_case_and_catalogs() {
     assert_that!(error.to_string()).contains("core/x.yaml#t");
     assert_that!(error.to_string()).contains("`catalogs`");
 }
+
+#[rstest]
+#[case::v0_9_1_basic_catalog("test_data/node/two_people.yaml", "0.9.1")]
+#[case::v1_basic_catalog("test_data/node/metadata.yaml", "1.0")]
+#[case::v1_custom_catalog("test_data/node/event_property.yaml", "1.0")]
+fn effective_version_resolve_nodes_follows_its_fixture_catalog(
+    #[case] fixture: &str,
+    #[case] expected: &str,
+) {
+    let yaml = format!(
+        "- name: t\n  action: resolve_nodes\n  fixture: {fixture}\n  steps:\n    \
+         - messages: [{{version: v0.9}}]\n"
+    );
+    let case = parse_suite("core/x.yaml", &yaml).unwrap().remove(0);
+    let root = crate::paths::upstream_root().unwrap();
+    assert_that!(case.effective_version(&root)).is_equal_to(Ok(Some(expected.to_owned())));
+}
+
+#[test]
+fn effective_version_a_fixture_key_on_another_action_is_not_read() {
+    let case = in_suite(
+        "core/x.yaml",
+        r#"{"fixture": "missing.yaml", "protocolVersion": "v1.0"}"#,
+    );
+    let root = crate::paths::upstream_root().unwrap();
+    assert_that!(case.effective_version(&root)).is_equal_to(Ok(Some("1.0".to_owned())));
+}
+
+#[rstest]
+#[case("../specification/v0_9_1/catalogs/basic/catalog.json", Some("0.9.1"))]
+#[case("../specification/v1_0/catalogs/basic/catalog.json", Some("1.0"))]
+#[case("../catalogs/basic/v1/catalog.json", None)]
+#[case("../specification/vx_y/catalog.json", None)]
+fn specification_version_reads_the_directory_of_a_catalog(
+    #[case] path: &str,
+    #[case] expected: Option<&str>,
+) {
+    assert_that!(specification_version(path)).is_equal_to(expected.map(str::to_owned));
+}

@@ -61,7 +61,8 @@ impl Case {
 
     /// The protocol version the case runs under, without a leading `v`.
     ///
-    /// The first rule that answers wins: top-level `protocolVersion`, `catalog.protocolVersion`,
+    /// The first rule that answers wins: for `resolve_nodes`, the catalog its `fixture` names;
+    /// top-level `protocolVersion`, `catalog.protocolVersion`,
     /// the first message's `version`, `args.version`, the first catalog (`catalogs`,
     /// `catalogPaths`, `catalogPath` or an inline `catalog`; one without a version, or none for
     /// `evaluate_function` and `dispatch_action`, is at [`UPSTREAM_DEFAULT_VERSION`]), a v0.8
@@ -69,24 +70,66 @@ impl Case {
     /// Only a version-neutral action may stay unclassified (`None`); any other is
     /// [`VersionError::Unclassified`].
     pub fn effective_version(&self, root: &Path) -> Result<Option<String>, VersionError> {
-        let found = match self.declared_version()? {
-            Some(version) => Some(version),
-            None => match self.message_version()? {
-                Some(version) => Some(version),
-                None => match self.args_version()? {
-                    Some(version) => Some(version),
-                    None => match self.catalog_version(root)? {
-                        Some(version) => Some(version),
-                        None => self.envelope_version().or_else(|| self.suite_version()),
-                    },
-                },
-            },
-        };
+        let found = self.found_version(root)?;
         match found {
             Some(version) => Ok(Some(drop_v(&version))),
             None if self.is_version_neutral() => Ok(None),
             None => Err(VersionError::Unclassified(self.at())),
         }
+    }
+
+    /// The first rule that answers, or `None` when none does.
+    fn found_version(&self, root: &Path) -> Result<Option<String>, String> {
+        if let Some(version) = self.fixture_version(root)? {
+            return Ok(Some(version));
+        }
+        if let Some(version) = self.declared_version()? {
+            return Ok(Some(version));
+        }
+        if let Some(version) = self.message_version()? {
+            return Ok(Some(version));
+        }
+        if let Some(version) = self.args_version()? {
+            return Ok(Some(version));
+        }
+        if let Some(version) = self.catalog_version(root)? {
+            return Ok(Some(version));
+        }
+        Ok(self.envelope_version().or_else(|| self.suite_version()))
+    }
+
+    /// The version of the catalog the `fixture` of a `resolve_nodes` case names.
+    ///
+    /// The path of a catalog under `specification/vN_M[_P]/` states its version, which holds for
+    /// versions the vendored tree does not carry; any other catalog is read, and one declaring no
+    /// version is at [`UPSTREAM_DEFAULT_VERSION`].
+    fn fixture_version(&self, root: &Path) -> Result<Option<String>, String> {
+        let Some(path) = self
+            .get("fixture")
+            .filter(|_| self.action == "resolve_nodes")
+        else {
+            return Ok(None);
+        };
+        let Value::String(path) = path else {
+            return Err(format!("{}: `fixture` must be a string", self.at()));
+        };
+        let conformance = root.join("conformance");
+        let file = conformance.join(path);
+        let text = std::fs::read_to_string(&file)
+            .map_err(|err| format!("fixture {}: {err}", file.display()))?;
+        let fixture: Value = serde_yaml_ng::from_str(&text)
+            .map_err(|err| format!("fixture {}: {err}", file.display()))?;
+        let Some(Value::String(catalog)) = fixture.get("catalog") else {
+            return Err(format!("{}: needs a `catalog` path", file.display()));
+        };
+        if let Some(version) = specification_version(catalog) {
+            return Ok(Some(version));
+        }
+        let document = read_json(&conformance.join(catalog))?;
+        let version = self.string_of(document.get("protocolVersion"), "protocolVersion")?;
+        Ok(Some(
+            version.unwrap_or_else(|| UPSTREAM_DEFAULT_VERSION.to_owned()),
+        ))
     }
 
     /// Whether the action behaves the same under every protocol version.
@@ -204,6 +247,17 @@ impl Case {
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.body.get(key)
     }
+}
+
+/// The version a catalog path under `specification/vN_M[_P]/` names, such as `0.9.1`.
+fn specification_version(path: &str) -> Option<String> {
+    let (_, tail) = path.split_once("specification/")?;
+    let directory = tail.split('/').next()?.strip_prefix('v')?;
+    let numbers: Vec<&str> = directory.split('_').collect();
+    numbers
+        .iter()
+        .all(|number| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+        .then(|| numbers.join("."))
 }
 
 fn drop_v(version: &str) -> String {

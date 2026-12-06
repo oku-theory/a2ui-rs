@@ -12,6 +12,7 @@ mod from_json;
 pub mod functions;
 pub mod growth;
 mod harness;
+pub mod nodes;
 mod processing;
 mod reports;
 mod resolve_path;
@@ -53,6 +54,7 @@ pub fn handler(action: &str) -> Option<Handler> {
         "handle_rpc" => Some(rpc::run),
         "route_agent_function" => Some(routing::run),
         "measure_growth" => Some(growth::run),
+        "resolve_nodes" => Some(nodes::run),
         _ => None,
     }
 }

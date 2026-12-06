@@ -22,7 +22,7 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
 - `handlers`: `handler(action)`, one runner per implemented action: schema_doc, common_type, round_trip, from_json, to_json, derive,
   validation_schema (`schema_eq`), catalog_checks (entries, `selfContained`, `matchesBuiltinCatalog`); `catalog_input`
   (`catalogId`/`protocolVersion` overrides); `processing` (`process_messages` reads components as sent, `validate` on a
-  node-building processor, refusing to read the nodes of a surface updated since createSurface until Plan 5 task 7);
+  node-building processor);
   `snapshot`: the resolved components and validation by instance id; `catalogs`; `surfaces`; `reports`; `functions`
   (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`, `catalog`, `processor`) of `actions`, `rpc`, `routing`;
   `actions`: `dispatch_action` with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario (`inbound`, `calls`,
@@ -30,6 +30,9 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   surface `main`; each step runs `Pass::First`, then every binding and check again with `Pass::Again`.
   `growth`: `measure_growth` (`process_messages` at n and 4n: warmup, 5 alternating runs, medians); a normal run records it
   skipped (`skip_reason`), `just perf` (`A2UI_RUN_TIMING=1`, release) runs it.
+  `nodes`: `resolve_nodes` (fixture, ops, per-step assertions by node address); `upgrade` rewrites a v0.9.1 case to v1.0 for the
+  derived copies `nodes_upgrade.toml` lists (`upgrades`), which `tests/core.rs` runs as `<case>::upgraded`;
+  a copy's `task` and its `skips.toml` entry must agree (later than 7: skipped; 7: runs).
 
 Depends on: `a2ui-runtime`, `a2ui-catalog-basic`, `jsonschema`, `percent-encoding`.
 

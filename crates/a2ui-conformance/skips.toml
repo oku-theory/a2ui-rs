@@ -1,11 +1,23 @@
 # Actions not implemented yet, each with the plan that implements it.
 [actions]
-resolve_nodes = "Plan 5 task 7: node resolution"
 render_surface = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
 accessibility_check = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
 
 # Individual cases skipped on purpose.
 [cases]
+cyclic_component_reference_same_scope = """\
+  upstream conflict (Decision 72): runs on the v0.9.1 catalog and expects an IntegrityError for a \
+  component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
+scoped_binding_write = "Plan 5 task 9: writes through a binding and templates (task 8): the runtime exposes neither yet"
+complete_property_update = "Plan 5 task 8: template children are not expanded into nodes yet"
+template_membership = "Plan 5 task 8: template children are not expanded into nodes yet"
+dispatch_time_event_context = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
+function_action_without_event = "Plan 5 task 11: the `invoke` op and the v1.0 function-call action are not built yet"
+reactive_check_props_on_node = "Plan 5 task 10: a node does not carry the result of its checks (`isValid`) yet"
+metadata_only_update_emits_metadata_not_props = "Plan 5 task 11: a node does not carry its component's metadata yet"
+metadata_and_props_update_together = "Plan 5 task 11: a node does not carry its component's metadata yet"
+metadata_cleared_when_update_omits_it = "Plan 5 task 11: a node does not carry its component's metadata yet"
+invoke_action_with_dispatch_metadata = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 test_agent_routing_non_json_argument_fails_locally = """\
   no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \
   case cannot reach the runtime as written"""
