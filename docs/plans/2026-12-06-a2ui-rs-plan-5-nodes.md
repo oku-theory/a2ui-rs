@@ -268,3 +268,18 @@ leptos design lines 93/103/112.
   several kinds lists one prop per kind in walk order; Task 6 must filter `Checks` out of
   `Node.props`. A `Button`-shaped synthetic test and one over the shipped basic catalog
   pin the real shapes.
+
+## Amendments from Task 5 (t-2076)
+
+- `Evaluation.reads` is `pub` (sorted, once each, a path with no value counts); `Evaluation.calls` and
+  `Resolved.calls` are `pub(crate)`: `CallKey` is crate-private and nothing outside the crate needs it.
+  `Resolved.calls` carries `cfg_attr(not(test), expect(dead_code))` that Task 6 removes when nodes read it.
+- `reads` records the resolved absolute pointer of every path binding, template part and call argument
+  (they share one `Seen` set across the frame, so `formatString` interpolations are included), and the
+  scope base for `@index`. `calls` records every request the router was asked for, however it answered
+  (sent, joined, cached or failed), so a node holding a key refreshes on its settlement.
+- `Watchers<K>` needs `K: Clone + Ord`; `Pointer` derives `Ord`. Storage is a pointer-ordered map
+  (ancestors by lookup, descendants by one range) plus a per-key list for `unwatch`; `notified` keeps
+  registration order. The prefix-index claim is tested on `candidates` (cfg(test)).
+- `evaluate_scoped(surface, value, ScopeSpec, Pass)` and `ScopeSpec { base, index }` are `pub(crate)`;
+  `evaluate_reactive` is `evaluate_scoped(.., ScopeSpec::root(), ..)`. Task 5 owns no skips or markers.

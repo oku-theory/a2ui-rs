@@ -1,8 +1,9 @@
 use serde_json::json;
 use speculoos::prelude::*;
 
-use super::Pass;
+use super::{Pass, ScopeSpec};
 use crate::processor::host_support::{Host, answer, failure, host, lookup, sent};
+use crate::{ErrorCode, Pointer};
 
 /// Asks for `lookup(q)` on `main` as a binding does, on `pass`.
 fn ask(host: &mut Host, q: &str, pass: Pass) -> super::Resolved {
@@ -112,4 +113,89 @@ fn evaluate_reactive_local_error_goes_to_the_outcome() {
 
     assert_that!(resolved.value).is_equal_to(json!(null));
     assert_that!(resolved.outcome.errors).has_length(1);
+}
+
+#[test]
+fn evaluate_reactive_reports_the_paths_it_read() {
+    let mut host = host();
+
+    let resolved = host
+        .processor
+        .evaluate_reactive(
+            "main",
+            &json!([{"@path": "/name"}, {"@path": "/n"}]),
+            Pass::First,
+        )
+        .unwrap();
+
+    assert_that!(resolved.value).is_equal_to(json!(["Ada", 3]));
+    assert_that!(resolved.reads).is_equal_to(vec![
+        Pointer::parse("/n").unwrap(),
+        Pointer::parse("/name").unwrap(),
+    ]);
+}
+
+#[test]
+fn evaluate_reactive_reports_the_call_it_waits_for_on_every_pass() {
+    let mut host = host();
+
+    let first = ask(&mut host, "x", Pass::First);
+    let second = ask(&mut host, "x", Pass::Again);
+
+    assert_that!(first.calls).has_length(1);
+    assert_that!(second.calls).is_equal_to(first.calls);
+}
+
+#[test]
+fn evaluate_scoped_reads_relative_paths_and_index_in_the_item() {
+    let mut host = host();
+    let item = ScopeSpec {
+        base: Pointer::parse("/items/4").unwrap(),
+        index: Some(4),
+    };
+    let value = json!({"i": {"@call": "@index", "args": {"offset": 1}}, "x": {"@path": "x"}});
+
+    let resolved = host
+        .processor
+        .evaluate_scoped("main", &value, item, Pass::First)
+        .unwrap();
+
+    assert_that!(resolved.value).is_equal_to(json!({"i": 5, "x": null}));
+    assert_that!(resolved.reads).is_equal_to(vec![
+        Pointer::parse("/items/4").unwrap(),
+        Pointer::parse("/items/4/x").unwrap(),
+    ]);
+}
+
+#[test]
+fn evaluate_scoped_root_scope_is_evaluate_reactive() {
+    let mut host = host();
+
+    let scoped = host
+        .processor
+        .evaluate_scoped(
+            "main",
+            &json!({"@path": "/name"}),
+            ScopeSpec::root(),
+            Pass::First,
+        )
+        .unwrap();
+    let reactive = host
+        .processor
+        .evaluate_reactive("main", &json!({"@path": "/name"}), Pass::First)
+        .unwrap();
+
+    assert_that!(scoped.value).is_equal_to(reactive.value);
+    assert_that!(scoped.reads).is_equal_to(reactive.reads);
+}
+
+#[test]
+fn evaluate_scoped_unknown_surface_is_an_error() {
+    let mut host = host();
+
+    let result = host
+        .processor
+        .evaluate_scoped("nope", &json!(1), ScopeSpec::root(), Pass::First);
+
+    assert_that!(result.unwrap_err().code()).is_equal_to(ErrorCode::IntegrityError);
 }

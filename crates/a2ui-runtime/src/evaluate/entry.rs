@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use serde_json::{Map, Value};
 
 use super::call::Arguments;
+use super::reads::Seen;
 use super::{Budget, Evaluator, Frame, Router, Scope, Walk, budget};
 use crate::catalog::{Catalog, FunctionDef};
 use crate::error::Error;
@@ -54,6 +55,8 @@ impl Evaluator<'_> {
         let router = RefCell::new(router);
         let writes = RefCell::new(Vec::new());
         let recovered = RefCell::new(Vec::new());
+        // An imperative call returns no reads or calls, so nothing reads this record.
+        let seen = RefCell::new(Seen::default());
         let frame = Frame {
             evaluator: *self,
             scope,
@@ -61,6 +64,7 @@ impl Evaluator<'_> {
             router: &router,
             writes: &writes,
             recovered: &recovered,
+            seen: &seen,
         };
         let mut walk = Walk {
             frame,

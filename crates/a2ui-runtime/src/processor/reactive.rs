@@ -5,6 +5,27 @@ use serde_json::Value;
 use super::{MessageProcessor, Outcome};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{Evaluator, Scope};
+use crate::pointer::Pointer;
+use crate::rpc::CallKey;
+
+/// Where a binding is evaluated: the data path relative paths start at, and the `@index` item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ScopeSpec {
+    /// Where relative paths start: the root, or a template item.
+    pub(crate) base: Pointer,
+    /// The position of the template item, if inside one.
+    pub(crate) index: Option<usize>,
+}
+
+impl ScopeSpec {
+    /// The root scope, outside any template.
+    pub(crate) fn root() -> Self {
+        Self {
+            base: Pointer::root(),
+            index: None,
+        }
+    }
+}
 
 /// Whether an evaluation starts a binding or re-reads one that already ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +46,14 @@ pub struct Resolved {
     pub pending: bool,
     /// The calls sent to the agent and the errors to report; nothing settles here.
     pub outcome: Outcome,
+    /// The absolute data paths the evaluation read, sorted, once each.
+    pub reads: Vec<Pointer>,
+    /// The agent calls it asked for, sorted, once each, whether sent, shared or answered.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "node resolution reads it (Plan 5 task 6)")
+    )]
+    pub(crate) calls: Vec<CallKey>,
 }
 
 impl MessageProcessor {
@@ -45,13 +74,29 @@ impl MessageProcessor {
         value: &Value,
         pass: Pass,
     ) -> Result<Resolved, Error> {
+        self.evaluate_scoped(surface_id, value, ScopeSpec::root(), pass)
+    }
+
+    /// [`MessageProcessor::evaluate_reactive`] in the scope `spec`: a template item's.
+    ///
+    /// # Errors
+    ///
+    /// An `IntegrityError` when the processor holds no surface `surface_id`.
+    pub(crate) fn evaluate_scoped(
+        &mut self,
+        surface_id: &str,
+        value: &Value,
+        spec: ScopeSpec,
+        pass: Pass,
+    ) -> Result<Resolved, Error> {
         let surface = self.surfaces.get(surface_id).ok_or_else(|| {
             Error::from(ProcessFailure::SurfaceNotFound {
                 id: surface_id.into(),
             })
             .with_surface(surface_id)
         })?;
-        let scope = Scope::new(surface.id(), surface.catalog_id(), surface.data_model());
+        let scope = Scope::new(surface.id(), surface.catalog_id(), surface.data_model())
+            .at(spec.base, spec.index);
         self.calls.at(self.clock.now_ms());
         let mut outcome = Outcome::default();
         let mut router = self.calls.router(surface_id, &mut outcome.outbound);
@@ -72,6 +117,8 @@ impl MessageProcessor {
             value: evaluation.value,
             pending: evaluation.pending,
             outcome,
+            reads: evaluation.reads,
+            calls: evaluation.calls,
         })
     }
 }

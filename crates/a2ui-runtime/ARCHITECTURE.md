@@ -10,10 +10,10 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
 - `data`: `DataModel`, one JSON document per surface; stored `null` reads as absent and `set` of `null` deletes. `set` creates missing
   containers, validating the whole path first; each change returns a `Write` (path, previous value) whose `changes(watched)` compares
   values; `set_undoable`/`undo` restore the first changed slot exactly (created containers, list length).
-- `subscribe`: `Watchers<K>`; `notified(write, model)` lists observers whose value changed (path, ancestors, descendants). `context`:
+- `subscribe`: `Watchers<K>` (pointer-ordered index; `unwatch(key)`); `notified(write, model)` lists observers whose value changed (path, ancestors, descendants), in registration order. `context`:
   `resolve_path`. `expression`: `parse_template` (`${…}` into `Expr` parts; `\${` is literal; 10 000 characters, 1 000 parts, nesting 100).
   `schema`: embedded v1.0 `common_types`, `agent_to_renderer`. `function`: `FunctionRegistry`, `CallContext`, `coerce`. `evaluate`:
-  `evaluate_routed`, `call_function`, `Scope`, `Router`/`Mode`/`Routed`; `call_route`.
+  `evaluate_routed` (`Evaluation.reads`: paths read, `calls`: `CallKey`s asked), `call_function`, `Scope`, `Router`/`Mode`/`Routed`; `call_route`.
 - `regex`: `DialectRegex` (`compile` ≤ 4096, backward `vm`). `rpc`: `CallFailure`, `CallKey`, `PendingCalls`. `clock`: `Clock`,
   `FixedClock`. `keys`, `ident`. `validator`: `jsonschema` 2020-12. `catalog`: own doc. `bundle`, `walk`, `ref_pointer`, `target`,
   `position`, `check`: `$ref` bundling, v1.0 rules. `limits`: caps on agent JSON (64 levels, 128 KiB per pattern, 256-byte keys, 4 KiB
@@ -36,6 +36,6 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   in the message or newly reached). `ValidationRules` (strict), `StateLimits`; `handle_batch` stamps `message_index`; `Outcome`
   (`outbound`, `settled`, `errors`; `merge`); `rpc`: inbound `callRendererFunction` (routed args park a `Run`); `settle`:
   `call_agent`, responses, `expire`, `dispose`; `actions`: `dispatch_action`, `gesture`, calling `rpc` back (`wake_runs`,
-  `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)`.
+  `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)` = `evaluate_scoped(.., ScopeSpec::root(), Pass)`.
 ## Dependencies
 `snafu`, `serde_json` (`preserve_order`), `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema` (default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).

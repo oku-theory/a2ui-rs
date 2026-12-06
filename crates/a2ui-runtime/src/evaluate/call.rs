@@ -212,6 +212,7 @@ impl<'w> Walk<'w> {
             .scope
             .index()
             .ok_or(EvalFailure::IndexOutsideTemplate)?;
+        self.frame.seen.borrow_mut().read(self.frame.scope.base());
         let args = self.arguments(args, depth);
         position(index, &args)
     }
