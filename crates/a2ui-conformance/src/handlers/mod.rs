@@ -10,6 +10,7 @@ mod derive;
 mod expression;
 mod from_json;
 pub mod functions;
+pub mod growth;
 mod harness;
 mod processing;
 mod reports;
@@ -50,6 +51,7 @@ pub fn handler(action: &str) -> Option<Handler> {
         "dispatch_action" => Some(actions::run),
         "handle_rpc" => Some(rpc::run),
         "route_agent_function" => Some(routing::run),
+        "measure_growth" => Some(growth::run),
         _ => None,
     }
 }

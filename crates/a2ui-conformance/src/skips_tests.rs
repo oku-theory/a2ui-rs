@@ -154,9 +154,8 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
 }
 
 /// Each `[actions]` entry and the delimited mark of the task or plan that removes it.
-const ACTIONS_UNTIL: [(&str, &str); 4] = [
+const ACTIONS_UNTIL: [(&str, &str); 3] = [
     ("accessibility_check", "(Plan 6)"),
-    ("measure_growth", "Plan 5 task 1:"),
     ("render_surface", "(Plan 6)"),
     ("resolve_nodes", "Plan 5 task 7:"),
 ];

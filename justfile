@@ -82,6 +82,12 @@ test:
     cargo test --doc --workspace
     just lock-diff-test
 
+# The upstream timing cases (`measure_growth`), which a normal run records as skipped: a release
+# build, one at a time, since times depend on the machine and its load.
+perf:
+    A2UI_RUN_TIMING=1 cargo test --release -p a2ui-conformance --test core -- \
+        message_processor_scaling --test-threads=1
+
 # The unit tests in scripts/ (lock_diff, fuzz_lock, fuzz_targets, nightly_pin, package_include),
 # offline; -B: no __pycache__.
 lock-diff-test:

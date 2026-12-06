@@ -42,6 +42,18 @@ See the design's "Review amendments": Task 2 owns the `Surface` storage rewrite 
 `Graph::remove`; the `outcome.rs:10` and `composition.rs:27` markers go in Task 7; `dispose` is
 `dispose_surface`; Task 7 tests that a refused message sends no call.
 
+## Amendments from Task 1 (t-2072)
+
+- The red baseline measured by `just perf` is all three cases, not composition alone: relaxed 15.1x,
+  none 16.0x, composition 16.6x at 4n (limit 8). Today's whole-surface checks are quadratic under
+  every rule set, so Task 2 turns all three green, not only composition.
+- `validation_config: none` maps to `ValidationRules::permissive()` (a root listing absent items
+  cannot pass strict rules; cycle and depth limits stay on in every processor) and `relaxed` to
+  strict rules allowing orphans, dangling references and a missing root.
+- The normal-run skip lives in `handlers::growth::skip_reason` (called by `tests/core.rs`), not in
+  `skips.toml`; `just perf` runs `A2UI_RUN_TIMING=1 cargo test --release ... message_processor_scaling`.
+  `ACTIONS_UNTIL` in `skips_tests.rs` drops `measure_growth`.
+
 ## Decisions
 
 116-130 as in the design. Plan-level: scaling tasks (0-3) merge first and are independently

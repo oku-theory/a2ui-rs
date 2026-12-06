@@ -46,6 +46,31 @@ fn trials() -> Result<Vec<Trial>, String> {
             }
         },
     )];
+    let timed: Vec<Case> = cases
+        .iter()
+        .filter(|case| case.action == "measure_growth")
+        .cloned()
+        .collect();
+    trials.push(Trial::test(
+        "measure_growth_cases_are_skipped_unless_timing_is_on",
+        move || {
+            if timed.len() != 3 {
+                return Err(
+                    format!("expected 3 measure_growth cases, found {}", timed.len()).into(),
+                );
+            }
+            for case in &timed {
+                let skipped = timing_skip(case, false);
+                if !skipped.is_some_and(|reason| reason.contains("just perf")) {
+                    return Err(format!("{} runs without timing", case.at()).into());
+                }
+                if let Some(reason) = timing_skip(case, true) {
+                    return Err(format!("{} is skipped with timing: {reason}", case.at()).into());
+                }
+            }
+            Ok(())
+        },
+    ));
     for (case, version) in cases.into_iter().zip(versions) {
         trials.push(trial(case, version, &skips, manifest.clone())?);
     }
@@ -71,6 +96,11 @@ fn all_cases(root: &std::path::Path) -> Result<Vec<Case>, String> {
     Ok(cases)
 }
 
+/// Why a normal run skips the timing case `case`; `timing` is whether `just perf` asks for it.
+fn timing_skip(case: &Case, timing: bool) -> Option<String> {
+    handlers::growth::skip_reason(case, timing).map(str::to_owned)
+}
+
 fn trial(
     case: Case,
     version: Result<Option<String>, VersionError>,
@@ -89,6 +119,7 @@ fn trial(
             }));
         }
     };
+    let reason = reason.or_else(|| timing_skip(&case, handlers::growth::timing_enabled()));
     if let Some(reason) = reason {
         return skipped(name, &case, &reason, manifest);
     }
