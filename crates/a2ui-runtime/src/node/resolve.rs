@@ -296,7 +296,7 @@ where
                 reads.paths.extend(resolved.reads);
                 reads.calls.extend(resolved.calls);
                 self.delta.outcome.merge(resolved.outcome);
-                let value = if resolved.pending {
+                let value = if resolved.pending || resolved.failed {
                     Value::Null
                 } else {
                     match dyn_type {

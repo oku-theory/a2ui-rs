@@ -572,3 +572,6 @@ mod metadata;
 
 #[path = "invoke_tests.rs"]
 mod invoke;
+
+#[path = "settled_nodes_tests.rs"]
+mod settled;

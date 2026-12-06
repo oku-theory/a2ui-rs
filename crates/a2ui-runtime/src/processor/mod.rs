@@ -399,7 +399,12 @@ impl MessageProcessor {
             return Err(state_limit("Data model node", max_nodes));
         }
         let prepared = if self.with_nodes {
-            Some(self.prepare_nodes(Source::New(&surface), None, &Touched::default())?)
+            Some(self.prepare_nodes(
+                Source::New(&surface),
+                None,
+                &Touched::default(),
+                Pass::First,
+            )?)
         } else {
             None
         };
@@ -444,7 +449,7 @@ impl MessageProcessor {
                     .collect(),
                 nodes: Vec::new(),
             };
-            Some(self.prepare_nodes(Source::Stored(id), Some(&staged), &touched)?)
+            Some(self.prepare_nodes(Source::Stored(id), Some(&staged), &touched, Pass::First)?)
         } else {
             None
         };

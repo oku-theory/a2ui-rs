@@ -29,12 +29,6 @@ test_rpc_call_renderer_function_requires_user_activation = """\
 test_rpc_call_renderer_function_user_activation_denied = """\
   upstream conflict (Decision 72): rendererOrAgent with requiresUserActivation: true, which the \
   guide's catalog load rule accepts only with rendererOnly (an agent cannot call that)"""
-test_rpc_ui_binding_agent_error_resolves_null = """\
-  uiBindingScenario resolves a component's bound value: t-1689 (node resolution)"""
-test_rpc_ui_binding_triggers_call_agent_function_async_resolution = """\
-  uiBindingScenario resolves a component's bound value: t-1689 (node resolution)"""
-test_rpc_ui_check_agent_error_invalidates_rule = """\
-  uiBindingScenario evaluates a component's checks: t-1689 (node resolution)"""
 test_v10_get_renderer_data_model_filters_by_surface_protocol_version = """\
   v0.9 surfaces: a2ui-rs implements v1.0 only"""
 

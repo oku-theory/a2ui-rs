@@ -469,6 +469,20 @@ fn recorder_treats_a_cached_failure_as_a_call_to_send_again() {
 }
 
 #[test]
+fn recorder_keeping_failures_answers_a_cached_failure_without_a_new_call() {
+    let mut calls = PendingCalls::new(10);
+    let mut out = Vec::new();
+    ask(&mut calls, "s", "a", Mode::Reactive, &mut out);
+    calls.settle("a2ui-1", Err(CallFailure::new("NOT_FOUND", "no record")));
+    let mut recorder = calls.recorder("s").keeping_failures();
+
+    let routed = record(&mut recorder, "a");
+
+    assert_that!(matches!(routed, Routed::Failed { reported: true, .. })).is_true();
+    assert_that!(recorder.into_wanted()).is_empty();
+}
+
+#[test]
 fn recorder_counts_calls_in_flight_and_recorded_against_the_cap() {
     let mut calls = PendingCalls::new(2);
     let mut out = Vec::new();

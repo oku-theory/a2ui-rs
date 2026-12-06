@@ -1,6 +1,6 @@
 //! Removing one component from a stored surface.
 
-use super::{MessageProcessor, Outcome, composition, nodes::Source, topology};
+use super::{MessageProcessor, Outcome, Pass, composition, nodes::Source, topology};
 use crate::error::{Error, ProcessFailure};
 use crate::node::Touched;
 use crate::surface::Staged;
@@ -52,7 +52,12 @@ impl MessageProcessor {
                 components: vec![id],
                 nodes: Vec::new(),
             };
-            Some(self.prepare_nodes(Source::Stored(surface_id), Some(&staged), &touched)?)
+            Some(self.prepare_nodes(
+                Source::Stored(surface_id),
+                Some(&staged),
+                &touched,
+                Pass::First,
+            )?)
         } else {
             None
         };

@@ -253,6 +253,19 @@ fn evaluate_malformed_call_is_a_validation_error() {
         .is_equal_to("Invalid function call: args of 'echo' must be an object".to_owned());
 }
 
+#[test]
+fn evaluate_an_error_that_is_no_failed_call_leaves_failed_unset() {
+    let data = DataModel::default();
+
+    let evaluation = evaluate(
+        &json!({"@call": "echo", "args": [1]}),
+        &Scope::new("s", Some("c"), &data),
+    );
+
+    assert_that!(evaluation.errors).has_length(1);
+    assert_that!(evaluation.failed).is_false();
+}
+
 /// `count` calls to `site`, side by side in one array.
 fn sibling_calls(count: usize) -> Value {
     Value::Array(vec![json!({"@call": "site"}); count])

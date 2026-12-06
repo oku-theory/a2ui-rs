@@ -1,6 +1,6 @@
 //! Resolves a surface into its tree of nodes, and refreshes the tree when a message changes it.
 
-use super::reactive::Evaluating;
+use super::reactive::{Evaluating, Pass};
 use super::{MessageProcessor, Outcome};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::AgentRequest;
@@ -25,6 +25,9 @@ pub(super) struct Prepared {
 impl MessageProcessor {
     /// The refresh of `source`'s tree if `staged` were stored, with `touched` read again.
     ///
+    /// On [`Pass::Again`] a cached failure stays the answer; on [`Pass::First`] its call is wanted
+    /// anew.
+    ///
     /// Nothing changes, the calls the bindings ask for included: [`MessageProcessor::commit_nodes`]
     /// applies the result, so a message refused later sends nothing and the tree stays as it was.
     pub(super) fn prepare_nodes(
@@ -32,6 +35,7 @@ impl MessageProcessor {
         source: Source<'_>,
         staged: Option<&Staged>,
         touched: &Touched<'_>,
+        pass: Pass,
     ) -> Result<Prepared, Error> {
         let surface = match source {
             Source::Stored(id) => self.surfaces.get(id).ok_or_else(|| {
@@ -53,6 +57,9 @@ impl MessageProcessor {
         let base = self.trees.get(surface.id()).unwrap_or(&empty);
         let functions = &self.functions;
         let mut recorder = self.calls.recorder(surface.id());
+        if pass == Pass::Again {
+            recorder = recorder.keeping_failures();
+        }
         let delta = node::refresh(base, &inputs, &mut self.node_ids, touched, |value, spec| {
             Evaluating {
                 catalogs: inputs.catalogs,

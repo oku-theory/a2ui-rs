@@ -26,8 +26,8 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   `snapshot`: the resolved components and validation by instance id; `catalogs`; `surfaces`; `reports`; `functions`
   (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`, `catalog`, `processor`) of `actions`, `rpc`, `routing`;
   `actions`: `dispatch_action` with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario (`inbound`, `calls`,
-  `action`), `echo` the function table (`uiBindingScenario` is skipped, t-1689); `routing`: `route_agent_function`, per-case catalogs and
-  surface `main`; each step runs `Pass::First`, then every binding and check again with `Pass::Again`.
+  `action`, `binding`: `uiBindingScenario` on a node-resolving surface), `echo` the function table;
+  `routing`: `route_agent_function`, per-case catalogs and surface `main`; each step runs `Pass::First`, then every binding and check again with `Pass::Again`.
   `growth`: `measure_growth` (`process_messages` at n and 4n: warmup, 5 alternating runs, medians); a normal run records it
   skipped (`skip_reason`), `just perf` (`A2UI_RUN_TIMING=1`, release) runs it.
   `nodes`: `resolve_nodes` (fixture, ops incl. `invoke`, per-step assertions by node address; `dispatch`: `events` and `functions` (`openUrl` only)); `upgrade` rewrites a v0.9.1 case to v1.0 for the

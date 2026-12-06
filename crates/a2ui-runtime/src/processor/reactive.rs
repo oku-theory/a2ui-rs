@@ -47,6 +47,8 @@ pub struct Resolved {
     pub value: Value,
     /// Whether a call waits for the agent.
     pub pending: bool,
+    /// Whether a call ended on a failure reported before.
+    pub failed: bool,
     /// The calls sent to the agent and the errors to report; nothing settles here.
     pub outcome: Outcome,
     /// The absolute data paths the evaluation read, sorted, once each.
@@ -145,6 +147,7 @@ impl Evaluating<'_> {
         Resolved {
             value: evaluation.value,
             pending: evaluation.pending,
+            failed: evaluation.failed,
             outcome,
             reads: evaluation.reads,
             calls: evaluation.calls,

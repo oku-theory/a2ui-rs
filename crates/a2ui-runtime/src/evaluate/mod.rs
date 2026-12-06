@@ -66,6 +66,10 @@ pub struct Evaluation {
     pub errors: Vec<Error>,
     /// Whether a call waits for the agent: its value, and every value it feeds, is `null`.
     pub pending: bool,
+    /// Whether a call ended on a failure reported before; any other error is in `errors` only.
+    ///
+    /// The failed binding is `null` in `value`, as a waiting one is.
+    pub failed: bool,
     /// The data model writes functions asked for, in order; only an imperative scope allows any.
     pub writes: Vec<(Pointer, Value)>,
     /// The absolute data paths the evaluation read, sorted, once each; a path with no value counts.
@@ -160,6 +164,7 @@ impl<'a> Evaluator<'a> {
         };
         let value = walk.value(value, 0);
         let pending = walk.pending > 0;
+        let halted = walk.halted > 0;
         let mut errors = walk.errors;
         if budget.exhausted() {
             errors.push(budget::over_budget());
@@ -167,6 +172,7 @@ impl<'a> Evaluator<'a> {
         let (reads, calls) = seen.into_inner().into_parts();
         Evaluation {
             value,
+            failed: halted,
             errors,
             pending,
             writes: writes.into_inner(),

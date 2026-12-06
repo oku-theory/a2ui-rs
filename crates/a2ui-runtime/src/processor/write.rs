@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::nodes::Source;
+use super::reactive::Pass;
 use super::{MessageProcessor, Outcome, state_limit};
 use crate::data::{Undo, Write};
 use crate::error::{Error, ProcessFailure};
@@ -107,7 +108,7 @@ impl MessageProcessor {
                 _ => Vec::new(),
             },
         };
-        match self.prepare_nodes(Source::Stored(id), None, &touched) {
+        match self.prepare_nodes(Source::Stored(id), None, &touched, Pass::First) {
             Ok(prepared) => Ok(self.commit_nodes(id, prepared)),
             Err(error) => {
                 self.restore(id, path, undo, &write);

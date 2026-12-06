@@ -598,3 +598,37 @@ Slice 4 is the node refresh after action writes; it completes Task 11.
 - `ChangeSet::paths` still reports `updateDataModel` and `write` only (line 320 stands).
 - Test: `invoke_refreshes_the_nodes_that_read_what_the_action_wrote` (the `nodes_tests` catalog
   gained a `store` function).
+
+## Amendments from Task 12 (t-2083)
+
+Task 12 is done in one slice: the settle refresh and the `uiBindingScenario` handler.
+
+- `settle_response` reads the key of the shared call (`PendingCalls::key_of`, taken before the
+  settle), then `refresh_settled` refreshes `NodeTree::waiting_on(key)` with `Pass::Again` through
+  `prepare_nodes`/`commit_nodes`, before the waiting runs wake. `prepare_nodes` takes a `Pass`; the
+  `Recorder` gains `keeping_failures`, which answers a cached failure as reported, so a failed
+  answer sends no second call (`Pass::First` stays the other callers' behaviour). `waiting_on` is no
+  longer `cfg(test)`.
+- Only an answer or a failed answer refreshes nodes. A timeout, a cancellation and a disposal cache
+  nothing, so refreshing would send the call again at once; those nodes stay pending until another
+  write refreshes them. A refresh the tree refuses after the answer (a template the answer makes
+  unparsable, the node limit) cannot undo the settled call: its error joins the outcome and the
+  nodes keep their last props.
+- `Evaluation.failed` and `Resolved.failed` (new, `pub`): a call ended on a failure reported before
+  (an error raised by any other evaluation stays in `errors` and does not set it). A node binding
+  whose call failed is `null` whatever its kind, as a pending one is
+  (`test_rpc_ui_binding_agent_error_resolves_null` demands `null` where the string coercion would
+  give `""`); any other error keeps the Task 6 coercion (`""`, `false`), pinned in `nodes_tests.rs`.
+  This closes the settle half of the Task 6 and Task 8 notes above. A node refreshed later by a
+  write, an action or `updateComponents` uses `Pass::First`, so it still sends a cached failure's
+  call again: that stays the retry rule.
+- Harness: `handlers/rpc/binding.rs` runs `uiBindingScenario` on the basic catalog under
+  `catalogId`, relaxed rules and `with_nodes(true)`; it reuses the `uiActionFallbackScenario`
+  helpers (`check_sent`, `answer`, `check_answer`) and the `snapshot` reads. `observe`,
+  `initialValue`, `resolvedValue`, `siblings` and `validationResult` are checked when named.
+- Skips removed: `test_rpc_ui_binding_agent_error_resolves_null`,
+  `test_rpc_ui_binding_triggers_call_agent_function_async_resolution`,
+  `test_rpc_ui_check_agent_error_invalidates_rule`. The schema-only routing case had no skip left
+  (Task 3 removed it), and `handlers/routing` already reaches `evaluate_reactive`. The last
+  `t-1689` mention in crate docs (conformance `ARCHITECTURE.md`) is gone; Task 13 still audits
+  `skips_tests.rs`.

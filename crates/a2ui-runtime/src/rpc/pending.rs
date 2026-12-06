@@ -167,7 +167,14 @@ impl PendingCalls {
             calls: self,
             surface,
             wanted: Vec::new(),
+            keeping: false,
         }
+    }
+
+    /// The key of the shared call in flight under `id`; `None` for an imperative call or an id no
+    /// call holds.
+    pub(crate) fn key_of(&self, id: &str) -> Option<CallKey> {
+        self.in_flight.get(id)?.key.clone()
     }
 
     /// Sends each of `wanted`, as the router that recorded them would have, its messages into `out`.
@@ -480,9 +487,19 @@ pub(crate) struct Recorder<'a> {
     calls: &'a PendingCalls,
     surface: &'a str,
     wanted: Vec<(CallKey, AgentRequest)>,
+    /// Whether a cached failure stays the answer, as on a re-read binding, not a call to send again.
+    keeping: bool,
 }
 
 impl Recorder<'_> {
+    /// This recorder answering a cached failure with that failure, already reported.
+    pub(crate) fn keeping_failures(self) -> Self {
+        Self {
+            keeping: true,
+            ..self
+        }
+    }
+
     /// The calls recorded so far, in the order they were asked for.
     pub(crate) fn into_wanted(self) -> Vec<(CallKey, AgentRequest)> {
         self.wanted
@@ -506,6 +523,12 @@ impl Router for Recorder<'_> {
         // A cached failure is dropped when the call is sent, so it counts as no answer here.
         match self.calls.cache.get(&slot) {
             Some((_, Ok(value))) => return Routed::Value(value.clone()),
+            Some((_, Err(failure))) if self.keeping => {
+                return Routed::Failed {
+                    error: failure.error(),
+                    reported: true,
+                };
+            }
             Some((_, Err(_))) | None => {}
         }
         if self.calls.shared.contains_key(&slot) || self.wanted.iter().any(|(held, _)| *held == key)

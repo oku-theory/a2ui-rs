@@ -75,7 +75,6 @@ impl NodeTree {
     }
 
     /// The nodes that asked for `call`.
-    #[cfg(test)]
     pub(crate) fn waiting_on(&self, call: &CallKey) -> Vec<NodeId> {
         self.calls
             .get(call)
