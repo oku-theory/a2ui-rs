@@ -2,9 +2,9 @@
 //!
 //! The `core` run skips them as v0.9, upstream's default version. Here each one runs through
 //! `handlers::functions::run` and must pass, unless a `versionless.toml` `[[wrap]]` group names
-//! it: such a case must fail as written, then pass with `expect` rewritten as `{key: expect}`,
-//! pinning the v1.0 result. A group entry naming no case fails. The results are not written to
-//! the manifest.
+//! it: such a case must fail as written, then pass with `expect` rewritten as `{key: expect}`
+//! (plus the group's `when_false` fields when it is `false`), pinning the v1.0 result. A group
+//! entry naming no case fails. The results are not written to the manifest.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -28,6 +28,9 @@ struct Wrap {
     key: String,
     reason: String,
     cases: Vec<String>,
+    /// More fields the result holds when `expect` is `false`.
+    #[serde(default)]
+    when_false: Map<String, Value>,
 }
 
 fn main() {
@@ -119,6 +122,9 @@ fn wrapped(case: &Case, wrap: &Wrap) -> Result<(), String> {
         .ok_or_else(|| format!("{at}: a wrapped case needs `expect`"))?;
     let mut rewritten = case.clone();
     let mut value = Map::new();
+    if expect == Value::Bool(false) {
+        value.extend(wrap.when_false.clone());
+    }
     value.insert(wrap.key.clone(), expect);
     rewritten
         .body
@@ -133,6 +139,7 @@ fn wrapped_case_wrong_boolean_fails() -> Result<(), String> {
         key: "valid".to_owned(),
         reason: "self-check".to_owned(),
         cases: Vec::new(),
+        when_false: Map::new(),
     };
     let case = |expect: bool| {
         parse_suite(

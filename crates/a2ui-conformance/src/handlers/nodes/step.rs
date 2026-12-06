@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use super::SURFACE;
 use super::positions::Positions;
 use crate::compare::json_eq;
+use crate::handlers::snapshot;
 use crate::keys::assert_known_keys;
 
 const EXPECT_KEYS: [&str; 9] = [
@@ -22,13 +23,17 @@ const EXPECT_KEYS: [&str; 9] = [
     "errors",
 ];
 
-const NODE_KEYS: [&str; 6] = [
+const NODE_KEYS: [&str; 10] = [
     "component_id",
     "type",
     "state",
     "data_path",
     "props",
     "metadata",
+    "isValid",
+    "validationErrors",
+    "validationResults",
+    "validationResult",
 ];
 
 /// What the harness has seen of the tree: where every node stands now and stood last.
@@ -375,6 +380,10 @@ pub fn check_nodes(
         for (key, want) in fields {
             if key == "props" {
                 check_props(&shown["props"], want, &here)?;
+            } else if let Some(have) = snapshot::validation(&[node], &node.instance_id, key) {
+                if !snapshot::validation_matches(key, &have, want) {
+                    return Err(format!("{here}: {key} is {have}, expected {want}"));
+                }
             } else if !json_eq(&shown[key.as_str()], want) {
                 return Err(format!(
                     "{here}: {key} is {}, expected {want}",

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use super::delta::{Delta, Reads};
-use super::{Node, NodeId, NodeIds, NodeState, NodeTree, Prop};
+use super::{CheckResult, Node, NodeId, NodeIds, NodeState, NodeTree, Prop, Validation};
 use crate::catalog::{CatalogSet, DynType, PropKind, PropSpec, SlotStep};
 use crate::coerce;
 use crate::context::resolve_path;
@@ -147,7 +147,54 @@ where
         node.state = NodeState::Resolved;
         let mut reads = Reads::default();
         node.props = self.props(node, component, def.props(), &mut reads)?;
+        let checkable = def.props().iter().any(|spec| spec.kind == PropKind::Checks);
+        node.validation = if checkable {
+            self.checks(node, component, &mut reads)?
+        } else {
+            None
+        };
         Ok(reads)
+    }
+
+    /// What the checks of `component` give for `node`, or `None` when it lists none.
+    pub(super) fn checks(
+        &mut self,
+        node: &Node,
+        component: &Map<String, Value>,
+        reads: &mut Reads,
+    ) -> Result<Option<Validation>, Error> {
+        let rules = match component.get("checks") {
+            Some(Value::Array(rules)) if !rules.is_empty() => rules,
+            _ => return Ok(None),
+        };
+        let mut results = Vec::new();
+        for rule in rules {
+            // The catalog schema requires a `condition` and types `message` as a string, and the
+            // processor refuses a component that breaks either before a node is built, so the
+            // `Null` (a failed check) and the ignored `message` below cannot come from a message.
+            let condition = rule.get("condition").unwrap_or(&Value::Null);
+            let spec = ScopeSpec {
+                base: node.data_path.clone(),
+                index: node.items.last().copied(),
+            };
+            let resolved = (self.eval)(condition, spec);
+            if let Some(refusal) = refusal(&resolved) {
+                return Err(refusal);
+            }
+            reads.paths.extend(resolved.reads);
+            reads.calls.extend(resolved.calls);
+            self.delta.outcome.merge(resolved.outcome);
+            // A call that waits has not failed yet.
+            if resolved.pending {
+                continue;
+            }
+            let message = rule.get("message").and_then(Value::as_str);
+            let result = CheckResult::read(&resolved.value, message);
+            if !result.valid {
+                results.push(result);
+            }
+        }
+        Ok(Some(Validation::of(results)))
     }
 
     /// The props `specs` name, one per top-level property the component carries.

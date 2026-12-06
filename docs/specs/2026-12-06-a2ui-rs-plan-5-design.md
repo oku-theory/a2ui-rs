@@ -289,12 +289,13 @@ queue drained when a call returns `Ok`; an `Err` leaves it queued for the next `
 ### 9. Checks
 
 Each rule's condition evaluates in the node's scope: `true` passes silently; `false` is a failed
-`error` result with the rule's `message`; an object with `valid` is read as given, its
-`message`/`code`/`severity` winning over the rule's; severity defaults to `error`. `results` holds the
-failed results in order; `errors` the messages of failed `error` ones; `is_valid` is "no failed
-`error`". When `validationResult` is present and whether it carries `severity` (the boolean-fallback
-fixture omits it there but lists it in `validationResults`) are pinned from `validation_result.yaml`
-in Task 10 step 1.
+`error` result with the rule's `message`; an object with `valid` is read as given, its `code` and
+`severity` standing and the rule's `message` winning over its own (Task 10: the fixtures demand it,
+the protocol text says the reverse); severity defaults to `error`. A condition waiting on an agent
+call has not failed: it adds no result, so the node reads valid until the call settles (Task 12).
+`results` holds the failed results in order; `errors` the messages of failed `error` ones;
+`is_valid` is "no failed `error`". `validationResult` is the first failed result, compared by the
+fields a case names (the boolean-fallback fixture omits `severity` there).
 
 ### 10. Writing, actions, metadata
 

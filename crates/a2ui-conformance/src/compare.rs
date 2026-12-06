@@ -19,6 +19,18 @@ pub fn json_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// [`json_eq`], except that `have` may hold keys of an object that `want` does not name.
+///
+/// The check is made at the top object only; its values compare with [`json_eq`].
+pub fn json_covers(have: &Value, want: &Value) -> bool {
+    match (have, want) {
+        (Value::Object(have), Value::Object(want)) => want
+            .iter()
+            .all(|(key, w)| have.get(key).is_some_and(|h| json_eq(h, w))),
+        _ => json_eq(have, want),
+    }
+}
+
 /// [`json_eq`], except that arrays under `enum` and `required` compare as multisets.
 pub fn schema_eq(a: &Value, b: &Value) -> bool {
     schema_eq_at(a, b, false)

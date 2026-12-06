@@ -28,8 +28,8 @@ impl Updated {
     /// How `after` differs from `before`, or `None` when it does not.
     ///
     /// Props are compared by name, so a reorder alone reports nothing. A node's state and data
-    /// path are not compared: a node whose either changes is replaced, never refreshed. The
-    /// `metadata` and `validation` flags stay false until nodes carry them (Plan 5 tasks 10, 11).
+    /// path are not compared: a node whose either changes is replaced, never refreshed.
+    /// The `metadata` flag stays false until Plan 5 task 11.
     pub(super) fn between(before: &Node, after: &Node) -> Option<Self> {
         let mut props: Vec<String> = after
             .props

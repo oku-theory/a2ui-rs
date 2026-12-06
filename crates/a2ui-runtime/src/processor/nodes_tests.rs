@@ -19,7 +19,8 @@ fn common(name: &str) -> Value {
 }
 
 /// Catalog `t`: `Text` (a `DynamicString`), `Check` (a `DynamicBoolean`), `Box` (a `Child`),
-/// `Column` (a `ChildList`), `Tabs` (a `Child` and a `DynamicString` per tab) and `Button`.
+/// `Column` (a `ChildList`), `Tabs` (a `Child` and a `DynamicString` per tab), `Button` and
+/// `Field` (checkable).
 fn catalogs() -> CatalogSet {
     let tabs = json!({"type": "array", "items": {"type": "object", "properties": {
         "title": common("DynamicString"), "child": common("Child")}}});
@@ -32,6 +33,8 @@ fn catalogs() -> CatalogSet {
         "Column": {"type": "object", "properties": {"children": common("ChildList")}},
         "Tabs": {"type": "object", "properties": {"tabs": tabs}},
         "Button": {"type": "object", "properties": {"action": common("Action")}},
+        "Field": {"allOf": [{"$ref": "common_types.json#/$defs/Checkable"}],
+            "properties": {"value": common("DynamicString")}},
     }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"},
             "fmt": {"type": "object"}}}),
     )
@@ -547,3 +550,6 @@ mod template;
 
 #[path = "write_tests.rs"]
 mod write;
+
+#[path = "checks_tests.rs"]
+mod checks;

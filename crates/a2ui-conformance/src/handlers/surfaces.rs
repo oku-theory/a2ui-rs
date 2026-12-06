@@ -151,7 +151,9 @@ fn validation(nodes: &[&Node], key: &str, expected: &Value, here: &str) -> Resul
     for (id, want) in by_id {
         let have = snapshot::validation(nodes, id, key)
             .ok_or_else(|| format!("{here}: `{key}` of '{id}': no such node"))?;
-        same(&have, want, &format!("{key}[{id}]"), here)?;
+        if !snapshot::validation_matches(key, &have, want) {
+            return Err(format!("{here}: `{key}[{id}]` is {have}, expected {want}"));
+        }
     }
     Ok(())
 }

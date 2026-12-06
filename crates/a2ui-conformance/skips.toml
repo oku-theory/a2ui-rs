@@ -10,7 +10,6 @@ cyclic_component_reference_same_scope = """\
   component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
 dispatch_time_event_context = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 function_action_without_event = "Plan 5 task 11: the `invoke` op and the v1.0 function-call action are not built yet"
-reactive_check_props_on_node = "Plan 5 task 10: a node does not carry the result of its checks (`isValid`) yet"
 metadata_only_update_emits_metadata_not_props = "Plan 5 task 11: a node does not carry its component's metadata yet"
 metadata_and_props_update_together = "Plan 5 task 11: a node does not carry its component's metadata yet"
 metadata_cleared_when_update_omits_it = "Plan 5 task 11: a node does not carry its component's metadata yet"
@@ -44,16 +43,6 @@ test_rpc_ui_check_agent_error_invalidates_rule = """\
   uiBindingScenario evaluates a component's checks: t-1689 (node resolution)"""
 test_v10_get_renderer_data_model_filters_by_surface_protocol_version = """\
   v0.9 surfaces: a2ui-rs implements v1.0 only"""
-test_validation_result_boolean_fallback = "isValid and validationResult from checks: t-1689"
-test_validation_result_coercion_in_logical_and_or_not = """\
-  isValid and validationResult from checks: t-1689"""
-test_validation_result_dynamic_object_return = "isValid and validationResult from checks: t-1689"
-test_validation_result_multiple_rules_preserve_order = """\
-  isValid and validationResult from checks: t-1689"""
-test_validation_result_reactive_recovery_on_data_update = """\
-  isValid and validationResult from checks: t-1689"""
-test_validation_result_warning_and_info_non_blocking = """\
-  isValid and validationResult from checks: t-1689"""
 
 # Protocol versions this runtime does not implement (written without the leading `v`); the
 # version-neutral data_model, resolve_path and parse_expression_template run whatever version.

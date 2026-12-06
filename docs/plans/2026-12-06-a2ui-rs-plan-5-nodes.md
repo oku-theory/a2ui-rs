@@ -485,3 +485,31 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   `validation_result` cases).
 - Task 9 is complete for the cases that exist; the deferrals above (action-write node refresh to
   Task 11, the two coercions without fixture, `invoke` catalogId aliasing) are accepted.
+
+## Amendments from Task 10 (t-2081)
+
+- Checks live in `Builder::checks` (`node/resolve.rs`, called by `fill` for a component whose catalog
+  def lists a `Checks` prop) and `CheckResult::read` / `Validation::of` (`node/validation.rs`), not a
+  separate `node/checks.rs`. A node whose `checks` list is absent or empty holds `validation: None`
+  (the `validate` snapshot reads it as valid and empty). Each condition evaluates in the node's scope
+  and its reads and calls join the node's watches, so a write refreshes the validation and
+  `NodeChange::Updated.validation` is set (`Updated::between` already compared it).
+- Pinned from `validation_result.yaml`: `validationResults` holds failed results only, each `{valid,
+  code?, message?, severity}` with absent keys omitted; `validationResult` is the first failed one
+  (`null` when none fail), and the harness compares it by the fields the case names, because the
+  boolean-fallback case omits `severity` there but lists it in `validationResults`.
+- Precedence: the rule's `message` wins over a result object's own, which stays when the rule has
+  none (`test_validation_result_multiple_rules_preserve_order` demands it; the protocol text says the
+  reverse). `code` and `severity` of the object stand; severity defaults to `error`. This refines
+  design section 9, which had the object's message win.
+- A condition waiting on an agent call (`pending`) has not failed: it adds no result. Task 12 owns
+  the settled-call refresh and `test_rpc_ui_check_agent_error_invalidates_rule`.
+- A non-object condition value (and an object without a boolean `valid`) counts as `coerce::boolean`
+  of it; a failure carries the rule's message and severity `error`.
+- `email` (a2ui-catalog-basic) now returns `{valid: false, code: "INVALID_EMAIL", message}` on
+  failure, as the validate fixtures expect. The two versionless `email` failure cases moved to a new
+  `versionless.toml` group with a `when_false` field set merged into the wrapped expectation.
+- Skips removed: `reactive_check_props_on_node` and the six `test_validation_result_*` cases;
+  `nodes_upgrade.toml` copy of `reactive_check_props_on_node` is now `task = 7`. The `resolve_nodes`
+  `nodes` assertion accepts `isValid`, `validationErrors`, `validationResults`, `validationResult`.
+- Task 10 is complete. Its review added tests for the pending, templated, refused, no-condition and coerced cases, one `validation_matches` helper in the harness, and the design section 9 rewrite.

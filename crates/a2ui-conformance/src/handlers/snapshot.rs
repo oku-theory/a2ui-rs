@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use a2ui_runtime::{MessageProcessor, Node, NodeId, NodeState, Prop, Severity};
 use serde_json::{Map, Value, json};
 
+use crate::compare::{json_covers, json_eq};
+
 /// The nodes of surface `surface` that hold a component, from its root down.
 ///
 /// A pending node holds none. A processor that resolves no nodes, or a surface without a root,
@@ -100,8 +102,16 @@ pub fn validation(nodes: &[&Node], component: &str, key: &str) -> Option<Value> 
             Severity::Info => "info",
             _ => return Value::Null,
         };
-        json!({"valid": result.valid, "code": result.code, "message": result.message,
-            "severity": severity})
+        let mut shown = Map::new();
+        shown.insert("valid".to_owned(), json!(result.valid));
+        if let Some(code) = &result.code {
+            shown.insert("code".to_owned(), json!(code));
+        }
+        if let Some(message) = &result.message {
+            shown.insert("message".to_owned(), json!(message));
+        }
+        shown.insert("severity".to_owned(), json!(severity));
+        Value::Object(shown)
     };
     Some(match key {
         "isValid" => json!(held.is_none_or(|held| held.is_valid)),
@@ -120,3 +130,15 @@ pub fn validation(nodes: &[&Node], component: &str, key: &str) -> Option<Value> 
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod tests;
+
+/// Whether `have`, a node's `key` from [`validation`], is what the case `want`s.
+///
+/// `validationResult` is the first failed check: `validation_result.yaml` omits `severity` there
+/// where it lists it in `validationResults`, so a case names only the fields it checks.
+pub fn validation_matches(key: &str, have: &Value, want: &Value) -> bool {
+    if key == "validationResult" {
+        json_covers(have, want)
+    } else {
+        json_eq(have, want)
+    }
+}

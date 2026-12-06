@@ -15,7 +15,8 @@ The A2UI v1.0 basic catalog: 18 components and 14 functions, as published upstre
 - `src/functions/`: `functions(registry, options)` binds each implementation on `catalog()`;
   an absent argument reads as `null`. `validators`: `required`, `length` (code points, array
   items), `numeric`, `email`, `regex` (`DialectRegex`, its errors returned), each
-  `{"valid": bool}`. `logic`: `and`/`or` (at least 2 `values`), `not`, via `coerce::boolean`.
+  `{"valid": bool}`; only `email` adds a `code` and `message` on failure, as the fixtures expect.
+  `logic`: `and`/`or` (at least 2 `values`), `not`, via `coerce::boolean`.
   `text`: `formatString` (`CallContext::interpolate`), `openUrl` (`http`, `https`, `mailto`,
   `tel` only, then the opener; returns `null`). `number`: `formatNumber`, `formatCurrency`
   (the shortest decimal of the `f64` rounded half away from zero, decimals clamped to 0-20).

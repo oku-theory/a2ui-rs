@@ -71,7 +71,7 @@ task = 7
 [[case]]
 name = "reactive_check_props_on_node"
 fixture = "test_data/node/empty.yaml"
-task = 10
+task = 7
 
 [[case]]
 name = "out_of_order_streaming_before_root"

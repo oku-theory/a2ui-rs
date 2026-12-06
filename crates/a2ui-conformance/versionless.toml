@@ -6,8 +6,6 @@
 key = "valid"
 reason = "v0.9 validators return a bare bool; v1.0 ones return {valid: bool} (Decision 92)"
 cases = [
-    "test_evaluate_function_email_invalid_no_domain",
-    "test_evaluate_function_email_invalid_single_char_tld",
     "test_evaluate_function_email_valid",
     "test_evaluate_function_length_array_count_too_short",
     "test_evaluate_function_length_array_count_valid",
@@ -28,3 +26,15 @@ cases = [
     "test_evaluate_function_required_string_empty",
     "test_evaluate_function_required_string_valid",
 ]
+
+# `email` names a code and a message when it fails (`validation_result.yaml` expects them).
+[[wrap]]
+key = "valid"
+reason = "v1.0 `email` returns {valid: false, code, message} on failure"
+cases = [
+    "test_evaluate_function_email_invalid_no_domain",
+    "test_evaluate_function_email_invalid_single_char_tld",
+]
+[wrap.when_false]
+code = "INVALID_EMAIL"
+message = "Please enter a valid email address (e.g. user@example.com)."
