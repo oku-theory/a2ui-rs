@@ -1,6 +1,6 @@
 # a2ui-rs Plan 5 design: node resolution, templates, checks, ChangeSet, linear scaling
 
-Status: proposed, awaiting owner approval. Oku ticket t-1689 (project `slider`).
+Status: approved by the owner on 2026-12-06 (see Owner decisions). Oku ticket t-1689 (project `slider`).
 Parent: Plan 4b (t-1710, PR #26, merged). Next: Plan 6 (t-2027, `a2ui-leptos`); the Plan 4b review
 follow-ups are t-2054.
 
@@ -55,7 +55,7 @@ Key-based template identity (upstream identifies items by position).
   returned or drained (Decision 116).
 - **No whole-surface pass per message** after Task 2, except where the message itself is that big.
 - **No `Cyclic` node state:** Decision 71 refuses cycles before storage, so no input reaches it
-  (Decision 120, open question 2).
+  (Decision 120, owner decision 2).
 - **No dual-mode snapshot** in `validate` (resolved or raw): one mode, chosen by an audit (Task 6).
 
 ## Constraints
@@ -69,32 +69,79 @@ through `vendor/sync.sh`; ADR-015. New public types: `Clone + PartialEq + Debug`
 deliberately exhaustive (a renderer must handle every kind); `NodeId` is `Copy + Eq + Hash + Ord +
 Debug` with an opaque accessor. New names are re-exported in `lib.rs` and its crate doc.
 
-## Open questions for the owner
+## Owner decisions (2026-12-06)
 
-1. **The 24 v0.9.1 `resolve_nodes` cases.** (a) skip them under `[versions]`; (b) replay them on
-   v1.0 through a harness-side mechanical upgrade; (c) hand-written v1.0 copies. Recommend (b): they
-   carry most of the lifecycle coverage and the rewrite is mechanical. The upstream cases stay skipped
-   (they are v0.9.1); derived copies run, are listed in `nodes_upgrade.toml`, and are not recorded in
-   the executed-case manifest.
-2. **`cyclic_component_reference_same_scope`.** (a) skip with a Decision 72 reason, no `Cyclic`
-   state; (b) allow cycles under a new rule and add the state; (c) keep the state, unreachable.
-   Recommend (a): the processor never stores a cycle.
-3. **How a host enables resolution.** (a) `with_nodes(true)` builder, every surface resolved from its
-   `createSurface`; (b) per-surface `mount` after creation. Recommend (a): upstream's `inline_create`
-   cases attach the resolver before the batch's components, which (b) cannot give. Default off keeps
-   validate-only processors from sending calls for components nobody renders.
-4. **Change delivery.** (a) `Outcome.changes` plus a queue (`take_changes`) so a failed
-   `handle_batch` loses nothing; (b) `Outcome.changes` only. Recommend (a): `handle_batch` returns no
-   `Outcome` on `Err`, and a host that loses a `Created` holds stale signals for good.
-5. **`remove_component`.** A model-level operation no protocol message emits, needed by `root_lifecycle`
-   and `shared_definition_independent_instances`. (a) public, documented as model-level, subject to
-   Decisions 71-73; (b) `#[doc(hidden)]`; (c) skip those two cases. Recommend (a): the conformance
-   crate is separate, so (b) is still public; (c) loses the identity coverage.
-6. **`evaluate_reactive` / `Pass` / `Resolved`.** (a) stay public as the root-scope primitive beside
-   a scoped sibling nodes use; (b) `pub(crate)`. Recommend (a): `handlers/routing` (another crate)
-   calls them, and they remain a valid node-less primitive.
-7. **Scope.** One plan of 14 tasks, or 5a (Tasks 0-3: scaling and defaults, independently mergeable)
-   then 5b. Recommend one plan, 5a landed first.
+The owner accepted every recommendation of the seven open questions.
+
+1. **The 24 v0.9.1 `resolve_nodes` cases** replay on v1.0 through a mechanical upgrade in the
+   harness. The upstream cases stay skipped (they are v0.9.1); derived copies run, are listed in
+   `nodes_upgrade.toml`, and are not recorded in the executed-case manifest.
+2. **`cyclic_component_reference_same_scope`** stays skipped with a Decision 72 reason: no `Cyclic`
+   node state, the processor never stores a cycle.
+3. **Node resolution is switched on by `with_nodes(true)`**: every surface is resolved from its
+   `createSurface`, so `inline_create` cases attach the resolver before the batch's components.
+   Default off.
+4. **Changes are delivered in `Outcome.changes` plus a `take_changes` queue**, so a failed
+   `handle_batch` loses nothing.
+5. **`remove_component` is public**, documented as model-level, subject to Decisions 71-73.
+6. **`evaluate_reactive`, `Pass` and `Resolved` stay public** as the root-scope primitive beside a
+   scoped sibling that nodes use.
+7. **One plan of 14 tasks**; Tasks 0-3 land first on the same branch, in order.
+
+## Review amendments (second docs review, 2026-12-06)
+
+These bind the tasks and override any earlier line of this design that disagrees.
+
+- **Refresh and the data candidate.** The delta is computed against the surface after a tentative
+  write (`set_undoable`), then committed, or undone on refusal. Evaluation inside a delta runs the
+  router in record-only mode: the calls it wants are returned in the delta and registered, and their
+  `outbound` queued, at commit only. A refused message therefore sends no call (test in Task 7).
+  Borrows go through direct field access (a `Parts<'a>` struct of the processor's disjoint fields).
+- **Incremental cycle and depth checks** search from the added edge's target for its source, and are
+  bounded by the affected set, never by the closure of the re-sent component. Added and removed
+  component ids are seeds too (a newly stored id with live in-edges). `Graph` keeps ordered sets for
+  dangling, unreachable and too-deep offenders, so a strict message after a relaxed one still names
+  the first offender; the differential test varies rules between messages and runs message
+  sequences (add, replace, remove, re-add). `Graph` takes precomputed edges and is catalog-free.
+- **G8 shape.** The scaling inputs are upstream's: the container sent once, then one message per
+  child. G8 is claimed with `with_nodes(false)`; with nodes on, a parent refresh is O(children) per
+  child arrival and that limit is documented, not claimed linear. Scaling assertions in tests use
+  operation counters, wall-clock timing stays in `just perf`.
+- **Surface storage.** `Surface` components become a sequence-keyed map (positions released on
+  removal, re-added ids append); Task 2 owns that rewrite and its consumers (`Merged`, composition,
+  topology). Removal is exercised in Task 2 through `Surface`/`Graph::remove`; the public
+  `remove_component` and the `outcome.rs` and `composition.rs` MVP markers belong to Task 7.
+- **Naming.** The per-surface teardown is `dispose_surface`; `MessageProcessor::dispose` (every call)
+  is unchanged. `ScopeSpec` is `pub(crate)`. `NodeTree`, `Delta` and `refresh` are `pub(crate)`; the
+  public node API is Node, NodeId, NodeState, Prop, Validation, CheckResult, Severity, ChangeSet,
+  NodeChange. `NodeId` comes from a processor-level counter (never reused across surfaces; a delta
+  reserves ids and a refusal burns them). `Prop::Binding` is `#[non_exhaustive]`. The per-node
+  template index is a path of indices. `Watchers<K>` gains `K: Clone + Ord` bounds.
+- **Changes.** `handle_batch` leaves changes queued until the final `Ok`, so an `Err` loses
+  nothing; `ChangeSet` coalescing (one `Updated` per node per message, `Created` then `Updated`
+  kept) is defined on the type. The tree of a new surface is built, and `NodeLimit` checked, before
+  the surface is inserted; `NodeLimit` is checked while expanding, not after.
+- **Budgets.** The conformance `ARCHITECTURE.md` was 50 lines including blanks; Task 0 frees 12 in
+  each. Hooks in `processor/mod.rs` are one-line call sites into `nodes.rs`/`changes.rs`;
+  `surface/graph` is a directory (`mod`, `delta`, `relax`) with the old checks as a `cfg(test)` oracle
+  in its own file. Task 6's audit is read-only and may run any time before it.
+
+- **Ownership gaps closed.** Task 6 owns binding resolution through `evaluate_scoped` (so Task 8's
+  `@index` and Task 9's formatString cases rest on it), the conformance `validate` snapshot switch
+  (`handlers/surfaces.rs` reads nodes; `isValid`, `validationErrors`, `validationResults`,
+  `validationResult` join `SURFACE_KEYS`) and the `UNKNOWN_COMPONENT_TYPE` `ErrorCode` variant with
+  its size test; each task adding a `ProcessFailure` variant (`NodeNotFound`, `NotWritable`,
+  `NotAnAction`, a missing component for `remove_component`) extends the size test. Task 7 owns
+  `ChangeSet: Default`, the `Outcome::merge` update, `created_surfaces`/`deleted_surfaces` tests, the
+  harness recorder functions, the `update_components` op, and the upgrade rules of owner decision 1
+  (swap the v0.9.1 catalog for the v1.0 basic one, rewrite `{path: x}` to `{"@path": x}`, `v0.9`
+  envelopes to `1.0`, v0.9 child shapes to v1.0; `nodes_upgrade.toml` names each derived copy, its
+  fixture and its task; the harness classifies a `resolve_nodes` case through its `fixture:`).
+  Task 12 owns the `uiBindingScenario` handler (replacing the "needs node resolution" error and its
+  test); the schema-only routing case depends on Task 3 alone. `metadata` maps to `Gesture`
+  extensions through `invoke`'s `options`. Task 13's audit also covers the `t-1689` mentions in
+  `a2ui-conformance/ARCHITECTURE.md`, `handlers/routing.rs` and `handlers/rpc/mod.rs`. The 13
+  `resolve_nodes` cases the inventory did not name are assigned in the plan's per-case table.
 
 ## Design
 
@@ -123,8 +170,8 @@ fn node(&self, surface: &str, id: NodeId) -> Option<&Node>
 fn dispose(&mut self, surface: &str) -> Outcome             // destroys the tree, detaches it
 fn write(&mut self, surface: &str, id: NodeId, property: &str, value: Value) -> Result<Outcome, Error>
 fn invoke(&mut self, surface: &str, id: NodeId, property: &str, options: Option<Value>) -> Result<Outcome, Error>
-fn remove_component(&mut self, surface: &str, id: &str) -> Result<Outcome, Error>   // question 5
-fn take_changes(&mut self) -> ChangeSet                      // question 4
+fn remove_component(&mut self, surface: &str, id: &str) -> Result<Outcome, Error>   // owner decision 5
+fn take_changes(&mut self) -> ChangeSet                      // owner decision 4
 ```
 
 `write` and `invoke` on an unknown surface, node or property are refused with a `ProcessFailure`
@@ -174,7 +221,7 @@ paths. A property the schema does not name is `Plain`.
 `formatString` interpolations, call arguments, `@index` bases) and `calls: Vec<CallKey>` (agent calls
 the router served or sent). A node stores both. A scoped sibling of `evaluate_reactive`
 (`evaluate_scoped(surface, value, ScopeSpec, Pass)`) lets nodes evaluate in a template scope;
-`evaluate_reactive` is its root-scope case (question 6).
+`evaluate_reactive` is its root-scope case (owner decision 6).
 
 `Watchers<K>` gains `unwatch(&K)` and a pointer-prefix index, so a write finds its watchers without
 scanning all of them and a re-resolved node drops its old watches. Template expansion watches the
@@ -321,7 +368,7 @@ not upstream's.
 **Skips turned on** (inventory with tasks in the plan): `[actions]` measure_growth, resolve_nodes;
 `test_agent_routing_schema_only_function...`; formatString x6, format_currency, format_date, logical,
 pluralize, catalog-id override; `@index` x4 and the multi-catalog case; `validation_result` x6;
-`uiBindingScenario` x3. Stays: `cyclic_component_reference_same_scope` (question 2), Decision 72
+`uiBindingScenario` x3. Stays: `cyclic_component_reference_same_scope` (owner decision 2), Decision 72
 conflicts, `[versions]`. `skips_tests.rs` (`explained` marks, `actions_table_has_only_the_plan_5_and_6_entries`)
 is edited by Task 0 and Task 13.
 
