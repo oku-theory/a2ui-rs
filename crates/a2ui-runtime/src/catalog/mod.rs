@@ -6,6 +6,7 @@
 //! catalogs a renderer has loaded.
 
 mod compile;
+mod defaults;
 mod derive;
 mod document;
 mod entries;

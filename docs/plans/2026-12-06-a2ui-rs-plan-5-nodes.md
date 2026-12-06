@@ -235,3 +235,15 @@ leptos design lines 93/103/112.
   stay-skipped reason (owner decision 2, `[versions]`, Decision 72).
 - Tasks 0-3 are mergeable alone. Task 6 stops on its audit rather than adding a dual mode.
 - Scaling thresholds are plan-chosen margins, not upstream's.
+
+## Amendments from Task 3 (t-2074)
+
+- Defaults fill through a new `catalog/defaults.rs` walker, not inside `validate_args.rs`: it follows
+  `$ref` (through the pruned function document) and `allOf` to a schema's parts, and descends
+  `properties`, `items` and `prefixItems`. `ArgsSchema` keeps the `args` schema instead of a
+  top-level defaults list; `missing_argument` asks the same walker, so a required property whose
+  default sits behind a `$ref` counts as defaulted.
+- No hop bound on `$ref` chains: the catalog load refuses a `$ref` cycle, so the walk ends.
+- The skip owned by "nested defaults" was one entry,
+  `test_agent_routing_schema_only_function_sends_parsed_arguments` (Task 12's schema-only routing
+  item therefore needs nothing more from Task 3).

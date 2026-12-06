@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use jsonschema::Validator;
 use serde_json::Value;
 
-use super::FunctionDef;
+use super::{FunctionDef, defaults};
 use crate::bundle::local_ref;
 use crate::error::{Error, SchemaBuildSnafu};
 use crate::function::Args;
@@ -15,8 +15,8 @@ use crate::validator::{build, check};
 pub(super) struct ArgsSchema {
     /// The function's document, rooted at its `args` schema.
     document: Value,
-    /// The schema's top-level `default`s, by property name, in schema order.
-    defaults: Vec<(String, Value)>,
+    /// The JSON Pointer of the `args` schema in `document`.
+    args: String,
     /// The property names the schema requires.
     required: Vec<String>,
     /// The compiled schema, or the build message, set by the first call.
@@ -27,7 +27,7 @@ impl std::fmt::Debug for ArgsSchema {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ArgsSchema")
-            .field("defaults", &self.defaults)
+            .field("args", &self.document.pointer(&self.args))
             .finish_non_exhaustive()
     }
 }
@@ -39,17 +39,6 @@ impl ArgsSchema {
     /// `/functions/<name>`; this document is the same one rooted at the `args` property.
     pub(super) fn of(name: &str, schema: &Value, call: &Value) -> Option<Arc<Self>> {
         let args = schema.pointer("/properties/args")?;
-        let defaults = args
-            .get("properties")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter_map(|(property, declared)| {
-                declared
-                    .get("default")
-                    .map(|default| (property.clone(), default.clone()))
-            })
-            .collect();
         let required = args
             .get("required")
             .and_then(Value::as_array)
@@ -57,19 +46,22 @@ impl ArgsSchema {
             .flatten()
             .filter_map(|name| name.as_str().map(str::to_owned))
             .collect();
+        let pointer = format!("/functions/{name}/properties/args");
         let mut document = call.clone();
         if let Some(root) = document.as_object_mut() {
-            root.insert(
-                "$ref".to_owned(),
-                Value::from(local_ref(&format!("/functions/{name}/properties/args"))),
-            );
+            root.insert("$ref".to_owned(), Value::from(local_ref(&pointer)));
         }
         Some(Arc::new(Self {
             document,
-            defaults,
+            args: pointer,
             required,
             validator: OnceLock::new(),
         }))
+    }
+
+    /// The `args` schema, read from `document`.
+    fn args_schema(&self) -> &Value {
+        self.document.pointer(&self.args).unwrap_or(&Value::Null)
     }
 
     /// The compiled schema, built on first use.
@@ -92,13 +84,13 @@ impl ArgsSchema {
 }
 
 impl FunctionDef {
-    /// The arguments with the schema's top-level defaults filled, once they match the schema.
+    /// The arguments with the schema's defaults filled, once they match the schema.
     ///
-    /// A function declaring no `args` schema accepts any object. Only the `default` written
-    /// directly on a property of the `args` schema applies, never one of a nested object or
-    /// behind a `$ref`. Defaults fill before the check, so a required property with a default
-    /// is never missing; an explicit `null` is kept and checked. The error is the first
-    /// violation, its text escaped.
+    /// A function declaring no `args` schema accepts any object. A `default` applies at every
+    /// depth (`properties`, `items`, `prefixItems`, `allOf` and `$ref`), to an object the
+    /// arguments hold or a parent's default supplied; no parent is invented. Defaults fill
+    /// before the check, so a required property with a default is never missing; an explicit
+    /// `null` is kept and checked. The error is the first violation, its text escaped.
     ///
     /// # Errors
     ///
@@ -108,11 +100,7 @@ impl FunctionDef {
             return Ok(args.clone());
         };
         let mut filled = args.clone();
-        for (property, default) in &schema.defaults {
-            filled
-                .entry(property.clone())
-                .or_insert_with(|| default.clone());
-        }
+        defaults::fill(&schema.document, schema.args_schema(), &mut filled);
         check(schema.validator()?, &Value::Object(filled.clone()))?;
         Ok(filled)
     }
@@ -130,10 +118,8 @@ impl FunctionDef {
             .iter()
             .find(|name| {
                 !args.contains_key(name.as_str())
-                    && !schema
-                        .defaults
-                        .iter()
-                        .any(|(property, _)| property == *name)
+                    && defaults::property_default(&schema.document, schema.args_schema(), name)
+                        .is_none()
             })
             .map(String::as_str)
     }

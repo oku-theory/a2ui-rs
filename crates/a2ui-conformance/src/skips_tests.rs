@@ -145,7 +145,6 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "Decision 72",
         "v0.9",
         "no JSON form",
-        "nested defaults",
     ];
     for (name, reason) in &skips.cases {
         let named = explained.iter().any(|mark| reason.contains(mark));
