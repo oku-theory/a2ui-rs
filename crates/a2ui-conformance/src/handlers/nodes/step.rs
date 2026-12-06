@@ -79,7 +79,7 @@ pub fn run(
         .and_then(Value::as_object)
         .ok_or_else(|| format!("{at}: a step needs an `expect` mapping"))?;
     assert_known_keys(expect, &EXPECT_KEYS, at)?;
-    let outcome = apply(processor, op, step, at)?;
+    let outcome = apply(processor, &observed.positions, op, step, at)?;
     let after = Positions::of(processor, SURFACE)?;
     let before = observed.observe(after);
     let facts = Facts::of(&outcome)?;
@@ -90,6 +90,7 @@ pub fn run(
 fn inputs(op: &str) -> Option<&'static [&'static str]> {
     Some(match op {
         "set_data" => &["path", "value"],
+        "write" => &["node", "property", "value"],
         "update_components" => &["components"],
         "remove_component" => &["component_id"],
         "process_messages" => &["messages"],
@@ -101,6 +102,7 @@ fn inputs(op: &str) -> Option<&'static [&'static str]> {
 /// Applies `op`, which `inputs` knows, returning what it produced.
 fn apply(
     processor: &mut MessageProcessor,
+    positions: &Positions,
     op: &str,
     step: &Map<String, Value>,
     at: &str,
@@ -115,15 +117,21 @@ fn apply(
                 "surfaceId": SURFACE, "path": input("path")?, "value": input("value")?}});
             processor.handle_batch(&json!([message]))
         }
+        "write" => {
+            let address = text(input("node")?, "node", at)?;
+            let node = positions
+                .node(address)
+                .ok_or_else(|| format!("{at}: '{address}' is not a mounted node"))?;
+            let property = text(input("property")?, "property", at)?;
+            processor.write(SURFACE, node, property, input("value")?.clone())
+        }
         "update_components" => {
             let message = json!({"version": "1.0", "updateComponents": {
                 "surfaceId": SURFACE, "components": input("components")?}});
             processor.handle_batch(&json!([message]))
         }
         "remove_component" => {
-            let id = input("component_id")?
-                .as_str()
-                .ok_or_else(|| format!("{at}: `component_id` must be a string"))?;
+            let id = text(input("component_id")?, "component_id", at)?;
             processor.remove_component(SURFACE, id)
         }
         "process_messages" => processor.handle_batch(input("messages")?),
@@ -131,6 +139,13 @@ fn apply(
         other => return Err(format!("{at}: unknown op '{other}'")),
     };
     result.map_err(|err| format!("{at}: `{op}` was refused: {err}"))
+}
+
+/// `value` as the text a step key `key` must hold.
+fn text<'v>(value: &'v Value, key: &str, at: &str) -> Result<&'v str, String> {
+    value
+        .as_str()
+        .ok_or_else(|| format!("{at}: `{key}` must be a string"))
 }
 
 /// What a step changed, by node.

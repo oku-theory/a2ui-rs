@@ -15,8 +15,8 @@ use crate::pointer::Pointer;
 pub struct ChangeSet {
     /// The nodes made, destroyed and updated, in order.
     pub nodes: Vec<NodeChange>,
-    /// The data paths `updateDataModel` wrote, each with the id of its surface, in order. Writes
-    /// made by actions are not reported yet.
+    /// The data paths `updateDataModel` and [`MessageProcessor::write`] wrote, each with the id of
+    /// its surface, in order. Writes made by actions are not reported yet.
     pub paths: Vec<(String, Pointer)>,
     /// The surfaces a `createSurface` made, in order.
     pub created_surfaces: Vec<String>,

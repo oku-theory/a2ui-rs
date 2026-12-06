@@ -212,7 +212,7 @@ struct Named {
 
 impl Named {
     /// Reads `createSurface` and `updateComponents` messages; a surface's default catalog is
-    /// the one its `createSurface` names.
+    /// the one its `createSurface` names. A component or a call inside one may name another.
     fn read(batches: &[&Value]) -> Self {
         let mut named = Self::default();
         let mut defaults: BTreeMap<&str, &str> = BTreeMap::new();
@@ -245,6 +245,7 @@ impl Named {
                 if let Some(id) = own {
                     named.name(id);
                 }
+                named.name_calls(component);
                 let catalog = own.or_else(|| defaults.get(surface).copied());
                 let kind = component.get("component").and_then(Value::as_str);
                 if let (Some(catalog), Some(kind)) = (catalog, kind) {
@@ -253,6 +254,22 @@ impl Named {
             }
         }
         named
+    }
+
+    /// Names the catalog of every function call under `value` that selects one.
+    fn name_calls(&mut self, value: &Value) {
+        match value {
+            Value::Object(map) => {
+                if map.contains_key("@call")
+                    && let Some(id) = map.get("catalogId").and_then(Value::as_str)
+                {
+                    self.name(id);
+                }
+                map.values().for_each(|inner| self.name_calls(inner));
+            }
+            Value::Array(items) => items.iter().for_each(|inner| self.name_calls(inner)),
+            _ => {}
+        }
     }
 
     fn name(&mut self, id: &str) {

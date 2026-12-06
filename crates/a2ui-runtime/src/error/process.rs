@@ -18,6 +18,12 @@ pub(crate) enum ProcessFailure {
     SurfaceNotFound { id: Quoted },
     /// A removal naming a component the surface does not hold.
     ComponentNotFound { id: Quoted },
+    /// A binding whose template does not parse, met by a node build or refresh.
+    TemplateSyntax { reason: Quoted },
+    /// A write naming a node the surface's tree does not hold.
+    NodeNotFound { id: u64 },
+    /// A write to a property that is not a bare path binding.
+    NotWritable { property: Quoted },
     /// An action that cannot be read, such as an event with no name.
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
@@ -136,6 +142,7 @@ impl ProcessFailure {
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
             | Self::ComponentNotFound { .. }
+            | Self::NodeNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => Category::Integrity,
@@ -148,6 +155,8 @@ impl ProcessFailure {
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot
             | Self::IndexOutsideTemplate
+            | Self::NotWritable { .. }
+            | Self::TemplateSyntax { .. }
             | Self::UnallowedParent { .. }
             | Self::UnallowedChild { .. } => Category::Validation,
             Self::SelfReference { .. }
@@ -166,6 +175,7 @@ impl ProcessFailure {
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
             | Self::ComponentNotFound { .. }
+            | Self::NodeNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => ErrorCode::IntegrityError,
@@ -176,6 +186,8 @@ impl ProcessFailure {
             | Self::InvalidCallIdPrefix
             | Self::DuplicateCallId { .. }
             | Self::IndexOutsideTemplate
+            | Self::NotWritable { .. }
+            | Self::TemplateSyntax { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
             Self::UnknownComponentType { .. } => ErrorCode::UnknownComponentType,
@@ -198,6 +210,11 @@ impl fmt::Display for ProcessFailure {
             Self::SurfaceNotFound { id } => write!(f, "Surface not found for message: {id}"),
             Self::ComponentNotFound { id } => {
                 write!(f, "Component '{id}' not found on the surface")
+            }
+            Self::NodeNotFound { id } => write!(f, "Node {id} not found on the surface"),
+            Self::TemplateSyntax { reason } => write!(f, "Invalid template: {reason}"),
+            Self::NotWritable { property } => {
+                write!(f, "Property '{property}' is not a bare path binding")
             }
             Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::InvalidCallIdPrefix => f.write_str(

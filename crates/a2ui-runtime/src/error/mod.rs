@@ -201,6 +201,11 @@ impl Error {
         )
     }
 
+    /// Whether this error is a template that does not parse.
+    pub(crate) fn is_expression_syntax(&self) -> bool {
+        matches!(&self.inner, Inner::ExpressionSyntax { .. })
+    }
+
     /// Whether this error is a call sent under an id a call in flight holds.
     pub fn is_duplicate_call_id(&self) -> bool {
         matches!(

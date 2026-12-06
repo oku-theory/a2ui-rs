@@ -11,7 +11,7 @@
 [[case]]
 name = "scoped_binding_write"
 fixture = "test_data/node/two_people.yaml"
-task = 9
+task = 7
 
 [[case]]
 name = "complete_property_update"

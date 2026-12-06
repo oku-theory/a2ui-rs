@@ -247,6 +247,11 @@ impl Write {
         &self.path
     }
 
+    /// The value the written path held before, `None` when it held none.
+    pub(crate) fn before(&self) -> Option<&Value> {
+        self.before.as_ref()
+    }
+
     /// Whether the value at `watched` differs before and after this write.
     pub fn changes(&self, watched: &Pointer, model: &DataModel) -> bool {
         if watched.starts_with(&self.path) {

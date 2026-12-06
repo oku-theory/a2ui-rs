@@ -32,7 +32,8 @@ fn catalogs() -> CatalogSet {
         "Column": {"type": "object", "properties": {"children": common("ChildList")}},
         "Tabs": {"type": "object", "properties": {"tabs": tabs}},
         "Button": {"type": "object", "properties": {"action": common("Action")}},
-    }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"}}}),
+    }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"},
+            "fmt": {"type": "object"}}}),
     )
     .unwrap();
     let mut set = CatalogSet::new();
@@ -44,6 +45,15 @@ fn catalogs() -> CatalogSet {
 fn functions(catalogs: &CatalogSet) -> FunctionRegistry {
     let mut registry = FunctionRegistry::new();
     let catalog = catalogs.get("t").expect("catalog t");
+    registry
+        .register(catalog, "fmt", |args, context| {
+            let template = args
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            context.interpolate(template).map(Value::String)
+        })
+        .unwrap();
     registry
         .register(catalog, "same", |args, _| {
             Ok(args.get("value").cloned().unwrap_or(Value::Null))
@@ -490,6 +500,42 @@ fn refused_message_sends_no_call() {
     assert_that!(outcome.outbound.len()).is_equal_to(1);
 }
 
+fn fmt(template: &str) -> Value {
+    json!({"@call": "fmt", "args": {"value": template}})
+}
+
+#[test]
+fn template_that_does_not_parse_refuses_the_surface() {
+    let mut processor = processor(true);
+    let error = processor
+        .handle(&create(
+            json!([{"id": "root", "component": "Text", "text": fmt("Hello ${/unclosed")}]),
+            json!({}),
+        ))
+        .unwrap_err();
+    assert_that!(error.category()).is_equal_to(crate::Category::Validation);
+    assert_that!(error.to_string()).contains("Unclosed interpolation");
+    assert_that!(processor.surface("s").is_none()).is_true();
+    assert_that!(processor.take_changes()).is_equal_to(crate::ChangeSet::default());
+}
+
+#[test]
+fn template_that_does_not_parse_refuses_the_update_and_keeps_the_tree() {
+    let mut processor = built(
+        json!([{"id": "root", "component": "Text", "text": fmt("Hi ${/name}")}]),
+        json!({"name": "Ada"}),
+    );
+    let before = root_of(&processor).clone();
+    let error = processor
+        .handle(&message(
+            json!({"version": V, "updateComponents": {"surfaceId": "s",
+            "components": [{"id": "root", "component": "Text", "text": fmt("Hi ${/name")}]}}),
+        ))
+        .unwrap_err();
+    assert_that!(error.to_string()).contains("Unclosed interpolation");
+    assert_that!(root_of(&processor).clone()).is_equal_to(before);
+}
+
 #[path = "refresh_tests.rs"]
 mod refresh;
 
@@ -498,3 +544,6 @@ mod remove;
 
 #[path = "template_tests.rs"]
 mod template;
+
+#[path = "write_tests.rs"]
+mod write;

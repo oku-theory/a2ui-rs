@@ -24,6 +24,7 @@ mod settle;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod topology;
+mod write;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -33,15 +34,11 @@ use serde_json::Value;
 use crate::action::run::ActionRun;
 use crate::catalog::CatalogSet;
 use crate::clock::Clock;
-use crate::data::{Undo, Write};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{Evaluation, Evaluator, Scope};
 use crate::function::FunctionRegistry;
-use crate::message::{
-    AgentMessage, CreateSurface, MessageLimits, UpdateComponents, UpdateDataModel,
-};
+use crate::message::{AgentMessage, CreateSurface, MessageLimits, UpdateComponents};
 use crate::node::{Node, NodeId, NodeIds, NodeTree, Touched};
-use crate::pointer::Pointer;
 use crate::rpc::PendingCalls;
 use crate::surface::Surface;
 use nodes::Source;
@@ -454,74 +451,6 @@ impl MessageProcessor {
             surface.commit(staged, delta);
         }
         Ok(prepared.map_or_else(Outcome::default, |prepared| self.commit_nodes(id, prepared)))
-    }
-
-    /// Writes the message's value, then refreshes the nodes that read what it changed.
-    ///
-    /// A scalar or array root is refused, and a write past the node limit is undone and refused.
-    fn update_data_model(&mut self, update: &UpdateDataModel) -> Result<Outcome, Error> {
-        let id = &update.surface_id;
-        let written = self.write_data(id, &update.path, &update.value)?;
-        let mut outcome = Outcome::default();
-        if let (true, Some((undo, write))) = (self.with_nodes, written) {
-            let touched = Touched {
-                components: Vec::new(),
-                nodes: match (self.trees.get(id), self.surfaces.get(id)) {
-                    (Some(tree), Some(surface)) => tree.notified(&write, surface.data_model()),
-                    _ => Vec::new(),
-                },
-            };
-            match self.prepare_nodes(Source::Stored(id), None, &touched) {
-                Ok(prepared) => outcome = self.commit_nodes(id, prepared),
-                Err(error) => {
-                    // Only a deletion has no undo, and a deletion adds no node, not even to a
-                    // template, so it cannot reach the node limit.
-                    debug_assert!(undo.is_some(), "a refused refresh after a deletion");
-                    if let (Some(undo), Some(surface)) = (undo, self.surfaces.get_mut(id)) {
-                        let undone = surface.data_model_mut().undo(undo);
-                        debug_assert!(undone.is_ok(), "the undo of a write failed");
-                    }
-                    return Err(error);
-                }
-            }
-        }
-        self.changes.paths.push((id.clone(), update.path.clone()));
-        Ok(outcome)
-    }
-
-    /// Writes `value` at `path` of surface `surface_id`, within the data model node limit.
-    ///
-    /// Gives how to undo the write, which a deletion has none of, and what it changed; `None`
-    /// when nothing changed.
-    fn write_data(
-        &mut self,
-        surface_id: &str,
-        path: &Pointer,
-        value: &Value,
-    ) -> Result<Option<(Option<Undo>, Write)>, Error> {
-        let max_nodes = self.state_limits.max_data_model_nodes();
-        let model = self
-            .surfaces
-            .get_mut(surface_id)
-            .ok_or_else(|| ProcessFailure::SurfaceNotFound {
-                id: surface_id.into(),
-            })?
-            .data_model_mut();
-        if path.is_root() && !value.is_null() && !value.is_object() {
-            return Err(ProcessFailure::NonObjectRoot.into());
-        }
-        if value.is_null() {
-            // A deletion never adds a node.
-            return Ok(model.set(path, Value::Null)?.map(|write| (None, write)));
-        }
-        let Some((undo, write)) = model.set_undoable(path, value.clone())? else {
-            return Ok(None);
-        };
-        if model.weighs_more_than(max_nodes) {
-            model.undo(undo)?;
-            return Err(state_limit("Data model node", max_nodes));
-        }
-        Ok(Some((Some(undo), write)))
     }
 }
 

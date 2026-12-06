@@ -209,3 +209,27 @@ fn basic_alias_derives_the_basic_catalog_even_when_another_is_declared() {
     let basic = loaded.set.get("basic").unwrap();
     assert_that!(basic.component("Column")).is_some();
 }
+
+#[test]
+fn a_call_naming_a_catalog_has_it_aliased() {
+    let loaded = load(&case(
+        r#"
+- name: t
+  action: process_messages
+  catalogs:
+    - {catalogId: custom, protocolVersion: "1.0"}
+  messages:
+    - version: "1.0"
+      createSurface:
+        surfaceId: s1
+        catalogId: custom
+        components:
+          - id: root
+            component: Box
+            items: [{"@call": formatDate, catalogId: basic, args: {}}]
+"#,
+    ))
+    .unwrap();
+    assert_that!(loaded.aliased).is_equal_to(vec!["basic".to_owned()]);
+    assert_that!(loaded.set.get("basic").unwrap().component("Column")).is_some();
+}

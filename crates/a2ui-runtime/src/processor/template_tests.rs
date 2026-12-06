@@ -343,19 +343,26 @@ fn index_outside_a_template_refuses_the_message_as_a_validation_error() {
 fn a_string_binding_is_coerced_to_text() {
     let processor = built(
         json!([
-            {"id": "root", "component": "Column", "children": ["n", "z", "o", "m"]},
+            {"id": "root", "component": "Column", "children": ["n", "z", "o", "m", "b"]},
             text("n", json!({"@path": "/num"})),
             text("z", json!({"@path": "/nil"})),
             text("o", json!({"@path": "/obj"})),
             text("m", json!({"@path": "/missing"})),
+            text("b", json!({"@path": "/flag"})),
         ]),
-        json!({"num": 3, "nil": null, "obj": {"a": 1}}),
+        json!({"num": 3, "nil": null, "obj": {"a": 1}, "flag": false}),
     );
     let values: Vec<Value> = children_of(&processor, root_of(&processor))
         .into_iter()
         .map(|id| value_of(node(&processor, id), "text"))
         .collect();
-    assert_that!(values).is_equal_to(vec![json!("3"), json!(""), json!("{\"a\":1}"), json!("")]);
+    assert_that!(values).is_equal_to(vec![
+        json!("3"),
+        json!(""),
+        json!("{\"a\":1}"),
+        json!(""),
+        json!("false"),
+    ]);
 }
 
 #[test]
@@ -396,4 +403,16 @@ fn index_nested_in_a_call_outside_a_template_refuses_the_message() {
         ))
         .unwrap_err();
     assert_that!(error.category()).is_equal_to(Category::Validation);
+}
+
+#[test]
+fn a_boolean_a_call_returns_stays_a_boolean_in_a_string_binding() {
+    let processor = built(
+        json!([text(
+            "root",
+            json!({"@call": "same", "args": {"value": true}})
+        )]),
+        json!({}),
+    );
+    assert_that!(value_of(root_of(&processor), "text")).is_equal_to(json!(true));
 }

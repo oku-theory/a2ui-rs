@@ -241,14 +241,8 @@ where
                     index: node.items.last().copied(),
                 };
                 let resolved = (self.eval)(value, spec);
-                // A node outside every template has no position to read: the message is refused.
-                if resolved
-                    .outcome
-                    .errors
-                    .iter()
-                    .any(Error::is_index_outside_template)
-                {
-                    return Err(ProcessFailure::IndexOutsideTemplate.into());
+                if let Some(refusal) = refusal(&resolved) {
+                    return Err(refusal);
                 }
                 let write = bare_path(value, &node.data_path);
                 reads.paths.extend(resolved.reads);
@@ -259,7 +253,7 @@ where
                 } else {
                     match dyn_type {
                         DynType::Boolean => Value::Bool(coerce::boolean(&resolved.value)),
-                        DynType::String => Value::String(coerce::text(&resolved.value)),
+                        DynType::String => string_value(resolved.value, value),
                         _ => resolved.value,
                     }
                 };
@@ -286,6 +280,40 @@ where
             _ => Ok(plain(value)),
         }
     }
+}
+
+/// `resolved` for a `DynamicString` position whose binding is `binding`: text, except the
+/// boolean a function call returns, such as `and`, which a renderer shows as it likes. A bare
+/// path to a boolean in the data model is text.
+fn string_value(resolved: Value, binding: &Value) -> Value {
+    match resolved {
+        Value::Bool(_) if binding.get("@call").is_some() => resolved,
+        other => Value::String(coerce::text(&other)),
+    }
+}
+
+/// The failure that refuses the message when `resolved` met one a node build cannot report.
+///
+/// A node outside every template has no position to read, and a template that does not parse
+/// has no text to show: the message is refused, as a `ValidationError`. That holds for a
+/// template a function parses from data too, so a write that makes one unparsable is refused
+/// and undone. A template over the expression limits is no syntax error: it stays an ordinary
+/// evaluation error.
+fn refusal(resolved: &Resolved) -> Option<Error> {
+    resolved.outcome.errors.iter().find_map(|error| {
+        if error.is_index_outside_template() {
+            Some(ProcessFailure::IndexOutsideTemplate.into())
+        } else if error.is_expression_syntax() {
+            Some(
+                ProcessFailure::TemplateSyntax {
+                    reason: error.to_string().as_str().into(),
+                }
+                .into(),
+            )
+        } else {
+            None
+        }
+    })
 }
 
 /// The id of the instance of component `id` inside the template items `items`.

@@ -318,7 +318,7 @@ Task 7 is cut in slices; slice 1 is the change queue, with no refresh yet.
   left queued (the refresh slice must not assume only this surface's `Destroyed` entries). It cancels no
   pending calls and forgets no call state (caller's job, or a later slice); `dispose()` of the whole
   processor stays call-only and destroys no tree. `paths` reports `updateDataModel` only: action writes
-  (`actions.rs`) are not reported until Task 9. `NodeTree::ids` is in ascending id order (allocation
+  (`actions.rs`) are not reported until Task 11. `NodeTree::ids` is in ascending id order (allocation
   order); `Created`/`Destroyed` lists follow it.
 - Remaining for Task 7: the refresh delta (`NodeTree` parent tracking, `by_component` index, matching by
   (component id, data path, occurrence), `set_undoable` candidate, record-only router mode in
@@ -346,7 +346,7 @@ Slice 2 is the refresh delta; `build` is gone, a fresh build is a refresh agains
   undone (`set_undoable` now returns `(Undo, Write)`). A deletion has no undo and cannot fail until
   templates exist (Task 8), so the undo-on-error path is untested until then.
 - Limitation: refresh uses First semantics, so a failed call is re-sent when its node is refreshed;
-  `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh no node until Task 9.
+  `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh no node until Task 11.
 - `Updated.metadata` and `.validation` are always false until nodes carry them (Tasks 10, 11), and no
   test pins them. The `Recorder` treats every call as reactive and ignores `Mode`. The refresh-time
   retry of a cached failure (First semantics) is tracked with Task 12 (t-2078 follow-up).
@@ -446,3 +446,36 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   `a_string_binding_is_coerced_to_text`. Task 9 owns the remaining coercions.
 - `nodes_upgrade.toml`: the `complete_property_update` and `template_membership` copies moved from
   `task = 8` to `task = 7`.
+
+## Amendments from Task 9 (t-2080)
+
+- `MessageProcessor::write(surface, node, property, value)` lives in the new `processor/write.rs`,
+  with `apply_write` (shared by `updateDataModel` and node writes) and `write_data`, moved out of
+  `processor/mod.rs`. A node write refreshes the watchers of the written path, and is undone with
+  the data model when the refresh refuses it. `ChangeSet.paths` records node writes too.
+- New `ProcessFailure` variants: `NodeNotFound` (unknown node id), `NotWritable` (the property is
+  not a `Prop::Binding` with a `write` pointer) and `TemplateSyntax` (a `${...}` expression that does
+  not parse, or nests too deep). `TemplateSyntax` refuses the message as a `ValidationError`, like
+  `@index` outside a template, on build and on refresh (the write is undone). The upstream cases
+  `syntax_error_unclosed_brace` and `max_depth_exceeded_error` demand it.
+- `DynamicString` coercion narrowed: the boolean a function call returns stays boolean (`and`, `or`,
+  `not` return one and `test_function_logical_and_or_not` expects it); every other value, a bare
+  path to a boolean included, still becomes text. This refines the Task 8 note, pinned by
+  `a_string_binding_is_coerced_to_text` and `a_boolean_a_call_returns_stays_a_boolean_in_a_string_binding`.
+- A refused refresh undoes the write; a deletion has no `Undo`, so the removed value is set again
+  (`restore`). A function that parses data text as a template makes a data write refusable; a
+  template over the expression limits stays an ordinary evaluation error.
+- `write` stores the value verbatim: no `DynType` coercion or schema check. Watch registration and
+  coercion by `DynType` for reads were done in Task 7.
+- Harness: the `nodes` handler gains a `write` op (`node`, `property`, `value`). A function call
+  naming a `catalogId` now has that catalog aliased (`test_multi_catalog_function_call_catalog_id_override`).
+- Skips removed: `scoped_binding_write` and the 11 `t-1689 (node resolution)` cases
+  (`data_type_coercion_matrix`, `escaped_interpolation_sequence`, `max_depth_exceeded_error`,
+  `nested_function_call`, `string_interpolation_multiple_bindings`, `syntax_error_unclosed_brace`,
+  `format_currency_locale_and_symbol`, `format_date_tr35_tokens`, `logical_and_or_not`,
+  `pluralize_categories`, `multi_catalog_function_call_catalog_id_override`). The
+  `nodes_upgrade.toml` copy of `scoped_binding_write` moved to `task = 7`.
+- Not done here: action writes (`actions.rs`) still skip the node refresh (Task 11), and the
+  `DynamicNumber` / `DynamicStringList` coercions have no fixture yet. The six
+  `dynamic_boolean_*` cases Task 9 assigns remain, and `catalogId` aliasing scans component calls
+  only (Task 11 `invoke` steps need it too).
