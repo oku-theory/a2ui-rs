@@ -1,0 +1,100 @@
+use serde_json::json;
+use speculoos::prelude::*;
+
+use super::Pass;
+use crate::processor::host_support::{Host, answer, failure, host, lookup, sent};
+
+/// Asks for `lookup(q)` on `main` as a binding does, on `pass`.
+fn ask(host: &mut Host, q: &str, pass: Pass) -> super::Resolved {
+    host.processor
+        .evaluate_reactive("main", &lookup(q), pass)
+        .unwrap()
+}
+
+#[test]
+fn evaluate_reactive_unanswered_call_is_pending_and_sent_once() {
+    let mut host = host();
+
+    let first = ask(&mut host, "x", Pass::First);
+    let second = ask(&mut host, "x", Pass::First);
+
+    assert_that!(first.pending).is_true();
+    assert_that!(first.value).is_equal_to(json!(null));
+    assert_that!(sent(&first.outcome)).has_length(1);
+    assert_that!(second.pending).is_true();
+    assert_that!(second.outcome.outbound).is_empty();
+}
+
+#[test]
+fn evaluate_reactive_settled_call_gives_its_value_and_sends_nothing() {
+    let mut host = host();
+    ask(&mut host, "x", Pass::First);
+    host.processor.handle(&answer("a2ui-1", json!(7))).unwrap();
+
+    let again = ask(&mut host, "x", Pass::First);
+
+    assert_that!(again.pending).is_false();
+    assert_that!(again.value).is_equal_to(json!(7));
+    assert_that!(again.outcome.outbound).is_empty();
+}
+
+#[test]
+fn evaluate_reactive_failed_call_is_remembered_and_not_reported_on_again() {
+    let mut host = host();
+    ask(&mut host, "x", Pass::First);
+    let failed = host
+        .processor
+        .handle(&failure("a2ui-1", "EXECUTION_ERROR", "offline"))
+        .unwrap();
+    assert_that!(failed.errors).has_length(1);
+
+    let again = ask(&mut host, "x", Pass::Again);
+
+    assert_that!(again.value).is_equal_to(json!(null));
+    assert_that!(again.outcome.outbound).is_empty();
+    assert_that!(again.outcome.errors).is_empty();
+}
+
+#[test]
+fn evaluate_reactive_failed_call_is_sent_again_on_a_first_pass() {
+    let mut host = host();
+    ask(&mut host, "x", Pass::First);
+    host.processor
+        .handle(&failure("a2ui-1", "EXECUTION_ERROR", "offline"))
+        .unwrap();
+
+    let first = ask(&mut host, "x", Pass::First);
+
+    assert_that!(first.pending).is_true();
+    assert_that!(sent(&first.outcome)).has_length(1);
+}
+
+#[test]
+fn evaluate_reactive_unknown_surface_is_an_error() {
+    let mut host = host();
+
+    let result = host
+        .processor
+        .evaluate_reactive("nope", &json!(1), Pass::First);
+
+    let error = result.unwrap_err();
+    assert_that!(error.to_string()).contains("Surface not found");
+    assert_that!(error.to_string()).contains("nope");
+}
+
+#[test]
+fn evaluate_reactive_local_error_goes_to_the_outcome() {
+    let mut host = host();
+
+    let resolved = host
+        .processor
+        .evaluate_reactive(
+            "main",
+            &json!({"@call": "boom", "catalogId": "f"}),
+            Pass::First,
+        )
+        .unwrap();
+
+    assert_that!(resolved.value).is_equal_to(json!(null));
+    assert_that!(resolved.outcome.errors).has_length(1);
+}

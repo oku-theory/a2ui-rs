@@ -5,8 +5,8 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
 ## Modules
 - `error`: opaque `Error` (Snafu `Inner`; `process`, `evaluate`, `function`: boxed failures),
   `category()`, `code()`, boxed context (`detail`: `path`, ids, `message_index`, `Detail` list).
-- `quoted`: `Quoted` input, escaped, capped; `reason!` joins it to fixed text. `pointer`: the one RFC 6901 token codec (`escape_token`, `unescape_token`); `Pointer`: absolute,
-  no empty segment, no `__proto__`/`constructor`/`prototype`, canonical indices up to 10 000.
+- `quoted`: `Quoted` input, escaped, capped; `reason!` joins it to fixed text. `pointer`: the one
+  RFC 6901 token codec (`escape_token`, `unescape_token`); `Pointer`: absolute, no empty segment, no `__proto__`/`constructor`/`prototype`, canonical indices up to 10 000.
 - `data`: `DataModel`, one JSON document per surface; stored `null` reads as absent and `set` of
   `null` deletes. `set` creates missing containers, validating the whole path first; each change
   returns a `Write` (path, previous value) whose `changes(watched)` compares values;
@@ -21,9 +21,8 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
 - `regex`: `DialectRegex` (`parse`, `safety`, `compile` ≤ 4096, backward `vm`). `rpc`: `CallFailure`,
   `CallKey`, `PendingCalls`. `clock`: `Clock`, `FixedClock`. `keys`, `ident`. `validator`:
   `jsonschema` 2020-12. `catalog`: own doc. `bundle`, `walk`, `ref_pointer`, `target`,
-  `position`, `check`: `$ref` bundling, v1.0 rules.
-- `limits`: caps on agent JSON (64 levels, 128 KiB per pattern, nodes, calls, 256-byte keys, 4 KiB
-  `$ref`s), node weight; `expand` follows `$ref`s, rejects cycles, depth.
+  `position`, `check`: `$ref` bundling, v1.0 rules. `limits`: caps on agent JSON (64 levels,
+  128 KiB per pattern, nodes, calls, 256-byte keys, 4 KiB `$ref`s), node weight; `expand`: `$ref`s.
 - `message`: `AgentMessage::parse`/`from_json` check `MessageLimits` (1 MiB; text by `len`, values
   by escape-free estimate), then `envelope` (object, one action, "1.0"), `values` (`check_depth`:
   components, `dataModel`, `value`, call `args`, 50 containers), `schema` (action's branch,
@@ -42,9 +41,10 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   `composition` (`allowedParents`/`allowedChildren` of reachable edges with an end in the message
   or newly reached; `root` under `Surface`). `ValidationRules` (strict), `StateLimits`;
   `handle_batch` stamps `message_index`; `Outcome` (`outbound`, `settled`, `errors`; `merge`);
-  `evaluate`; `reports`. `rpc`: inbound `callRendererFunction` (routed args park a `Run`); `settle`: `call_agent`, responses, `expire`,
-  `cancel_surface_calls`, `dispose`; `actions`: `dispatch_action`, `gesture`.
-
+  `evaluate`; `reports`. `rpc`: inbound `callRendererFunction` (routed args park a `Run`);
+  `settle`: `call_agent`, responses, `expire`, `cancel_surface_calls`, `dispose`; `actions`:
+  `dispatch_action`, `gesture`; `reactive`: `evaluate_reactive(surface, value, Pass)`: a binding
+  shares and caches calls; `Pass::First` resends a failed one, `Pass::Again` keeps it.
 ## Dependencies
-`snafu`, `serde_json`, `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema`
-(default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).
+`snafu`, `serde_json` (`preserve_order`), `unicode-ident`, `percent-encoding`, `nom` (`alloc`
+only), `jsonschema` (default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).

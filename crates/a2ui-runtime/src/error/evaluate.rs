@@ -20,6 +20,8 @@ pub(crate) enum EvalFailure {
     ArgsInvalid { name: Quoted, violation: Quoted },
     /// A data model write from a binding, which only an action may make.
     WriteInBinding,
+    /// An action event context entry holding a reserved `@` key no directive owns.
+    ContextEntry { key: Quoted },
     /// A call to the agent that failed, as the agent or the renderer said so.
     Agent { code: Quoted, message: Quoted },
     /// An `@index` outside a template iteration.
@@ -40,13 +42,17 @@ pub(crate) enum EvalFailure {
     Regex { rule: &'static str, detail: Quoted },
     /// A local function that failed in an action step, reported with the text it failed with.
     LocalStep { cause: Box<Error> },
+    /// A call whose catalog is not selected or not loaded, reported with the text it failed with.
+    CatalogUnresolved { cause: Box<Error> },
 }
 
 impl EvalFailure {
     /// The conformance category of this failure.
     pub(crate) fn category(&self) -> Category {
         match self {
-            Self::UndeclaredFunction { .. } | Self::UnsupportedCatalog { .. } => Category::Catalog,
+            Self::UndeclaredFunction { .. }
+            | Self::UnsupportedCatalog { .. }
+            | Self::CatalogUnresolved { .. } => Category::Catalog,
             Self::Depth { .. } | Self::Steps { .. } => Category::Recursion,
             Self::RendererForbidden { .. }
             | Self::ActivationRequired { .. }
@@ -54,6 +60,7 @@ impl EvalFailure {
             | Self::ArgsInvalid { .. }
             | Self::WriteInBinding
             | Self::Agent { .. }
+            | Self::ContextEntry { .. }
             | Self::IndexOutsideTemplate
             | Self::Function { .. }
             | Self::Output { .. }
@@ -66,9 +73,9 @@ impl EvalFailure {
     /// The A2UI code a renderer reports for this failure.
     pub(crate) fn code(&self) -> ErrorCode {
         match self {
-            Self::UndeclaredFunction { .. } | Self::UnsupportedCatalog { .. } => {
-                ErrorCode::CatalogError
-            }
+            Self::UndeclaredFunction { .. }
+            | Self::UnsupportedCatalog { .. }
+            | Self::CatalogUnresolved { .. } => ErrorCode::CatalogError,
             Self::Depth { .. } | Self::Steps { .. } => ErrorCode::RecursionLimitExceeded,
             Self::RendererForbidden { .. }
             | Self::ActivationRequired { .. }
@@ -76,6 +83,7 @@ impl EvalFailure {
             | Self::ArgsInvalid { .. }
             | Self::WriteInBinding
             | Self::Agent { .. }
+            | Self::ContextEntry { .. }
             | Self::IndexOutsideTemplate
             | Self::Function { .. }
             | Self::Output { .. }
@@ -113,6 +121,9 @@ impl fmt::Display for EvalFailure {
             Self::Agent { code, message } => {
                 write!(f, "Call to the agent failed ({code}): {message}")
             }
+            Self::ContextEntry { key } => {
+                write!(f, "Action event context entry '{key}' is invalid")
+            }
             Self::IndexOutsideTemplate => f.write_str(
                 "@index function can only be evaluated inside a collection template iteration \
                  scope.",
@@ -129,7 +140,9 @@ impl fmt::Display for EvalFailure {
             Self::Function { name, reason } => write!(f, "Function '{name}': {reason}"),
             Self::Execution => f.write_str("An error occurred during function execution."),
             Self::Regex { rule, detail } => write!(f, "{rule}: {detail}"),
-            Self::LocalStep { cause } => fmt::Display::fmt(cause, f),
+            Self::LocalStep { cause } | Self::CatalogUnresolved { cause } => {
+                fmt::Display::fmt(cause, f)
+            }
         }
     }
 }

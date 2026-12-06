@@ -157,6 +157,7 @@ impl PendingCalls {
             out,
             waits: Vec::new(),
             sent: Vec::new(),
+            forgetting: false,
         }
     }
 
@@ -332,9 +333,19 @@ pub(crate) struct SurfaceRouter<'a> {
     waits: Vec<String>,
     /// The ids of the calls this router sent, as opposed to joined.
     sent: Vec<String>,
+    /// Whether a failed answer in the cache is dropped, so the call is sent again.
+    forgetting: bool,
 }
 
 impl SurfaceRouter<'_> {
+    /// This router dropping the cached failure of each call it is asked for, and sending it anew.
+    pub(crate) fn forgetting_failures(self) -> Self {
+        Self {
+            forgetting: true,
+            ..self
+        }
+    }
+
     /// The ids of the calls the requests answered `Pending` wait for.
     pub(crate) fn into_waits(self) -> Vec<String> {
         self.waits
@@ -386,8 +397,12 @@ impl SurfaceRouter<'_> {
 impl Router for SurfaceRouter<'_> {
     fn agent_call(&mut self, request: AgentRequest, mode: Mode) -> Routed {
         if let Some(failure) = self.calls.unavailable() {
+            let naming = CallFailure::new(
+                failure.code(),
+                &format!("{} for function '{}'", failure.message(), request.name),
+            );
             return Routed::Failed {
-                error: failure.error(),
+                error: naming.error(),
                 reported: false,
             };
         }
@@ -395,6 +410,15 @@ impl Router for SurfaceRouter<'_> {
             return self.send(request, None);
         }
         let slot = (self.surface.to_owned(), CallKey::of(&request));
+        if self.forgetting
+            && self
+                .calls
+                .cache
+                .get(&slot)
+                .is_some_and(|(_, result)| result.is_err())
+        {
+            self.calls.cache.remove(&slot);
+        }
         if let Some(settled) = self.calls.cache.get(&slot) {
             return match &settled.1 {
                 Ok(value) => Routed::Value(value.clone()),

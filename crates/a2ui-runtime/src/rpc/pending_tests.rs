@@ -399,7 +399,9 @@ fn without_routing_every_call_fails_with_no_listener(#[case] mode: Mode) {
         panic!("expected a failure");
     };
     assert_that!(reported).is_false();
-    assert_that!(error.to_string())
-        .is_equal_to("Call to the agent failed (NO_LISTENER): No agent to send to".to_owned());
+    assert_that!(error.to_string()).is_equal_to(
+        "Call to the agent failed (NO_LISTENER): No agent to send to for function 'lookup'"
+            .to_owned(),
+    );
     assert_that!(out).is_empty();
 }

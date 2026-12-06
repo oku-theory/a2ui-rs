@@ -50,7 +50,7 @@ const CALL_KEYS: [&str; 9] = [
 const ACTION_KEYS: [&str; 1] = ["uiActionFallbackScenario"];
 
 /// The time the harness clock shows, in milliseconds since the epoch.
-const CLOCK_MS: u64 = 1_000;
+pub(super) const CLOCK_MS: u64 = 1_000;
 
 /// Runs a `handle_rpc` case: one scenario on a processor built from the case.
 ///
@@ -110,14 +110,22 @@ fn check_catalog(case: &Case, at: &str) -> Result<(), String> {
 }
 
 /// `value` as a mapping, or a failure naming `what`.
-fn mapping<'a>(value: &'a Value, what: &str, at: &str) -> Result<&'a Map<String, Value>, String> {
+pub(super) fn mapping<'a>(
+    value: &'a Value,
+    what: &str,
+    at: &str,
+) -> Result<&'a Map<String, Value>, String> {
     value
         .as_object()
         .ok_or_else(|| format!("{at}: `{what}` must be a mapping, got {value}"))
 }
 
 /// The string under `key` of `map`, or a failure.
-fn string<'a>(map: &'a Map<String, Value>, key: &str, at: &str) -> Result<&'a str, String> {
+pub(super) fn string<'a>(
+    map: &'a Map<String, Value>,
+    key: &str,
+    at: &str,
+) -> Result<&'a str, String> {
     match map.get(key) {
         Some(Value::String(text)) => Ok(text),
         Some(other) => Err(format!("{at}: `{key}` must be a string, got {other}")),
@@ -126,7 +134,12 @@ fn string<'a>(map: &'a Map<String, Value>, key: &str, at: &str) -> Result<&'a st
 }
 
 /// The boolean under `key` of `map`, or `default` when it has none.
-fn flag(map: &Map<String, Value>, key: &str, default: bool, at: &str) -> Result<bool, String> {
+pub(super) fn flag(
+    map: &Map<String, Value>,
+    key: &str,
+    default: bool,
+    at: &str,
+) -> Result<bool, String> {
     match map.get(key) {
         None => Ok(default),
         Some(Value::Bool(flag)) => Ok(*flag),
@@ -150,13 +163,13 @@ fn expectations<'a>(
 }
 
 /// The agent message `value` reads as.
-fn agent_message(value: &Value, at: &str) -> Result<AgentMessage, String> {
+pub(super) fn agent_message(value: &Value, at: &str) -> Result<AgentMessage, String> {
     AgentMessage::from_json(value, &MessageLimits::default())
         .map_err(|err| format!("{at}: message not read: {err}"))
 }
 
 /// Each message `outbound` holds as JSON, after checking it against the renderer schema.
-fn sent(outbound: &[RendererMessage], at: &str) -> Result<Vec<Value>, String> {
+pub(super) fn sent(outbound: &[RendererMessage], at: &str) -> Result<Vec<Value>, String> {
     outbound
         .iter()
         .map(|message| {

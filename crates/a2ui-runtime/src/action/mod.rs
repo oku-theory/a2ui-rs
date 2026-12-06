@@ -15,7 +15,7 @@ use crate::pointer::Pointer;
 /// An interaction handler a component holds.
 ///
 /// The values it keeps are expressions, evaluated when the action fires. An event's context
-/// entries are listed in key order: the order a JSON object iterates in.
+/// entries are listed in document order: the order the JSON object lists them in.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Action {

@@ -688,3 +688,32 @@ A22. **Task 7 outcomes.** (1) **Amends A13**: a failed step keeps the writes of 
     `test_agent_routing_schema_only_function_sends_parsed_arguments`; the `check_rule_*` cases
     may need `[cases]` skips naming t-1689; `pre_v1_surface_is_not_routed` falls under
     `[versions]`; reuse `harness::processor`.
+A23. **Task 8 outcomes** (`route_agent_function`, 43 cases; 41 run, 2 skipped; no skip for the
+    `check_rule_*` cases, the runtime answers them). **New public API**: `MessageProcessor::
+    evaluate_reactive(surface, &Value, Pass) -> Result<Resolved, Error>` with `Pass::{First,
+    Again}` and `Resolved { value, pending, outcome }`. A reactive binding shares in-flight calls
+    and caches settled values and failures per `(surface, call)`; `Pass::First` (a fresh
+    evaluation) drops a cached failure for each asked call and resends, `Pass::Again` (the
+    re-evaluation after any change) honors it: reported, nothing resent, no second error. This
+    reconciles `agent_error_is_expression_error` with
+    `failed_call_is_resent_only_when_its_arguments_change`. **Amends A13 (local calls)**: a local
+    function whose argument failed (error, pending or halted) no longer runs and gives `null`
+    (the failed-argument cases require it); a local call missing a required argument of its
+    declared schema is refused with `Validation failed for function '<name>'` before it runs
+    (`FunctionDef::missing_argument`; full schema validation is not applied to local calls, as
+    implementations coerce, e.g. validation results). **Error codes**: an unselected or unloaded
+    catalog of a call is `CATALOG_ERROR` (`EvalFailure::CatalogUnresolved`); a reserved `@`
+    function other than `@index` is never routed (`EXPRESSION_ERROR`); an unavailable agent
+    (`NO_LISTENER`, `DISPOSED`) names the function in its message; a template part nothing can
+    run renders empty and its error is reported by the enclosing local call
+    (`Frame::recovered`); an event context entry holding a single-`@` key no directive owns is
+    `EXPRESSION_ERROR` "Action event context entry '<key>' is invalid", checked when the entry
+    is reached. **Document order**: `serde_json` gains `preserve_order` (workspace), so context
+    entries run in the order the document lists them, as the cases require (4a's tests that
+    pinned sorted order now pin document order; `indexmap` and `foldhash` join `Cargo.lock`).
+    **Skips** (`[cases]`): `non_json_argument_fails_locally` (the YAML loader reads `.nan` and
+    `.inf` as null, so the case cannot reach the runtime as written) and
+    `schema_only_function_sends_parsed_arguments` (nested defaults, Plan 5); `pre_v1` falls
+    under `[versions]`. The harness (`handlers/routing.rs`, `routing/expect.rs`) re-evaluates
+    every tracked binding and check with `Pass::Again` after each step but `cancelSurfaceCalls`
+    and `deleteSurface`.

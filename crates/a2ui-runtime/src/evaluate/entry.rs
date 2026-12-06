@@ -53,12 +53,14 @@ impl Evaluator<'_> {
         let router: &mut dyn Router = &mut *router;
         let router = RefCell::new(router);
         let writes = RefCell::new(Vec::new());
+        let recovered = RefCell::new(Vec::new());
         let frame = Frame {
             evaluator: *self,
             scope,
             budget: &budget,
             router: &router,
             writes: &writes,
+            recovered: &recovered,
         };
         let mut walk = Walk {
             frame,

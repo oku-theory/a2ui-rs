@@ -34,10 +34,12 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   `catalogId`/`protocolVersion` overrides); `processing` (`process_messages`, `validate`);
   `catalogs` (v1.0 catalogs, stubs opened, missing ids aliased); `surfaces`; `reports`;
   `functions` (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`,
-  `catalog`, `processor`) of `actions` and `rpc`; `actions`: `dispatch_action`
+  `catalog`, `processor`) of `actions`, `rpc` and `routing`; `actions`: `dispatch_action`
   with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario
   (`inbound` messages, `calls` outbound calls with timeout/cancel/dispose, `action` UI
-  fallback), `echo` the function table. `uiBindingScenario` is skipped (t-1689).
+  fallback), `echo` the function table. `uiBindingScenario` is skipped (t-1689);
+  `routing`: `route_agent_function`, per-case catalogs and surface `main`; each step runs
+  `Pass::First`, then every binding and check again with `Pass::Again`.
 
 Depends on: `a2ui-runtime`, `a2ui-catalog-basic`, `jsonschema`, `percent-encoding`.
 

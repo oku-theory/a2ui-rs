@@ -93,7 +93,7 @@ static safety check whose rule names the cases expect in the message (`UNSUPPORT
   `ExpressionError` naming it; `agentOnly`: `ExpressionError` "… cannot be called by
   renderer"; `requiresUserActivation` without activation: `ExpressionError`; arguments
   evaluated depth-first before the call; no implementation registered: `ExpressionError`
-  with `// MVP: <4b task>` (4b routes it to the agent); `@index` outside a template:
+  (4b routes it to the agent, Plan 4b); `@index` outside a template:
   `ExpressionError` "@index function can only be evaluated inside a collection template
   iteration scope.", inside: index plus optional `offset`. Depth is capped by the evaluator
   itself (call 3 below).
@@ -160,7 +160,7 @@ other scheme with `ExpressionError`, then calls the opener and returns `null`.
 5. **Surfaceless `evaluate_function` cases** call the basic catalog's registration directly,
    bypassing `FunctionDef` policy as the guide asks. None of them names another catalog
    (checked). Policy is tested on the surface path only.
-6. **The `// MVP:` marker** names the Oku task of 4b's agent routing, created before 4a's code.
+6. **The `// MVP:` marker** named the Oku task of 4b's agent routing; 4b removed it (t-2035).
 7. **Evaluation budget** (plan Decision 98, from the final review). Depth does not bound work:
    formatString templates read from the data model can fan out exponentially, and one template
    can copy a data string in each of its 1 000 parts. One evaluation, templates included, runs

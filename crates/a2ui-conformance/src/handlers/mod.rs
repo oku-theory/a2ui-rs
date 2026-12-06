@@ -15,6 +15,7 @@ mod processing;
 mod reports;
 mod resolve_path;
 mod round_trip;
+mod routing;
 mod rpc;
 mod schema_doc;
 mod surfaces;
@@ -48,6 +49,7 @@ pub fn handler(action: &str) -> Option<Handler> {
         "select_catalog" => Some(functions::select),
         "dispatch_action" => Some(actions::run),
         "handle_rpc" => Some(rpc::run),
+        "route_agent_function" => Some(routing::run),
         _ => None,
     }
 }

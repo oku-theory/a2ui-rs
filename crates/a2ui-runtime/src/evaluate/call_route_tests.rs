@@ -134,7 +134,7 @@ fn failed_argument_stops_enclosing_call_with_one_error() {
 }
 
 #[test]
-fn local_function_with_failed_argument_still_runs() {
+fn local_function_with_failed_argument_does_not_run() {
     let mut router = Recorder::pending();
 
     let evaluation = at_root(
@@ -143,7 +143,7 @@ fn local_function_with_failed_argument_still_runs() {
         &mut router,
     );
 
-    assert_that!(evaluation.value).is_equal_to(json!({"catalog": "c", "value": null}));
+    assert_that!(evaluation.value).is_equal_to(Value::Null);
     assert_that!(evaluation.errors).has_length(1);
 }
 
@@ -462,4 +462,18 @@ fn routed_calls_are_bounded_by_the_step_budget() {
     assert_that!(router.asked.len()).is_equal_to(MAX_EVALUATION_STEPS);
     let last = evaluation.errors.last().map(crate::Error::code);
     assert_that!(last).is_equal_to(Some(ErrorCode::RecursionLimitExceeded));
+}
+
+#[test]
+fn unknown_system_function_is_refused_and_not_sent() {
+    let mut router = Recorder::pending();
+
+    let evaluation = at_root(
+        json!({"@call": "@unknownSystemFunction"}),
+        Some("c"),
+        &mut router,
+    );
+
+    assert_that!(router.asked).is_empty();
+    assert_that!(only_error(evaluation).to_string()).contains("'@unknownSystemFunction'");
 }

@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use super::{Action, ActionScope, Gesture};
-use crate::error::{Error, ProcessFailure};
+use crate::error::{Error, EvalFailure, ProcessFailure};
 use crate::evaluate::{AgentRequest, Mode, Routed, Router};
 use crate::message::{ActionMessage, RendererMessage};
 use crate::pointer::Pointer;
@@ -57,6 +57,22 @@ pub(crate) struct ActionRun {
     held: Vec<(Pointer, Value)>,
     /// When the action was dispatched.
     timestamp: String,
+}
+
+/// Whether `value` holds an object key a single `@` starts that no directive owns.
+///
+/// `@path` and `@call` are the directives; `@@` escapes a literal key.
+fn reserved_key(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.iter().any(|(key, value)| {
+            let single = key
+                .strip_prefix('@')
+                .is_some_and(|rest| !rest.starts_with('@'));
+            (single && key != "@path" && key != "@call") || reserved_key(value)
+        }),
+        Value::Array(items) => items.iter().any(reserved_key),
+        _ => false,
+    }
 }
 
 impl ActionRun {
@@ -127,6 +143,20 @@ impl ActionRun {
     /// The expression of the step to run, or none when every step ran.
     pub(crate) fn current(&self) -> Option<Value> {
         self.steps.get(self.cursor).map(|step| step.expr.clone())
+    }
+
+    /// The error of the current step when it is a context entry holding an unknown directive.
+    pub(crate) fn malformed_entry(&self) -> Option<Error> {
+        let step = self.steps.get(self.cursor)?;
+        match &step.target {
+            Target::Context(key) if reserved_key(&step.expr) => Some(
+                EvalFailure::ContextEntry {
+                    key: key.as_str().into(),
+                }
+                .into(),
+            ),
+            _ => None,
+        }
     }
 
     /// Takes `value` as the current step's result and moves to the next step.

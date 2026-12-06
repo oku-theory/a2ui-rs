@@ -40,11 +40,29 @@ pub fn declare(
 
 /// The basic catalog under `id`, with every basic function kept and `declared` defined besides.
 pub fn catalog(id: &str, declared: &[Declared], at: &str) -> Result<Catalog, String> {
+    catalog_keeping(id, None, declared, at)
+}
+
+/// The basic catalog under `id`, with `declared` defined and the basic functions in `kept` kept.
+///
+/// `None` keeps every basic function; a name in `kept` the basic catalog lacks is an error.
+pub fn catalog_keeping(
+    id: &str,
+    kept: Option<&[String]>,
+    declared: &[Declared],
+    at: &str,
+) -> Result<Catalog, String> {
     let basic =
         a2ui_catalog_basic::catalog().map_err(|err| format!("{at}: basic catalog: {err}"))?;
+    if let Some(kept) = kept
+        && let Some(name) = kept.iter().find(|name| basic.function(name).is_none())
+    {
+        return Err(format!("{at}: the basic catalog has no function '{name}'"));
+    }
     let mut entries: Vec<DeriveEntry> = basic
         .functions()
         .filter(|function| declared.iter().all(|(name, _)| name != function.name()))
+        .filter(|function| kept.is_none_or(|kept| kept.iter().any(|name| name == function.name())))
         .map(|function| DeriveEntry::Keep(function.name().to_owned()))
         .collect();
     entries.extend(

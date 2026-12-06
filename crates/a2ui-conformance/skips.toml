@@ -1,6 +1,5 @@
 # Actions not implemented yet, each with the plan that implements it.
 [actions]
-route_agent_function = "Plan 4: functions, actions and RPC"
 resolve_nodes = "Plan 5: node resolution and timing"
 measure_growth = "Plan 5: node resolution and timing"
 render_surface = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
@@ -8,6 +7,12 @@ accessibility_check = "framework adapter suite: run by a2ui-leptos in the browse
 
 # Individual cases skipped on purpose.
 [cases]
+test_agent_routing_non_json_argument_fails_locally = """\
+  no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \
+  case cannot reach the runtime as written"""
+test_agent_routing_schema_only_function_sends_parsed_arguments = """\
+  nested defaults: the argument schema fills only top-level defaults; the nested \
+  options.extendedHours default awaits a full JSON Schema default pass (Plan 5, t-1689)"""
 test_batch_atomic_rollback_on_candidate_topology_cycle = """\
   upstream conflict (Decision 72): expects IntegrityError (rendererError RECURSION_LIMIT_EXCEEDED) \
   for a component cycle; the guide and error_responses.yaml make it a RecursionError; the guide \

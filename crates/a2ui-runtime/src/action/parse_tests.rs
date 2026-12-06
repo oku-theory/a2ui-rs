@@ -23,7 +23,7 @@ fn parse_event_with_name_only_has_no_message_and_no_context() {
 }
 
 #[test]
-fn parse_event_context_lists_entries_in_key_order() {
+fn parse_event_context_lists_entries_in_document_order() {
     let action = Action::parse(&json!({"event": {"name": "go", "context": {
         "stock": 1, "rate": 2, "alpha": 3
     }}}))
@@ -31,9 +31,9 @@ fn parse_event_context_lists_entries_in_key_order() {
 
     let keys: Vec<String> = context(&action).into_iter().map(|(key, _)| key).collect();
     assert_that!(keys).is_equal_to(vec![
-        "alpha".to_owned(),
-        "rate".to_owned(),
         "stock".to_owned(),
+        "rate".to_owned(),
+        "alpha".to_owned(),
     ]);
 }
 
@@ -45,8 +45,8 @@ fn parse_context_keys_path_and_call_are_literal_keys() {
     .unwrap();
 
     assert_that!(context(&action)).is_equal_to(vec![
-        ("@call".to_owned(), json!("b")),
         ("@path".to_owned(), json!("/a")),
+        ("@call".to_owned(), json!("b")),
     ]);
 }
 

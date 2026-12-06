@@ -333,3 +333,43 @@ fn dispatch_action_routed_function_call_sends_and_ends_on_the_answer() {
     assert_that!(second.errors).is_empty();
     assert_that!(host.processor.calls.in_flight()).is_equal_to(0);
 }
+
+#[test]
+fn dispatch_action_event_context_with_unknown_directive_is_expression_error() {
+    let mut host = host();
+
+    let outcome = fire(&mut host, &event(json!({"bad": {"@unknown": 1}})));
+
+    assert_that!(outcome.outbound).is_empty();
+    assert_that!(outcome.errors).has_length(1);
+    assert_that!(outcome.errors[0].code()).is_equal_to(ErrorCode::ExpressionError);
+    assert_that!(outcome.errors[0].to_string())
+        .is_equal_to("Action event context entry 'bad' is invalid".to_owned());
+}
+
+#[test]
+fn dispatch_action_event_context_with_unknown_directive_after_a_call_fails_when_reached() {
+    let mut host = host();
+    let waiting = fire(
+        &mut host,
+        &event(json!({"a": lookup("x"), "b": {"nested": [{"@": 1}]}})),
+    );
+
+    let outcome = host.processor.handle(&answer("a2ui-1", json!(1))).unwrap();
+
+    assert_that!(waiting.errors).is_empty();
+    assert_that!(outcome.outbound).is_empty();
+    assert_that!(outcome.errors).has_length(1);
+    assert_that!(outcome.errors[0].to_string())
+        .is_equal_to("Action event context entry 'b' is invalid".to_owned());
+}
+
+#[test]
+fn dispatch_action_event_context_escaped_directive_stays_literal() {
+    let mut host = host();
+
+    let outcome = fire(&mut host, &event(json!({"ok": {"@@unknown": 1}})));
+
+    assert_that!(outcome.errors).is_empty();
+    assert_that!(actions(&outcome)[0]["context"]).is_equal_to(json!({"ok": {"@unknown": 1}}));
+}

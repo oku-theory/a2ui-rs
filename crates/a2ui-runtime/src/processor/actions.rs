@@ -28,9 +28,9 @@ enum Stepped {
 impl MessageProcessor {
     /// Fires `action` for component `source_component_id` of surface `surface_id`.
     ///
-    /// An event resolves its `userMessage`, then each `context` entry in key order (the order a
-    /// JSON object iterates in), one at a time: an entry that calls the agent holds back the
-    /// next. Every call is imperative, so none is shared or reused; two identical calls send two
+    /// An event resolves its `userMessage`, then each `context` entry in document order (the
+    /// order the JSON object lists them in), one at a time: an entry that calls the agent holds
+    /// back the next. Every call is imperative, so none is shared or reused; two identical calls send two
     /// requests. Once every entry resolved, `outbound` holds the action message. A function call
     /// runs its call and drops a local result; an agent's call sends `callAgentFunction` and the
     /// run ends on the answer.
@@ -211,6 +211,9 @@ impl MessageProcessor {
         expr: &Value,
         out: &mut Vec<RendererMessage>,
     ) -> Stepped {
+        if let Some(error) = run.malformed_entry() {
+            return Stepped::Failed(vec![error], Vec::new());
+        }
         self.calls.at(self.clock.now_ms());
         let surface_id = run.surface().to_owned();
         let Some(surface) = self.surfaces.get(&surface_id) else {

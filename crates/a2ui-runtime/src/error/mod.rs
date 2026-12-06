@@ -198,6 +198,14 @@ impl Error {
         )
     }
 
+    /// Whether this error is a call to a function nothing can run or route.
+    pub(crate) fn is_not_routed(&self) -> bool {
+        matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(**failure, EvalFailure::NotRouted { .. })
+        )
+    }
+
     /// This error as an action step reports it: a failed local function is `EXECUTION_ERROR`.
     ///
     /// A function that failed, a call refused for its missing user activation and an `@index`

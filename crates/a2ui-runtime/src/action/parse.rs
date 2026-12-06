@@ -70,7 +70,7 @@ fn user_message_of(event: &Map<String, Value>) -> Result<Option<Value>, Error> {
     }
 }
 
-/// The `context` entries of `event`, in key order.
+/// The `context` entries of `event`, in document order.
 fn context_of(event: &Map<String, Value>) -> Result<Vec<(String, Value)>, Error> {
     match event.get("context") {
         None => Ok(Vec::new()),

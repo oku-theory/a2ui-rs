@@ -99,8 +99,10 @@ One concept per module:
   components (10 000 per surface and per message) and data model nodes (100 000). `Outcome` gains
   `outbound: Vec<RendererMessage>` (t-1688) and `changes: ChangeSet` (t-1689). No I/O, no async —
   transport belongs to the application. User input goes through `input(surface, path, value)` and
-  `gesture(...)`.
-- `action`: gesture → pipeline (write → function → event), stopping at the first failing step.
+  `gesture(...)`. `evaluate_reactive(surface, value, Pass)` resolves a binding, sending the calls
+  no catalog implements to the agent and sharing them (Plan 4b).
+- `action`: gesture → pipeline (write → function → event), stopping at the first failing step; an
+  event's `context` entries run in document order, one call to the agent at a time (Plan 4b).
 - `subscribe`: `ChangeSet` (t-1689: surfaces created/deleted, components changed, paths changed) and
   `Watchers` mapping paths/components to subscriber ids; a path change notifies ancestors and
   descendants.

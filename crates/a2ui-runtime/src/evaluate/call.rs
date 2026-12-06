@@ -104,26 +104,41 @@ impl<'w> Walk<'w> {
             self.policy(name, function)?;
         }
         let evaluator = self.frame.evaluator;
-        let implementation =
-            function.and_then(|_| evaluator.functions.implementation(catalog.id(), name));
+        let implementation = function.and_then(|function| {
+            evaluator
+                .functions
+                .implementation(catalog.id(), name)
+                .map(|implementation| (function, implementation))
+        });
         match implementation {
-            Some(implementation) => self.local(implementation, catalog, args, depth),
+            Some((function, implementation)) => {
+                self.local(implementation, (name, function), catalog, args, depth)
+            }
             None => self.route(catalog, function, name, args, depth),
         }
     }
 
-    /// `implementation` run on the evaluated `args`, unless an argument waits for the agent.
+    /// `implementation` run on the evaluated `args`, unless an argument failed or waits for the agent.
     fn local(
         &mut self,
         implementation: &Implementation,
+        (name, function): (&str, &FunctionDef),
         catalog: &Catalog,
         args: Arguments<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let pending = self.pending;
+        let (errors, pending, halted) = (self.errors.len(), self.pending, self.halted);
         let args = self.arguments(args, depth);
-        if self.pending > pending {
+        if self.errors.len() > errors || self.pending > pending || self.halted > halted {
             return Ok(Value::Null);
+        }
+        if let Some(missing) = function.missing_argument(&args) {
+            let violation = format!("'{missing}' is a required property");
+            return Err(EvalFailure::ArgsInvalid {
+                name: name.into(),
+                violation: violation.as_str().into(),
+            }
+            .into());
         }
         let frame = self.frame;
         let scope = frame.scope;
@@ -136,10 +151,13 @@ impl<'w> Walk<'w> {
             &frame,
         );
         let written = frame.writes.borrow().len();
+        let recovered = frame.recovered.borrow().len();
         let result = implementation(&args, &mut context);
         if result.is_err() {
             frame.writes.borrow_mut().truncate(written);
         }
+        self.errors
+            .extend(frame.recovered.borrow_mut().drain(recovered..));
         result
     }
 
@@ -152,17 +170,24 @@ impl<'w> Walk<'w> {
         let Frame {
             evaluator, scope, ..
         } = self.frame;
+        let unresolved = |cause: Error| -> Error {
+            EvalFailure::CatalogUnresolved {
+                cause: Box::new(cause),
+            }
+            .into()
+        };
         let id = select_catalog(
             own,
             scope.default_catalog(),
             scope.surface_id(),
             "function",
             name,
-        )?;
-        Ok(evaluator
+        )
+        .map_err(unresolved)?;
+        evaluator
             .catalogs
             .get(id)
-            .ok_or_else(|| ProcessFailure::CatalogNotFound { id: id.into() })?)
+            .ok_or_else(|| unresolved(ProcessFailure::CatalogNotFound { id: id.into() }.into()))
     }
 
     /// Whether the renderer may call `function` from this scope.
@@ -282,6 +307,11 @@ impl Interpolate for Frame<'_> {
             return Err(budget::over_budget());
         }
         match walk.errors.into_iter().next() {
+            Some(first) if first.is_not_routed() => {
+                // A part nothing can run renders empty; the call reports why once it ends.
+                self.recovered.borrow_mut().push(first);
+                Ok(Value::Null)
+            }
             Some(first) => Err(first),
             None => Ok(value),
         }

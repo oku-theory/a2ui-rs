@@ -45,21 +45,21 @@ fn call_without_catalog_uses_surface_default() {
 }
 
 #[test]
-fn call_without_catalog_or_default_is_no_default_catalog() {
+fn call_without_catalog_or_default_is_catalog_error() {
     let error = failed(at_root(json!({"@call": "site"}), None));
 
     assert_that!(error.category()).is_equal_to(Category::Catalog);
-    assert_that!(error.code()).is_equal_to(ErrorCode::CatalogNotFound);
+    assert_that!(error.code()).is_equal_to(ErrorCode::CatalogError);
     assert_that!(error.to_string()).contains("has no default catalogId");
 }
 
 #[test]
-fn call_unknown_catalog_is_catalog_not_found() {
+fn call_unknown_catalog_is_catalog_error() {
     let call = json!({"@call": "site", "catalogId": "missing-catalog"});
 
     let error = failed(at_root(call, Some("c")));
 
-    assert_that!(error.code()).is_equal_to(ErrorCode::CatalogNotFound);
+    assert_that!(error.code()).is_equal_to(ErrorCode::CatalogError);
     assert_that!(error.to_string()).is_equal_to("Catalog not found: missing-catalog".to_owned());
 }
 
@@ -191,4 +191,24 @@ fn index_non_integral_offset_is_an_expression_error(#[case] offset: Value) {
     let error = failed(in_item(call, 2));
 
     assert_expression_error(&error, "Function '@index': offset must be an integer");
+}
+
+#[test]
+fn local_call_missing_a_required_argument_is_refused_before_it_runs() {
+    let catalogs = crate::evaluate::test_support::catalogs();
+    let mut functions = registry();
+    functions
+        .register(&catalog("c"), "lookup", |_, _| Ok(json!("ran")))
+        .unwrap();
+    let data = DataModel::default();
+    let call = json!({"@call": "lookup", "args": {"n": 1}});
+
+    let evaluation =
+        Evaluator::new(&catalogs, &functions).evaluate(&call, &Scope::new("s1", Some("c"), &data));
+
+    assert_that!(evaluation.value).is_equal_to(Value::Null);
+    assert_that!(evaluation.errors).has_length(1);
+    assert_that!(evaluation.errors[0].code()).is_equal_to(ErrorCode::ExpressionError);
+    assert_that!(evaluation.errors[0].to_string())
+        .contains("Validation failed for function 'lookup'");
 }

@@ -17,8 +17,8 @@ impl Walk<'_> {
     ///
     /// # Errors
     ///
-    /// A template call, which never routes; arguments that break the declared schema; the
-    /// router's failure.
+    /// A template call or a reserved `@` system function, which never route; arguments that
+    /// break the declared schema; the router's failure.
     pub(super) fn route(
         &mut self,
         catalog: &Catalog,
@@ -27,7 +27,7 @@ impl Walk<'_> {
         args: Arguments<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        if matches!(args, Arguments::Template { .. }) {
+        if name.starts_with('@') || matches!(args, Arguments::Template { .. }) {
             return Err(not_routed(name));
         }
         let (errors, pending, halted) = (self.errors.len(), self.pending, self.halted);

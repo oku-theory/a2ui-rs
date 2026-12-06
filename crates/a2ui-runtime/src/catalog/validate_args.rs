@@ -17,6 +17,8 @@ pub(super) struct ArgsSchema {
     document: Value,
     /// The schema's top-level `default`s, by property name, in schema order.
     defaults: Vec<(String, Value)>,
+    /// The property names the schema requires.
+    required: Vec<String>,
     /// The compiled schema, or the build message, set by the first call.
     validator: OnceLock<Result<Validator, String>>,
 }
@@ -48,6 +50,13 @@ impl ArgsSchema {
                     .map(|default| (property.clone(), default.clone()))
             })
             .collect();
+        let required = args
+            .get("required")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect();
         let mut document = call.clone();
         if let Some(root) = document.as_object_mut() {
             root.insert(
@@ -58,6 +67,7 @@ impl ArgsSchema {
         Some(Arc::new(Self {
             document,
             defaults,
+            required,
             validator: OnceLock::new(),
         }))
     }
@@ -105,6 +115,27 @@ impl FunctionDef {
         }
         check(schema.validator()?, &Value::Object(filled.clone()))?;
         Ok(filled)
+    }
+}
+
+impl FunctionDef {
+    /// The first property the `args` schema requires that `args` lacks, defaults counted.
+    ///
+    /// A declared function a renderer runs locally is not checked against the whole schema, as
+    /// its implementation coerces what it is given; a missing required argument is never coerced.
+    pub fn missing_argument(&self, args: &Args) -> Option<&str> {
+        let schema = self.args.as_ref()?;
+        schema
+            .required
+            .iter()
+            .find(|name| {
+                !args.contains_key(name.as_str())
+                    && !schema
+                        .defaults
+                        .iter()
+                        .any(|(property, _)| property == *name)
+            })
+            .map(String::as_str)
     }
 }
 

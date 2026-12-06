@@ -12,6 +12,7 @@ mod composition;
 pub(crate) mod host_support;
 mod limits;
 mod outcome;
+mod reactive;
 mod reports;
 mod resolve;
 mod rpc;
@@ -41,6 +42,7 @@ use crate::surface::Surface;
 
 pub use limits::StateLimits;
 pub use outcome::{Outcome, Settled};
+pub use reactive::{Pass, Resolved};
 pub use rules::ValidationRules;
 
 /// Keeps a renderer's surfaces and applies the agent's messages to them.

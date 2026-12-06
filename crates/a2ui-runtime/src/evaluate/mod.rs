@@ -128,6 +128,7 @@ impl<'a> Evaluator<'a> {
         let router: &mut dyn Router = &mut *router;
         let router = RefCell::new(router);
         let writes = RefCell::new(Vec::new());
+        let recovered = RefCell::new(Vec::new());
         let mut walk = Walk {
             frame: Frame {
                 evaluator: *self,
@@ -135,6 +136,7 @@ impl<'a> Evaluator<'a> {
                 budget: &budget,
                 router: &router,
                 writes: &writes,
+                recovered: &recovered,
             },
             errors: Vec::new(),
             pending: 0,
@@ -166,6 +168,8 @@ struct Frame<'w> {
     // which never re-enters the walk.
     router: &'w RefCell<&'w mut dyn Router>,
     writes: &'w RefCell<Vec<(Pointer, Value)>>,
+    /// Errors of template parts that rendered empty, for the enclosing local call to report.
+    recovered: &'w RefCell<Vec<Error>>,
 }
 
 /// One evaluation in progress, collecting the errors of failed bindings.
