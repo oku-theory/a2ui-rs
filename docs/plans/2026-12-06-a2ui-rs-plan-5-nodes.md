@@ -354,3 +354,28 @@ Slice 2 is the refresh delta; `build` is gone, a fresh build is a refresh agains
   `composition.rs` marker, and the `resolve_nodes` harness ops (`set_data`, `same_nodes`,
   `replaced_nodes`, `destroyed`, `data`, `update_components`), the v0.9.1 upgrader, `nodes_upgrade.toml`
   and the `skips.toml` `[actions]` removal.
+
+## Amendments from Task 7, slice 3 (t-2078)
+
+Slice 3 is `remove_component` (`processor/remove.rs`).
+
+- It stages `Staged { removed: [id] }` through the same `topology::stage`, `composition::check` and
+  `prepare_nodes` path as `update_components`, under the processor's own rules (no per-call rules
+  argument, unlike `handle_with`), and drains the queue into `Outcome.changes` like `handle`.
+- New `ProcessFailure::ComponentNotFound { id }` (`Integrity`, `IntegrityError`, "Component '<id>' not
+  found on the surface"); the error carries the surface id. An unknown surface is `SurfaceNotFound`.
+  The size test is the existing `< 128` bound.
+- A relaxed removal of a listed child leaves a `Pending` placeholder (the old node `Destroyed`, a new
+  one `Created`, the parent `Updated` on `children`); removing `root` destroys the whole tree and
+  leaves no root node. A refused removal changes neither surface, tree nor queue (mutation-checked on
+  the strict dangling test).
+- The `composition.rs` MVP marker is gone. A removal calls the composition check as `update_components`
+  does, but sends no component and adds no edge, so the call refuses nothing today (no test can reach a
+  refusal; it is a parity hook). The `outcome.rs` marker was already gone before this slice (grep finds
+  no MVP or `t-1689` marker in the crate sources), so the Task 13 audit has none left to remove.
+- A removal never raises the node count (a placeholder replaces the subtree), so `max_nodes` cannot
+  refuse it and has no removal test; strict rules refuse a dangling edge or a root removal that leaves
+  other components, both tested.
+- Remaining for Task 7: the `resolve_nodes` harness ops (`set_data`, `same_nodes`, `replaced_nodes`,
+  `destroyed`, `data`, `update_components`, `remove_component`), the v0.9.1 upgrader, `nodes_upgrade.toml`
+  and the `skips.toml` `[actions]` removal.

@@ -505,3 +505,6 @@ fn refused_message_sends_no_call() {
 
 #[path = "refresh_tests.rs"]
 mod refresh;
+
+#[path = "remove_tests.rs"]
+mod remove;

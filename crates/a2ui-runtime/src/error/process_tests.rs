@@ -24,6 +24,11 @@ use super::*;
     "Surface not found for message: s",
     (Category::Integrity, ErrorCode::IntegrityError)
 )]
+#[case::component_not_found(
+    ProcessFailure::ComponentNotFound { id: "c".into() },
+    "Component 'c' not found on the surface",
+    (Category::Integrity, ErrorCode::IntegrityError)
+)]
 #[case::invalid_call_id_prefix(
     ProcessFailure::InvalidCallIdPrefix,
     "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",

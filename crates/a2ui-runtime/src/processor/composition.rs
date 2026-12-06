@@ -5,8 +5,10 @@
 //! it (a stored orphan reattached); `root` itself has the parent `Surface`. The links come from
 //! the graph's parents and children of those components: every edge of a component the message
 //! sends is checked (its type may have changed), and no edge of one it does not send, unless
-//! its child is the message's. A removal alone adds no edge, so it re-runs nothing. Edges come in arrival order of the child, then of the
-//! parent; per edge, the child's `allowedParents` is checked before the parent's
+//! its child is the message's. A removal sends no component and adds no edge, so the check finds
+//! nothing to refuse there; `remove_component` still runs it, as `update_components` does, so a
+//! later source of new edges is checked without a second call site. Edges come in arrival order
+//! of the child, then of the parent; per edge, the child's `allowedParents` is checked before the parent's
 //! `allowedChildren`. The first refusal is the error.
 
 use std::collections::{BTreeMap, HashMap};
@@ -27,8 +29,6 @@ const SURFACE: &str = "Surface";
 /// A component's type name and its definition, `None` when its catalog lacks the type.
 type Kind<'a> = (&'a str, Option<&'a ComponentDef>);
 
-// MVP: t-1689. Composition runs only when a components message is processed; a later mutation
-// that changes a reachable component's type without touching its edges must re-run it.
 /// Checks the composition constraints of the edges `view` gains from its message.
 ///
 /// A component whose catalog lacks its type (accepted by `allow_unknown_elements`) is checked

@@ -15,6 +15,7 @@ mod limits;
 mod nodes;
 mod outcome;
 mod reactive;
+mod remove;
 mod reports;
 mod resolve;
 mod rpc;

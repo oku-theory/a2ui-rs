@@ -16,6 +16,8 @@ pub(crate) enum ProcessFailure {
     SurfaceExists { id: Quoted },
     /// An update for a surface that does not exist.
     SurfaceNotFound { id: Quoted },
+    /// A removal naming a component the surface does not hold.
+    ComponentNotFound { id: Quoted },
     /// An action that cannot be read, such as an event with no name.
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
@@ -131,6 +133,7 @@ impl ProcessFailure {
             | Self::NoDefaultCatalog { .. } => Category::Catalog,
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
+            | Self::ComponentNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => Category::Integrity,
@@ -159,6 +162,7 @@ impl ProcessFailure {
             }
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
+            | Self::ComponentNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => ErrorCode::IntegrityError,
@@ -188,6 +192,9 @@ impl fmt::Display for ProcessFailure {
             Self::CatalogNotFound { id } => write!(f, "Catalog not found: {id}"),
             Self::SurfaceExists { id } => write!(f, "Surface '{id}' already exists"),
             Self::SurfaceNotFound { id } => write!(f, "Surface not found for message: {id}"),
+            Self::ComponentNotFound { id } => {
+                write!(f, "Component '{id}' not found on the surface")
+            }
             Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::InvalidCallIdPrefix => f.write_str(
                 "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
