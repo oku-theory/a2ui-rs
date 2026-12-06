@@ -30,8 +30,8 @@ impl MessageProcessor {
     ///
     /// An event resolves its `userMessage`, then each `context` entry in document order (the
     /// order the JSON object lists them in), one at a time: an entry that calls the agent holds
-    /// back the next. Every call is imperative, so none is shared or reused; two identical calls send two
-    /// requests. Once every entry resolved, `outbound` holds the action message. A function call
+    /// back the next. Every call is imperative, so none is shared or reused; two identical calls
+    /// send two requests. Once every entry resolved, `outbound` holds the action message. A function call
     /// runs its call and drops a local result; an agent's call sends `callAgentFunction` and the
     /// run ends on the answer.
     ///
@@ -39,8 +39,8 @@ impl MessageProcessor {
     /// nodes that read it. The node changes that causes stay queued for the next drain
     /// ([`MessageProcessor::take_changes`]), not in `Outcome::changes`; a refresh that is refused
     /// (a node limit, a template error) undoes its write and fails the step. The writes before it
-    /// stay, those after it are not applied. Data paths written this way are never reported. A step that fails
-    /// stops the run, which reports once and sends nothing more; the writes of earlier steps stay,
+    /// stay, those after it are not applied. Data paths written this way are never reported. A step that
+    /// fails stops the run, which reports once and sends nothing more; the writes of earlier steps stay,
     /// and so do those of the failing step's calls that completed (a function that fails drops
     /// its own).
     /// A local function that fails is an `EXECUTION_ERROR` carrying the surface id; a call to

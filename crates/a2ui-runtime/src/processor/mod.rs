@@ -27,7 +27,7 @@ pub(crate) mod test_support;
 mod topology;
 mod write;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -72,9 +72,13 @@ pub struct MessageProcessor {
     /// Whether surfaces resolve to node trees.
     with_nodes: bool,
     trees: BTreeMap<String, NodeTree>,
+    /// The surfaces whose tree the host disposed: they resolve no tree until deleted.
+    disposed: BTreeSet<String>,
     node_ids: NodeIds,
     /// What changed since the host last took the changes.
     changes: ChangeSet,
+    /// What the applied messages of a failed batch produced, for the next outcome to deliver.
+    unsent: Outcome,
 }
 
 impl MessageProcessor {
@@ -96,8 +100,10 @@ impl MessageProcessor {
             actions: Vec::new(),
             with_nodes: false,
             trees: BTreeMap::new(),
+            disposed: BTreeSet::new(),
             node_ids: NodeIds::default(),
             changes: ChangeSet::default(),
+            unsent: Outcome::default(),
         }
     }
 
@@ -229,9 +235,21 @@ impl MessageProcessor {
         rules: ValidationRules,
         user_activation: bool,
     ) -> Result<Outcome, Error> {
-        let mut outcome = self.apply(message, rules, user_activation)?;
-        outcome.changes = self.take_changes();
-        Ok(outcome)
+        let outcome = self.apply(message, rules, user_activation)?;
+        Ok(self.deliver(outcome))
+    }
+
+    /// `outcome` after what a failed batch left unsent, with the queued changes drained into it.
+    fn deliver(&mut self, outcome: Outcome) -> Outcome {
+        let mut delivered = std::mem::take(&mut self.unsent);
+        delivered.merge(outcome);
+        delivered.changes = self.take_changes();
+        delivered
+    }
+
+    /// Whether surface `id` resolves a tree: nodes are on and the host has not disposed it.
+    fn resolves(&self, id: &str) -> bool {
+        self.with_nodes && !self.disposed.contains(id)
     }
 
     /// Applies one message, its components checked under `rules`.
@@ -265,6 +283,7 @@ impl MessageProcessor {
             self.changes.deleted_surfaces.push(id.to_owned());
         }
         self.drop_tree(id);
+        self.disposed.remove(id);
         let outcome = self.cancel_surface_calls(id);
         self.calls.forget_surface(id);
         outcome
@@ -280,8 +299,9 @@ impl MessageProcessor {
     ///
     /// A validation error when `batch` has neither shape; else the first message's error, with
     /// its [`Error::message_index`]. Earlier messages stay applied; later ones are never read.
-    /// An `Err` carries no [`Outcome`]: what the earlier messages produced is dropped with it, but
-    /// their changes stay queued for [`MessageProcessor::take_changes`] and the next `Ok`.
+    /// An `Err` carries no [`Outcome`]: what the earlier messages produced stays with the
+    /// processor, their changes queued for [`MessageProcessor::take_changes`], their calls to the
+    /// agent, settled calls and errors for the next `Ok` outcome of a `handle` or `handle_batch`.
     pub fn handle_batch(&mut self, batch: &Value) -> Result<Outcome, Error> {
         self.handle_batch_with(batch, self.rules)
     }
@@ -299,13 +319,19 @@ impl MessageProcessor {
         let limits = self.limits;
         let mut outcome = Outcome::default();
         for (index, message) in AgentMessage::batch(batch, &limits)?.enumerate() {
-            outcome.merge(
-                self.apply(&message?, rules, false)
-                    .map_err(|error| error.at_message(index))?,
-            );
+            let applied = message.and_then(|message| {
+                self.apply(&message, rules, false)
+                    .map_err(|error| error.at_message(index))
+            });
+            match applied {
+                Ok(applied) => outcome.merge(applied),
+                Err(error) => {
+                    self.unsent.merge(outcome);
+                    return Err(error);
+                }
+            }
         }
-        outcome.changes.merge(self.take_changes());
-        Ok(outcome)
+        Ok(self.deliver(outcome))
     }
 
     /// The surface whose id is `id`, if the processor holds it.
@@ -439,7 +465,7 @@ impl MessageProcessor {
         let view = surface.view(&staged);
         let delta = topology::stage(&view, &self.catalogs, rules)?;
         composition::check(&view, &delta, &self.catalogs)?;
-        let prepared = if self.with_nodes {
+        let prepared = if self.resolves(id) {
             let touched = Touched {
                 components: staged
                     .components

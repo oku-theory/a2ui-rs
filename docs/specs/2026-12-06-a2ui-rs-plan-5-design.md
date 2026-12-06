@@ -118,8 +118,11 @@ These bind the tasks and override any earlier line of this design that disagrees
   reserves ids and a refusal burns them). `Prop::Binding` is `#[non_exhaustive]`. The per-node
   template index is a path of indices. `Watchers<K>` gains `K: Clone + Ord` bounds.
 - **Changes.** `handle_batch` leaves changes queued until the final `Ok`, so an `Err` loses
-  nothing; `ChangeSet` coalescing (one `Updated` per node per message, `Created` then `Updated`
-  kept) is defined on the type. The tree of a new surface is built, and `NodeLimit` checked, before
+  nothing, and keeps the calls, settled calls and errors of its applied messages for the next
+  `Ok`; `ChangeSet::merge` only appends, and coalescing (one `Updated` per node per refresh,
+  `Created` then `Updated` kept) lives in the delta. A write that changes nothing reports no path.
+  A disposed surface resolves no tree until `deleteSurface`. A template's node reads its array's
+  shape (`Write::changes_shape`), so a write below an item refreshes only the item's nodes. The tree of a new surface is built, and `NodeLimit` checked, before
   the surface is inserted; `NodeLimit` is checked while expanding, not after.
 - **Budgets.** The conformance `ARCHITECTURE.md` was 50 lines including blanks; Task 0 frees 12 in
   each. Hooks in `processor/mod.rs` are one-line call sites into `nodes.rs`/`changes.rs`;

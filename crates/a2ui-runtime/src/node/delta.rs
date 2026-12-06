@@ -11,6 +11,8 @@ use crate::rpc::CallKey;
 #[derive(Debug, Default)]
 pub(crate) struct Reads {
     pub(crate) paths: Vec<Pointer>,
+    /// The arrays whose length or replacement the node reads, not what their items hold.
+    pub(crate) shapes: Vec<Pointer>,
     pub(crate) calls: Vec<CallKey>,
 }
 

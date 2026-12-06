@@ -81,11 +81,14 @@ impl MessageProcessor {
     }
 
     /// Writes `value` at `path` of surface `id`, refreshes the nodes that read what it changed
-    /// and queues the path as written.
+    /// and queues the path as written, unless the write changed nothing.
     fn apply_write(&mut self, id: &str, path: &Pointer, value: &Value) -> Result<Outcome, Error> {
         let written = self.write_data(id, path, value)?;
+        let changed = written.is_some();
         let outcome = self.refresh_written(id, path, written)?;
-        self.changes.paths.push((id.to_owned(), path.clone()));
+        if changed {
+            self.changes.paths.push((id.to_owned(), path.clone()));
+        }
         Ok(outcome)
     }
 
@@ -98,7 +101,7 @@ impl MessageProcessor {
         path: &Pointer,
         written: Option<(Option<Undo>, Write)>,
     ) -> Result<Outcome, Error> {
-        let (true, Some((undo, write))) = (self.with_nodes, written) else {
+        let (true, Some((undo, write))) = (self.resolves(id), written) else {
             return Ok(Outcome::default());
         };
         let touched = Touched {

@@ -8,16 +8,16 @@ use crate::pointer::Pointer;
 ///
 /// A processor queues every change; the `Outcome` of a `handle`, `write` or `invoke` that succeeds
 /// drains the queue into [`Outcome::changes`] (`dispatch_action` and `gesture` leave it queued),
-/// and [`MessageProcessor::take_changes`] drains it at any time. A call that fails leaves the queue for the next one, so a failed batch loses nothing its earlier
-/// messages did.
+/// and [`MessageProcessor::take_changes`] drains it at any time. A call that fails leaves the
+/// queue for the next one, so a failed batch loses nothing its earlier messages did.
 #[non_exhaustive]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChangeSet {
     /// The nodes made, destroyed and updated, in order.
     pub nodes: Vec<NodeChange>,
     /// The data paths `updateDataModel` and [`MessageProcessor::write`] wrote, each with the id of
-    /// its surface, in order. Writes made by actions are not reported, though the nodes that read them
-    /// are: expect a node update without its path.
+    /// its surface, in order, unless the write changed nothing. Writes made by actions are not
+    /// reported, though the nodes that read them are: expect a node update without its path.
     pub paths: Vec<(String, Pointer)>,
     /// The surfaces a `createSurface` made, in order.
     pub created_surfaces: Vec<String>,
@@ -64,7 +64,7 @@ pub enum NodeChange {
     },
     /// A node that stays differs from what it was.
     ///
-    /// A message reports a node once, and not when it created the node.
+    /// Each refresh reports a node once, and not when it created the node.
     Updated {
         /// The surface of the node.
         surface: String,
@@ -87,12 +87,16 @@ impl MessageProcessor {
 
     /// Destroys the tree of surface `surface`; the surface and its data model stay.
     ///
+    /// The surface resolves no tree again: a later message still updates its components and data
+    /// but builds no node and sends no call for them, until `deleteSurface` removes it.
+    ///
     /// Each node is destroyed once: a surface with no tree, or one already disposed, changes
     /// nothing. The outcome holds every change queued so far, not only this surface's
     /// `Destroyed` entries: it also delivers what an earlier failed batch left queued. Pending
     /// calls of the surface are not cancelled; that stays with the caller.
     pub fn dispose_surface(&mut self, surface: &str) -> Outcome {
         self.drop_tree(surface);
+        self.disposed.insert(surface.to_owned());
         Outcome {
             changes: self.take_changes(),
             ..Outcome::default()

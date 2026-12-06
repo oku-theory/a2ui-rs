@@ -14,7 +14,8 @@ impl MessageProcessor {
     /// component, in the scope the node was resolved in: its data path as the base, and the
     /// position of its template item as the index `@index` reads. `options` is the renderer's
     /// metadata envelope, `{"extensions": {...}}`; its extensions are reported as the action's
-    /// `metadata.extensions`. `None`, an envelope without extensions and empty extensions report no metadata.
+    /// `metadata.extensions`. `None`, an envelope without extensions and empty extensions
+    /// report no metadata.
     ///
     /// Unlike `dispatch_action`, a call that succeeds drains the queued changes into
     /// `Outcome::changes`, the node updates the action's writes caused among them. Changes an

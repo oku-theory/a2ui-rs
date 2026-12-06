@@ -267,6 +267,7 @@ fn a_refresh_the_tree_refuses_after_the_answer_reports_and_keeps_the_nodes() {
         .unwrap();
 
     assert_that!(outcome.errors.len()).is_equal_to(1);
+    assert_that!(outcome.errors[0].surface_id()).is_equal_to(Some("s"));
     assert_that!(outcome.settled.len()).is_equal_to(1);
     assert_that!(text(&processor)).is_equal_to(null_text());
 }

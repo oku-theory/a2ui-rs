@@ -19,6 +19,8 @@ pub(crate) struct NodeTree {
     by_component: BTreeMap<String, BTreeSet<NodeId>>,
     /// The data paths nodes read, to find the nodes a write touches.
     reads: Watchers<NodeId>,
+    /// The arrays nodes read the shape of: a template's node reads its array's length.
+    shapes: Watchers<NodeId>,
     /// The nodes waiting on, or holding the answer of, each call to the agent.
     calls: BTreeMap<CallKey, BTreeSet<NodeId>>,
     /// The calls each node asked for, to drop them when the node is refreshed.
@@ -71,7 +73,12 @@ impl NodeTree {
 
     /// The nodes that read a path `write` changed, in registration order.
     pub(crate) fn notified(&self, write: &Write, model: &DataModel) -> Vec<NodeId> {
-        self.reads.notified(write, model)
+        let mut found = self.reads.notified(write, model);
+        found.extend(
+            self.shapes
+                .notified_where(write, |array| write.changes_shape(array, model)),
+        );
+        found
     }
 
     /// The nodes that asked for `call`.
@@ -98,7 +105,7 @@ impl NodeTree {
             );
             debug_assert!(
                 node.children().into_iter().all(|child| child > id),
-                "a child's id is lower than its parent's, which the refresh order relies on"
+                "a child's id is greater than its parent's, which the refresh order relies on"
             );
             self.forget_reads(id);
             for child in node.children() {
@@ -119,6 +126,9 @@ impl NodeTree {
         for path in reads.paths {
             self.reads.watch(node, path);
         }
+        for array in reads.shapes {
+            self.shapes.watch(node, array);
+        }
         for call in &reads.calls {
             self.calls.entry(call.clone()).or_default().insert(node);
         }
@@ -130,6 +140,7 @@ impl NodeTree {
     /// Drops what `node` read, which it is about to read again or is gone.
     fn forget_reads(&mut self, node: NodeId) {
         self.reads.unwatch(&node);
+        self.shapes.unwatch(&node);
         for call in self.asked.remove(&node).into_iter().flatten() {
             if let Some(waiting) = self.calls.get_mut(&call) {
                 waiting.remove(&node);

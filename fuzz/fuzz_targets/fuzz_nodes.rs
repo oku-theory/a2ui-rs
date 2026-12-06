@@ -5,7 +5,10 @@
 //! each one the tree of every surface must be what its surface says (`a2ui_fuzz::node_tree`:
 //! every child held, no node twice, state matching the components, a root node when there is a
 //! root). Two processors take the input in lockstep and must give the same errors and trees at
-//! every message. A panic or a hang is the finding.
+//! every message, which finds nondeterminism only. A stale prop after an incremental refresh is
+//! not seen here: `processor/fresh_tests.rs` compares a refreshed tree with one built anew, on
+//! fixed scenarios. Only `handle` is driven; `write`, `invoke` and settlement are not. A panic or
+//! a hang is the finding.
 
 #![no_main]
 

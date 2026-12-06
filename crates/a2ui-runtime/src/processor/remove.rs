@@ -9,12 +9,13 @@ impl MessageProcessor {
     /// Removes component `id` from surface `surface`, as a model-level mutation the agent
     /// protocol has no message for.
     ///
-    /// The surface must stay valid under this processor's [`ValidationRules`](crate::ValidationRules)
-    /// (Decisions 71-73): strict rules refuse a removal that leaves a dangling reference or, with other components
-    /// remaining, no `root` (removing the last component is accepted), and relaxed rules accept
-    /// it. A removal adds no edge, so the composition check has nothing to refuse today. A parent that listed the
-    /// component keeps a placeholder node for it; removing `root` leaves no root node. The outcome
-    /// drains the queued changes, as [`MessageProcessor::handle`] does.
+    /// The surface must stay valid under this processor's
+    /// [`ValidationRules`](crate::ValidationRules) (Decisions 71-73): strict rules refuse a
+    /// removal that leaves a dangling reference or, with other components remaining, no `root`
+    /// (removing the last component is accepted), and relaxed rules accept it. A removal adds no
+    /// edge, so the composition check has nothing to refuse today. A parent that listed the
+    /// component keeps a placeholder node for it; removing `root` leaves no root node. The
+    /// outcome drains the queued changes, as [`MessageProcessor::handle`] does.
     ///
     /// # Errors
     ///
@@ -47,7 +48,7 @@ impl MessageProcessor {
         let view = surface.view(&staged);
         let delta = topology::stage(&view, &self.catalogs, rules)?;
         composition::check(&view, &delta, &self.catalogs)?;
-        let prepared = if self.with_nodes {
+        let prepared = if self.resolves(surface_id) {
             let touched = Touched {
                 components: vec![id],
                 nodes: Vec::new(),

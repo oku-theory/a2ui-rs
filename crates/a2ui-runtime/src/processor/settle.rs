@@ -154,8 +154,8 @@ impl MessageProcessor {
     /// again. The answer is final, so a refresh the tree refuses (a template the answer makes
     /// unparsable, the node limit) cannot undo it: the error joins the outcome and the nodes keep
     /// their last props. A call that ends without an answer (timeout, cancellation) caches
-    /// nothing and refreshes no node: reading it again would send it anew at once, so the nodes stay
-    /// pending and the change set holds no `Updated` for them until another write reads them.
+    /// nothing and refreshes no node: reading it again would send it anew at once, so the nodes
+    /// stay pending and the change set holds no `Updated` for them until another write reads them.
     fn refresh_settled(&mut self, surface: &str, key: &CallKey, outcome: &mut Outcome) {
         let nodes = match self.trees.get(surface) {
             Some(tree) if self.with_nodes => tree.waiting_on(key),
@@ -170,7 +170,7 @@ impl MessageProcessor {
         };
         match self.prepare_nodes(Source::Stored(surface), None, &touched, Pass::Again) {
             Ok(prepared) => outcome.merge(self.commit_nodes(surface, prepared)),
-            Err(error) => outcome.errors.push(error),
+            Err(error) => outcome.errors.push(error.with_surface(surface)),
         }
     }
 

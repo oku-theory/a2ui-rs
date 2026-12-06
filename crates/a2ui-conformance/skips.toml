@@ -7,14 +7,14 @@ accessibility_check = "framework adapter suite: run by a2ui-leptos in the browse
 [cases]
 cyclic_component_reference_same_scope = """\
   upstream conflict (Decision 72): runs on the v0.9.1 catalog and expects an IntegrityError for a \
-  component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
+  component cycle, which the guide makes a RecursionError (the recursion tests pin it); no derived copy"""
 test_agent_routing_non_json_argument_fails_locally = """\
   no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \
   case cannot reach the runtime as written"""
 test_batch_atomic_rollback_on_candidate_topology_cycle = """\
   upstream conflict (Decision 72): expects IntegrityError (rendererError RECURSION_LIMIT_EXCEEDED) \
   for a component cycle; the guide and error_responses.yaml make it a RecursionError; the guide \
-  wins, Task 3's rollback test pins it"""
+  wins, the rollback test of the topology cycle pins it"""
 test_error_response_create_surface_incompatible_catalog_version = """\
   v0.9 catalogs: its v0.9 basic catalog is not vendored; a2ui-rs implements v1.0 only"""
 test_evaluate_function_v10_catalog_of_other_protocol_version_errors = """\

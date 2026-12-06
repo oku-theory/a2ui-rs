@@ -114,6 +114,20 @@ where
         Ok(node_id)
     }
 
+    /// Whether the unknown type `kind` of component `id` is reported now.
+    ///
+    /// It is when neither this refresh nor a node the tree holds already stands for `id` as an
+    /// unknown type: a template growing, or a component sent again, reports nothing new.
+    fn first_unknown(&mut self, id: &str, kind: Option<&str>) -> bool {
+        let held = self.base.of_component(id).any(|node| {
+            !self.delta.destroyed.contains(&node)
+                && self.base.node(node).is_some_and(|held| {
+                    held.state == NodeState::UnknownType && held.kind.as_deref() == kind
+                })
+        });
+        !held && self.reported.insert(id.to_owned())
+    }
+
     /// Gives `node` the type and props of `component`.
     pub(super) fn fill(
         &mut self,
@@ -133,7 +147,7 @@ where
         node.metadata = component.get("metadata").cloned();
         let Some(def) = kind.and_then(|kind| catalog.component(kind)) else {
             node.state = NodeState::UnknownType;
-            if self.reported.insert(node.component_id.clone()) {
+            if self.first_unknown(&node.component_id, kind) {
                 let failure = ProcessFailure::UnknownComponentType {
                     id: (&node.component_id).into(),
                     kind: kind.unwrap_or_default().into(),

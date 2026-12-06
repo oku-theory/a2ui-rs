@@ -11,10 +11,10 @@ use crate::pointer::Pointer;
 /// path's ancestors by lookup, those of its descendants by one range, never by scanning them all.
 #[derive(Debug, Clone)]
 pub struct Watchers<K> {
-    /// The observers at each watched pointer, as `(registration number, key)` in that order.
-    by_path: BTreeMap<Pointer, Vec<(u64, K)>>,
-    /// The pointers each key watches, to find its entries in `by_path`.
-    by_key: BTreeMap<K, Vec<Pointer>>,
+    /// The observers at each watched pointer, by registration number.
+    by_path: BTreeMap<Pointer, BTreeMap<u64, K>>,
+    /// The pointers each key watches, with the registration number of each entry in `by_path`.
+    by_key: BTreeMap<K, Vec<(Pointer, u64)>>,
     next: u64,
 }
 
@@ -35,8 +35,8 @@ impl<K: Clone + Ord> Watchers<K> {
         self.by_key
             .entry(key.clone())
             .or_default()
-            .push(path.clone());
-        self.by_path.entry(path).or_default().push((self.next, key));
+            .push((path.clone(), self.next));
+        self.by_path.entry(path).or_default().insert(self.next, key);
     }
 
     /// Removes every observer registered under `key`; an unknown key changes nothing.
@@ -44,9 +44,9 @@ impl<K: Clone + Ord> Watchers<K> {
         let Some(paths) = self.by_key.remove(key) else {
             return;
         };
-        for path in paths {
+        for (path, seq) in paths {
             if let Some(entries) = self.by_path.get_mut(&path) {
-                entries.retain(|(_, held)| held != key);
+                entries.remove(&seq);
                 if entries.is_empty() {
                     self.by_path.remove(&path);
                 }
@@ -63,9 +63,17 @@ impl<K: Clone + Ord> Watchers<K> {
 
     /// The keys whose watched value `write` changed, one per observer, in order.
     pub fn notified(&self, write: &Write, model: &DataModel) -> Vec<K> {
+        self.notified_where(write, |path| write.changes(path, model))
+    }
+
+    /// The keys whose watched pointer satisfies `changed` for `write`, in registration order.
+    ///
+    /// Only observers a write at its path can touch are asked: those of its ancestors, of itself
+    /// and of its descendants.
+    pub fn notified_where(&self, write: &Write, changed: impl Fn(&Pointer) -> bool) -> Vec<K> {
         self.matching(write.path())
             .into_iter()
-            .filter(|(_, path, _)| write.changes(path, model))
+            .filter(|(_, path, _)| changed(path))
             .map(|(_, _, key)| key.clone())
             .collect()
     }

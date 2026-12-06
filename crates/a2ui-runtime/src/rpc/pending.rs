@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::{CallFailure, CallKey};
+use super::{CallFailure, CallKey, Recorder};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{AgentRequest, Mode, Routed, Router};
 use crate::message::RendererMessage;
@@ -28,7 +28,7 @@ struct Flight {
 /// settled answer; imperative calls (actions) never do.
 #[derive(Debug)]
 pub(crate) struct PendingCalls {
-    max_pending: usize,
+    pub(super) max_pending: usize,
     prefix: String,
     routing: bool,
     disposed: bool,
@@ -36,9 +36,9 @@ pub(crate) struct PendingCalls {
     now_ms: u64,
     counter: u64,
     in_flight: BTreeMap<String, Flight>,
-    shared: BTreeMap<(String, CallKey), String>,
+    pub(super) shared: BTreeMap<(String, CallKey), String>,
     /// Settled answers, each with the order it settled in.
-    cache: BTreeMap<(String, CallKey), (u64, Result<Value, CallFailure>)>,
+    pub(super) cache: BTreeMap<(String, CallKey), (u64, Result<Value, CallFailure>)>,
     settled: u64,
 }
 
@@ -163,12 +163,7 @@ impl PendingCalls {
     /// It answers as [`PendingCalls::router`] would, `Pending` for a call it records, and does
     /// not touch the cache or the calls in flight; [`PendingCalls::send`] sends what it recorded.
     pub(crate) fn recorder<'a>(&'a self, surface: &'a str) -> Recorder<'a> {
-        Recorder {
-            calls: self,
-            surface,
-            wanted: Vec::new(),
-            keeping: false,
-        }
+        Recorder::new(self, surface)
     }
 
     /// The key of the shared call in flight under `id`; `None` for an imperative call or an id no
@@ -314,6 +309,11 @@ impl PendingCalls {
             self.in_flight.remove(id);
         }
         ended
+    }
+
+    /// Whether `recorded` more calls would not fit past the calls in flight.
+    pub(super) fn is_full(&self, recorded: usize) -> bool {
+        self.in_flight.len() + recorded >= self.max_pending
     }
 
     /// How many calls wait for an answer.
@@ -472,81 +472,6 @@ impl Router for SurfaceRouter<'_> {
             return Routed::Pending;
         }
         self.send(request, Some(slot.1))
-    }
-}
-
-/// The [`Router`] of one surface that records the calls it would send, changing nothing.
-///
-/// A recorded call counts against the cap on calls in flight, and one wanted twice is recorded
-/// once, so what [`PendingCalls::send`] sends later is what a real router would have sent.
-///
-/// It treats every call as [`Mode::Reactive`], ignoring the mode it is given: [`SurfaceRouter`]
-/// sends an imperative call uncached and unshared, so a caller that asks for one here would see
-/// it deduplicated. Node bindings only ever ask reactively.
-pub(crate) struct Recorder<'a> {
-    calls: &'a PendingCalls,
-    surface: &'a str,
-    wanted: Vec<(CallKey, AgentRequest)>,
-    /// Whether a cached failure stays the answer, as on a re-read binding, not a call to send again.
-    keeping: bool,
-}
-
-impl Recorder<'_> {
-    /// This recorder answering a cached failure with that failure, already reported.
-    pub(crate) fn keeping_failures(self) -> Self {
-        Self {
-            keeping: true,
-            ..self
-        }
-    }
-
-    /// The calls recorded so far, in the order they were asked for.
-    pub(crate) fn into_wanted(self) -> Vec<(CallKey, AgentRequest)> {
-        self.wanted
-    }
-}
-
-impl Router for Recorder<'_> {
-    fn agent_call(&mut self, request: AgentRequest, _: Mode) -> Routed {
-        if let Some(failure) = self.calls.unavailable() {
-            let naming = CallFailure::new(
-                failure.code(),
-                &format!("{} for function '{}'", failure.message(), request.name),
-            );
-            return Routed::Failed {
-                error: naming.error(),
-                reported: false,
-            };
-        }
-        let key = CallKey::of(&request);
-        let slot = (self.surface.to_owned(), key.clone());
-        // A cached failure is dropped when the call is sent, so it counts as no answer here.
-        match self.calls.cache.get(&slot) {
-            Some((_, Ok(value))) => return Routed::Value(value.clone()),
-            Some((_, Err(failure))) if self.keeping => {
-                return Routed::Failed {
-                    error: failure.error(),
-                    reported: true,
-                };
-            }
-            Some((_, Err(_))) | None => {}
-        }
-        if self.calls.shared.contains_key(&slot) || self.wanted.iter().any(|(held, _)| *held == key)
-        {
-            return Routed::Pending;
-        }
-        if self.calls.in_flight.len() + self.wanted.len() >= self.calls.max_pending {
-            return Routed::Failed {
-                error: ProcessFailure::StateLimit {
-                    what: "pending calls",
-                    limit: self.calls.max_pending,
-                }
-                .into(),
-                reported: false,
-            };
-        }
-        self.wanted.push((key, request));
-        Routed::Pending
     }
 }
 

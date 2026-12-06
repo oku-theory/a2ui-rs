@@ -252,6 +252,17 @@ impl Write {
         self.before.as_ref()
     }
 
+    /// Whether this write can change the length of the array at `array`, or replace it.
+    ///
+    /// A write deeper than an item of the array (`/rows/3/name` for `/rows`) cannot: the items
+    /// keep their positions. A write at an item, at the array or above it can, and is judged as
+    /// [`Write::changes`] judges it.
+    pub fn changes_shape(&self, array: &Pointer, model: &DataModel) -> bool {
+        let depth = self.path.segments().len();
+        let beyond_items = self.path.starts_with(array) && depth > array.segments().len() + 1;
+        !beyond_items && self.changes(array, model)
+    }
+
     /// Whether the value at `watched` differs before and after this write.
     pub fn changes(&self, watched: &Pointer, model: &DataModel) -> bool {
         if watched.starts_with(&self.path) {

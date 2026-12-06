@@ -179,17 +179,14 @@ fn write_past_the_data_model_limit_is_refused_and_changes_nothing() {
 }
 
 #[test]
-fn write_of_the_same_value_changes_no_node_and_still_reports_its_path() {
+fn write_of_the_same_value_changes_no_node_and_reports_no_path() {
     let mut processor = people();
     let items = children_of(&processor);
     let outcome = processor
         .write("s", items[0], "text", json!("Ada"))
         .unwrap();
     assert_that!(outcome.changes.nodes).is_empty();
-    assert_that!(outcome.changes.paths).is_equal_to(vec![(
-        "s".to_owned(),
-        Pointer::parse("/people/0/name").unwrap(),
-    )]);
+    assert_that!(outcome.changes.paths).is_empty();
 }
 
 #[test]

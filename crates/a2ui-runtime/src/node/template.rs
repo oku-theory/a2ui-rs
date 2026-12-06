@@ -23,9 +23,9 @@ where
     /// as its data scope and its position in its items.
     ///
     /// A path that names no array, or a template that lacks a part (the catalog's schema refuses
-    /// one), expands to nothing. The node reads the array's path, so it is refreshed when the
-    /// array's length or items change. A write to one item refreshes this node too, though it
-    /// then comes out unchanged and reports nothing.
+    /// one), expands to nothing. The node reads the array's shape, so it is refreshed when the
+    /// array grows, shrinks or is replaced, or an item is written whole. A write below an item
+    /// leaves it to the nodes of the item: refreshing this one would cost a pass over every item.
     ///
     /// # Errors
     ///
@@ -48,7 +48,7 @@ where
             Some(Value::Array(items)) => items.len(),
             _ => 0,
         };
-        reads.paths.push(array.clone());
+        reads.shapes.push(array.clone());
         let mut nodes = Vec::with_capacity(length);
         for position in 0..length {
             let item = array.join(&Pointer::parse_relative(&position.to_string())?);
