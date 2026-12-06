@@ -83,25 +83,37 @@ impl MessageProcessor {
     /// and queues the path as written.
     fn apply_write(&mut self, id: &str, path: &Pointer, value: &Value) -> Result<Outcome, Error> {
         let written = self.write_data(id, path, value)?;
-        let mut outcome = Outcome::default();
-        if let (true, Some((undo, write))) = (self.with_nodes, written) {
-            let touched = Touched {
-                components: Vec::new(),
-                nodes: match (self.trees.get(id), self.surfaces.get(id)) {
-                    (Some(tree), Some(surface)) => tree.notified(&write, surface.data_model()),
-                    _ => Vec::new(),
-                },
-            };
-            match self.prepare_nodes(Source::Stored(id), None, &touched) {
-                Ok(prepared) => outcome = self.commit_nodes(id, prepared),
-                Err(error) => {
-                    self.restore(id, path, undo, &write);
-                    return Err(error);
-                }
-            }
-        }
+        let outcome = self.refresh_written(id, path, written)?;
         self.changes.paths.push((id.to_owned(), path.clone()));
         Ok(outcome)
+    }
+
+    /// Refreshes the nodes of surface `id` that read what the write `written` changed.
+    ///
+    /// A refresh that fails puts the data model back as it was and gives the error.
+    pub(super) fn refresh_written(
+        &mut self,
+        id: &str,
+        path: &Pointer,
+        written: Option<(Option<Undo>, Write)>,
+    ) -> Result<Outcome, Error> {
+        let (true, Some((undo, write))) = (self.with_nodes, written) else {
+            return Ok(Outcome::default());
+        };
+        let touched = Touched {
+            components: Vec::new(),
+            nodes: match (self.trees.get(id), self.surfaces.get(id)) {
+                (Some(tree), Some(surface)) => tree.notified(&write, surface.data_model()),
+                _ => Vec::new(),
+            },
+        };
+        match self.prepare_nodes(Source::Stored(id), None, &touched) {
+            Ok(prepared) => Ok(self.commit_nodes(id, prepared)),
+            Err(error) => {
+                self.restore(id, path, undo, &write);
+                Err(error)
+            }
+        }
     }
 
     /// Puts the data model back as it was before a write the node refresh refused.

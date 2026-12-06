@@ -165,3 +165,129 @@ fn invoke_in_a_nested_template_reads_the_innermost_index() {
     let outcome = invoke(&mut processor, cells[0], None);
     assert_that!(actions(&outcome)[0]["context"].clone()).is_equal_to(json!({"at": 0}));
 }
+
+#[test]
+fn invoke_refreshes_the_nodes_that_read_what_the_action_wrote() {
+    let mut processor = built(
+        json!([{"id": "root", "component": "Column", "children": ["b", "t"]},
+               {"id": "b", "component": "Button", "action": {"functionCall": {
+                   "@call": "store", "args": {"path": "/name", "value": "Grace"}}}},
+               {"id": "t", "component": "Text", "text": {"@path": "/name"}}]),
+        json!({"name": "Ada"}),
+    );
+    let kids = match root_of(&processor).prop("children") {
+        Some(Prop::Nodes(ids)) => ids.clone(),
+        other => panic!("no children: {other:?}"),
+    };
+    let outcome = invoke(&mut processor, kids[0], None);
+    assert_that!(outcome.errors).is_empty();
+    assert_that!(outcome.changes.nodes.len()).is_equal_to(1);
+    match &outcome.changes.nodes[0] {
+        crate::NodeChange::Updated { node, props, .. } => {
+            assert_that!(*node).is_equal_to(kids[1]);
+            assert_that!(props.iter().map(String::as_str).collect::<Vec<_>>())
+                .is_equal_to(vec!["text"]);
+        }
+        other => panic!("not an update: {other:?}"),
+    }
+    assert_that!(processor.take_changes()).is_equal_to(crate::ChangeSet::default());
+    assert_that!(outcome.changes.paths).is_empty();
+    assert_that!(outcome.outbound).is_empty();
+}
+
+/// A button `b` running `action`, above the text `t` that reads `/name`.
+fn reader(action: Value) -> MessageProcessor {
+    built(
+        json!([{"id": "root", "component": "Column", "children": ["b", "t"]},
+               {"id": "b", "component": "Button", "action": {"functionCall": action}},
+               {"id": "t", "component": "Text", "text": {"@path": "/name"}}]),
+        json!({"name": "Ada"}),
+    )
+}
+
+fn buttons_and_text(processor: &MessageProcessor) -> Vec<NodeId> {
+    match root_of(processor).prop("children") {
+        Some(Prop::Nodes(ids)) => ids.clone(),
+        other => panic!("no children: {other:?}"),
+    }
+}
+
+fn store(value: &str) -> Value {
+    json!({"@call": "store", "args": {"path": "/name", "value": value}})
+}
+
+fn updated(outcome: &Outcome, text: NodeId) {
+    assert_that!(outcome.changes.nodes.len()).is_equal_to(1);
+    match &outcome.changes.nodes[0] {
+        crate::NodeChange::Updated { node, .. } => assert_that!(*node).is_equal_to(text),
+        other => panic!("not an update: {other:?}"),
+    }
+}
+
+#[test]
+fn invoke_refreshes_the_readers_of_the_writes_a_failed_step_keeps() {
+    let step = json!({"@call": "same", "args": {"value": [store("Grace"), {"@call": "boom"}]}});
+    let mut processor = reader(step);
+    let kids = buttons_and_text(&processor);
+
+    let outcome = invoke(&mut processor, kids[0], None);
+
+    assert_that!(outcome.errors).has_length(1);
+    assert_that!(outcome.errors[0].code()).is_equal_to(crate::ErrorCode::ExecutionError);
+    updated(&outcome, kids[1]);
+}
+
+#[test]
+fn invoke_refreshes_the_readers_of_the_writes_a_failed_wake_keeps() {
+    let step = json!({"@call": "same", "args": {"value": [store("Grace"), {"@call": "ask"}]}});
+    let mut processor = reader(step);
+    let kids = buttons_and_text(&processor);
+
+    let waiting = invoke(&mut processor, kids[0], None);
+    let asked = crate::processor::host_support::sent(&waiting);
+    let id = asked[0]["callAgentFunction"]["functionCallId"]
+        .as_str()
+        .expect("a call id")
+        .to_owned();
+    let failed = processor
+        .handle(&crate::processor::host_support::failure(
+            &id,
+            "EXECUTION_ERROR",
+            "down",
+        ))
+        .unwrap();
+
+    assert_that!(failed.errors).has_length(1);
+    // The answer went through `handle`, which drains the refresh the kept write caused.
+    updated(&failed, kids[1]);
+    assert_that!(failed.changes.paths).is_empty();
+}
+
+#[test]
+fn invoke_undoes_a_write_whose_refresh_is_refused_and_fails_the_step() {
+    let mut processor = processor(true).with_state_limits(StateLimits::default().with_max_nodes(5));
+    processor
+        .handle(&create(
+            json!([{"id": "root", "component": "Column", "children": ["b", "a", "list"]},
+                   {"id": "b", "component": "Button", "action": {"functionCall": {
+                       "@call": "store", "args": {"path": "/xs",
+                           "value": [{"n": "a"}, {"n": "b"}]}}}},
+                   {"id": "a", "component": "Text", "text": {"@path": "/xs"}},
+                   {"id": "list", "component": "Column",
+                    "children": {"path": "/xs", "componentId": "t"}},
+                   {"id": "t", "component": "Text", "text": {"@path": "n"}}]),
+            json!({"xs": [{"n": "a"}]}),
+        ))
+        .unwrap();
+    let kids = buttons_and_text(&processor);
+
+    let outcome = invoke(&mut processor, kids[0], None);
+
+    assert_that!(outcome.errors).has_length(1);
+    assert_that!(outcome.errors[0].to_string()).contains("limit");
+    let model = processor.surface("s").unwrap().data_model();
+    let xs = Pointer::parse("/xs").unwrap();
+    assert_that!(model.get(&xs).cloned()).is_equal_to(Some(json!([{"n": "a"}])));
+    assert_that!(outcome.changes.nodes).is_empty();
+    assert_that!(processor.take_changes()).is_equal_to(crate::ChangeSet::default());
+}

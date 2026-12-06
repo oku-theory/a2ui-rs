@@ -6,9 +6,9 @@ use crate::pointer::Pointer;
 
 /// What changed on the surfaces of a processor, in the order it happened.
 ///
-/// A processor queues every change; the `Outcome` of a call that succeeds drains the queue into
-/// [`Outcome::changes`], and [`MessageProcessor::take_changes`] drains it at any time. A call
-/// that fails leaves the queue for the next one, so a failed batch loses nothing its earlier
+/// A processor queues every change; the `Outcome` of a `handle`, `write` or `invoke` that succeeds
+/// drains the queue into [`Outcome::changes`] (`dispatch_action` and `gesture` leave it queued),
+/// and [`MessageProcessor::take_changes`] drains it at any time. A call that fails leaves the queue for the next one, so a failed batch loses nothing its earlier
 /// messages did.
 #[non_exhaustive]
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -16,7 +16,8 @@ pub struct ChangeSet {
     /// The nodes made, destroyed and updated, in order.
     pub nodes: Vec<NodeChange>,
     /// The data paths `updateDataModel` and [`MessageProcessor::write`] wrote, each with the id of
-    /// its surface, in order. Writes made by actions are not reported yet.
+    /// its surface, in order. Writes made by actions are not reported, though the nodes that read them
+    /// are: expect a node update without its path.
     pub paths: Vec<(String, Pointer)>,
     /// The surfaces a `createSurface` made, in order.
     pub created_surfaces: Vec<String>,

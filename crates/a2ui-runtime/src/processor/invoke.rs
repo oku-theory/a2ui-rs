@@ -16,6 +16,10 @@ impl MessageProcessor {
     /// metadata envelope, `{"extensions": {...}}`; its extensions are reported as the action's
     /// `metadata.extensions`. `None`, an envelope without extensions and empty extensions report no metadata.
     ///
+    /// Unlike `dispatch_action`, a call that succeeds drains the queued changes into
+    /// `Outcome::changes`, the node updates the action's writes caused among them. Changes an
+    /// earlier call left queued are drained too. An `Err` leaves the queue as it was.
+    ///
     /// # Errors
     ///
     /// An `IntegrityError` when the processor holds no surface `surface` or its tree no node
@@ -53,7 +57,9 @@ impl MessageProcessor {
         {
             gesture = gesture.with_extensions(extensions);
         }
-        self.dispatch_action(surface, &component, &action, scope, gesture)
+        let mut outcome = self.dispatch_action(surface, &component, &action, scope, gesture)?;
+        outcome.changes.merge(self.take_changes());
+        Ok(outcome)
     }
 }
 

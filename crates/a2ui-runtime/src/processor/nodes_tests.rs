@@ -36,7 +36,8 @@ fn catalogs() -> CatalogSet {
         "Field": {"allOf": [{"$ref": "common_types.json#/$defs/Checkable"}],
             "properties": {"value": common("DynamicString")}},
     }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"},
-            "fmt": {"type": "object"}}}),
+            "fmt": {"type": "object"}, "store": {"type": "object"},
+            "boom": {"type": "object"}}}),
     )
     .unwrap();
     let mut set = CatalogSet::new();
@@ -55,6 +56,18 @@ fn functions(catalogs: &CatalogSet) -> FunctionRegistry {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             context.interpolate(template).map(Value::String)
+        })
+        .unwrap();
+    registry
+        .register(catalog, "store", |args, context| {
+            let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
+            context.set_data(path, args.get("value").cloned().unwrap_or(Value::Null))?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    registry
+        .register(catalog, "boom", |_, _| {
+            Err(crate::Error::function("boom", "private detail"))
         })
         .unwrap();
     registry

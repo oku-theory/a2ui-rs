@@ -318,7 +318,7 @@ Task 7 is cut in slices; slice 1 is the change queue, with no refresh yet.
   left queued (the refresh slice must not assume only this surface's `Destroyed` entries). It cancels no
   pending calls and forgets no call state (caller's job, or a later slice); `dispose()` of the whole
   processor stays call-only and destroys no tree. `paths` reports `updateDataModel` only: action writes
-  (`actions.rs`) are not reported until Task 11. `NodeTree::ids` is in ascending id order (allocation
+  (`actions.rs`) are not reported (their node refresh: slice 4). `NodeTree::ids` is in ascending id order (allocation
   order); `Created`/`Destroyed` lists follow it.
 - Remaining for Task 7: the refresh delta (`NodeTree` parent tracking, `by_component` index, matching by
   (component id, data path, occurrence), `set_undoable` candidate, record-only router mode in
@@ -346,7 +346,7 @@ Slice 2 is the refresh delta; `build` is gone, a fresh build is a refresh agains
   undone (`set_undoable` now returns `(Undo, Write)`). A deletion has no undo and cannot fail until
   templates exist (Task 8), so the undo-on-error path is untested until then.
 - Limitation: refresh uses First semantics, so a failed call is re-sent when its node is refreshed;
-  `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh no node until Task 11.
+  `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh their nodes since slice 4.
 - `Updated.metadata` and `.validation` are always false until nodes carry them (Tasks 10, 11; metadata superseded by slice 1), and no
   test pins them. The `Recorder` treats every call as reactive and ignores `Mode`. The refresh-time
   retry of a cached failure (First semantics) is tracked with Task 12 (t-2078 follow-up).
@@ -475,7 +475,7 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   `format_currency_locale_and_symbol`, `format_date_tr35_tokens`, `logical_and_or_not`,
   `pluralize_categories`, `multi_catalog_function_call_catalog_id_override`). The
   `nodes_upgrade.toml` copy of `scoped_binding_write` moved to `task = 7`.
-- Not done here: action writes (`actions.rs`) still skip the node refresh (Task 11), and the
+- Not done here: action writes (`actions.rs`) skipped the node refresh (done in slice 4), and the
   `DynamicNumber` / `DynamicStringList` coercions have no fixture yet (accepted: no task owns a
   fixture for them). `catalogId` aliasing scans component calls only (Task 11 `invoke` steps need
   it too).
@@ -581,3 +581,20 @@ Slice 3 is the harness `invoke` op (`handlers/nodes/dispatch.rs`).
 - Remaining for Task 11: the node refresh after action writes (`actions.rs` `finish_step` /
   `keep_writes`, and the wake path), after which `invoke` drains `take_changes`. No conformance
   skip depends on it.
+
+## Amendments from Task 11, slice 4 (t-2082)
+
+Slice 4 is the node refresh after action writes; it completes Task 11.
+
+- `write.rs` gains `refresh_written` (the refresh and its undo, taken out of `apply_write`);
+  `actions.rs` `finish_step` and `keep_writes` call it through `write_refreshed`, and what a refresh
+  sends or reports joins the dispatch outcome. A refresh that meets a template error restores the
+  write and fails the run's step as a failed write does.
+- `invoke` drains `take_changes` into `Outcome::changes`; `dispatch_action` and `gesture` still leave
+  the node changes queued for the next drain. A run resumed by an answer refreshes nodes through
+  the same path (`keep_writes`, `finish_step`) and `handle` drains the changes into its outcome.
+- Tests: the failed-step and failed-wake kept writes refresh their readers; a refused refresh undoes
+  the write, reports the error and queues nothing.
+- `ChangeSet::paths` still reports `updateDataModel` and `write` only (line 320 stands).
+- Test: `invoke_refreshes_the_nodes_that_read_what_the_action_wrote` (the `nodes_tests` catalog
+  gained a `store` function).

@@ -35,7 +35,11 @@ impl MessageProcessor {
     /// runs its call and drops a local result; an agent's call sends `callAgentFunction` and the
     /// run ends on the answer.
     ///
-    /// Data writes a step's functions ask for are applied once the step ends. A step that fails
+    /// Data writes a step's functions ask for are applied once the step ends, each refreshing the
+    /// nodes that read it. The node changes that causes stay queued for the next drain
+    /// ([`MessageProcessor::take_changes`]), not in `Outcome::changes`; a refresh that is refused
+    /// (a node limit, a template error) undoes its write and fails the step. The writes before it
+    /// stay, those after it are not applied. Data paths written this way are never reported. A step that fails
     /// stops the run, which reports once and sends nothing more; the writes of earlier steps stay,
     /// and so do those of the failing step's calls that completed (a function that fails drops
     /// its own).
@@ -151,10 +155,10 @@ impl MessageProcessor {
                     }
                     let held = run.take_held();
                     let surface = run.surface().to_owned();
-                    outcome.errors.extend(
-                        self.keep_writes(&surface, held)
-                            .map(|e| e.with_surface(&surface)),
-                    );
+                    let kept = self.keep_writes(&surface, held, outcome);
+                    outcome
+                        .errors
+                        .extend(kept.map(|e| e.with_surface(&surface)));
                     self.stop(&mut run, outcome);
                 }
                 _ => self.stop(&mut run, outcome),
@@ -173,7 +177,7 @@ impl MessageProcessor {
         while let Some(expr) = run.current() {
             match self.step(&mut run, &expr, &mut outcome.outbound) {
                 Stepped::Done(value, writes) => {
-                    if let Err(error) = self.finish_step(&mut run, value, writes) {
+                    if let Err(error) = self.finish_step(&mut run, value, writes, outcome) {
                         outcome.errors.push(error.with_surface(run.surface()));
                         return;
                     }
@@ -185,7 +189,7 @@ impl MessageProcessor {
                 }
                 Stepped::Failed(errors, writes) => {
                     let surface = run.surface().to_owned();
-                    let kept = self.keep_writes(&surface, writes);
+                    let kept = self.keep_writes(&surface, writes, outcome);
                     outcome.errors.extend(
                         errors
                             .into_iter()
@@ -254,27 +258,51 @@ impl MessageProcessor {
     /// Moves `run` past the step that gave `value`, then applies the step's `writes`.
     ///
     /// A value the step may not have, such as a message that is not text, fails before any write.
+    /// Each write refreshes the nodes that read it; what the refresh sends or reports joins
+    /// `outcome`.
     fn finish_step(
         &mut self,
         run: &mut ActionRun,
         value: Value,
         writes: Vec<(Pointer, Value)>,
+        outcome: &mut Outcome,
     ) -> Result<(), Error> {
         run.accept(value)?;
         for (path, written) in writes {
-            self.write_data(run.surface(), &path, &written)?;
+            outcome.merge(self.write_refreshed(run.surface(), &path, &written)?);
         }
         Ok(())
     }
 
-    /// Applies every one of `writes` to `surface` after a failed step, giving the first failure.
+    /// Writes `value` at `path` of `surface` and refreshes the nodes that read it.
+    fn write_refreshed(
+        &mut self,
+        surface: &str,
+        path: &Pointer,
+        value: &Value,
+    ) -> Result<Outcome, Error> {
+        let written = self.write_data(surface, path, value)?;
+        self.refresh_written(surface, path, written)
+    }
+
+    /// Applies `writes` to `surface` after a failed step, giving the first failure.
     ///
-    /// The calls that completed before the failure keep their effects; the run stops there.
-    fn keep_writes(&mut self, surface: &str, writes: Vec<(Pointer, Value)>) -> Option<Error> {
+    /// The calls that completed before the failure keep their effects, and the nodes that read
+    /// them are refreshed; a write whose refresh is refused is undone as a failed write is. The
+    /// run stops there.
+    fn keep_writes(
+        &mut self,
+        surface: &str,
+        writes: Vec<(Pointer, Value)>,
+        outcome: &mut Outcome,
+    ) -> Option<Error> {
         let mut first = None;
         for (path, value) in writes {
-            if let Err(error) = self.write_data(surface, &path, &value) {
-                first.get_or_insert(error);
+            match self.write_refreshed(surface, &path, &value) {
+                Ok(refreshed) => outcome.merge(refreshed),
+                Err(error) => {
+                    first.get_or_insert(error);
+                }
             }
         }
         first
