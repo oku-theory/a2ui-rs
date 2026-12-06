@@ -335,8 +335,9 @@ re-run composition).
 
 Equivalence is proven by a seeded random differential test over a small id universe against the
 whole-surface checks kept under `cfg(test)` (same error variant, ids, path and cycle ids, for every
-rule combination). The fuzz target cannot reach the oracle, so it asserts invariants instead: depths
-consistent with edges, the first offender in arrival order.
+rule combination). The fuzz target cannot reach the oracle, so the processor target (Task 13) asserts the node
+tree against the surface instead; depths consistent with edges and the first offender in arrival
+order stay with the seeded differential test.
 
 ### 12. Nested schema defaults
 

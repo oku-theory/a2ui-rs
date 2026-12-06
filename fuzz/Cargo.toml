@@ -96,3 +96,10 @@ path = "fuzz_targets/routed_evaluate.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fuzz_nodes"
+path = "fuzz_targets/fuzz_nodes.rs"
+test = false
+doc = false
+bench = false

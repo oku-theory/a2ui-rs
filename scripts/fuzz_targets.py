@@ -15,6 +15,8 @@ one message as JSON text: each message of the basic catalog's examples and one p
 routed_evaluate takes a component, then script bytes answering its routed calls.
 regex_match takes a pattern, then a value: the protocol's regex examples and patterns a
 backtracking engine takes exponential time on.
+fuzz_nodes takes messages joined by NUL: each example file's messages as one sequence, then one
+message per action.
 """
 
 import glob
@@ -39,6 +41,10 @@ TARGETS = {
     "regex_match": (20480, 1),
     # A value of the evaluator's reach (10 000 steps) and a script byte per routed call.
     "routed_evaluate": (262144, 2),
+    # A sequence of messages, each at most the 1 MiB default cap; the trees are checked after
+    # each message and the two processors run in lockstep, so a slow input is one with a slow
+    # message: the limit is 5 s for a few default-sized ones, as a sequence can hold several.
+    "fuzz_nodes": (1100000, 5),
 }
 BASIC = "vendor/a2ui/catalogs/basic/v1/catalog.json"
 # An id no catalog has, so a nested call's catalog is not found.
@@ -141,6 +147,18 @@ def components():
     return found
 
 
+def example_sequences():
+    """Each example file's messages joined by NUL, one sequence per file that holds any."""
+    found = []
+    for name in files("vendor/a2ui/catalogs/basic/v1/examples/*.json"):
+        document = json.loads(pathlib.Path(name).read_text())
+        messages = document.get("messages", []) if isinstance(document, dict) else document
+        if messages:
+            found.append(b"\0".join(
+                json.dumps(message, separators=(",", ":")).encode() for message in messages))
+    return found
+
+
 def example_messages():
     """Each message of the basic catalog's examples, as compact JSON bytes.
 
@@ -218,6 +236,10 @@ def seeds(target):
         return example_messages() + action_messages()
     if target == "regex_match":
         return regex_pairs()
+    if target == "fuzz_nodes":
+        # The input's length parity picks the rules: a space after each sequence flips it.
+        sequences = example_sequences() + [b"\0".join(action_messages())]
+        return sequences + [sequence + b" " for sequence in sequences]
     if target == "routed_evaluate":
         script = bytes([1, 0, 1, 2, 3, 0, 1])
         return [value + b"\0" + script for value in components()] + [

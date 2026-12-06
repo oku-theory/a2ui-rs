@@ -632,3 +632,22 @@ Task 12 is done in one slice: the settle refresh and the `uiBindingScenario` han
   (Task 3 removed it), and `handlers/routing` already reaches `evaluate_reactive`. The last
   `t-1689` mention in crate docs (conformance `ARCHITECTURE.md`) is gone; Task 13 still audits
   `skips_tests.rs`.
+
+## Amendments from Task 13 (t-2084)
+
+Task 13 is done in one slice.
+
+- `fuzz_nodes` drives a node-resolving `MessageProcessor` with messages joined by NUL (strict or
+  permissive rules by input length parity, agent routing on, no call answered). After each message,
+  refused or not, `a2ui_fuzz::node_tree` (tested in `fuzz/src/lib_tests.rs`) checks every child is
+  held, no node is reached twice, `Resolved` and `Pending` match the surface's components, and a
+  `root` component has a root node; the run repeats identically. The Task 2 fuzz invariants on
+  depths and the first offender stay with the seeded differential test (design section 11 says
+  so); the tree oracle is what a processor-level target can reach. It walks from the root only, so
+  a leaked node is not seen. Two processors take the input in lockstep, comparing errors and trees
+  after each message. Each fault of `check_tree` has a failing-case test. Seeds: each example
+  file's messages as one sequence, and the action messages as one more, each at both parities.
+- Audit: `skips.toml` has no `t-1689` reason and the `[actions]` table holds only the Plan 6
+  entries; `skips_tests.rs` no longer lists `t-1689` as an accepted mark. The leptos design's
+  lines 93, 103 and 112 describe the node tree and `ChangeSet` as they are. Both `ARCHITECTURE.md`
+  files of the crates already described Plan 5; the fuzz one names the new target.

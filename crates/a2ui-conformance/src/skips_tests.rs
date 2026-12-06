@@ -140,13 +140,7 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
             .named(action)
             .is_false();
     }
-    let explained = [
-        "t-1689",
-        "Plan 5 task",
-        "Decision 72",
-        "v0.9",
-        "no JSON form",
-    ];
+    let explained = ["Decision 72", "v0.9", "no JSON form"];
     for (name, reason) in &skips.cases {
         let named = explained.iter().any(|mark| reason.contains(mark));
         assert_that!(named).named(name).is_true();
