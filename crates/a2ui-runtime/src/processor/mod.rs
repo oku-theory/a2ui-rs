@@ -5,6 +5,7 @@
 //! into a reply with [`RendererMessage::error`](crate::RendererMessage::error).
 
 mod actions;
+mod changes;
 pub(crate) mod children;
 mod components;
 mod composition;
@@ -42,6 +43,7 @@ use crate::pointer::Pointer;
 use crate::rpc::PendingCalls;
 use crate::surface::Surface;
 
+pub use changes::{ChangeSet, NodeChange};
 pub use limits::StateLimits;
 pub use outcome::{Outcome, Settled};
 pub(crate) use reactive::ScopeSpec;
@@ -70,6 +72,8 @@ pub struct MessageProcessor {
     with_nodes: bool,
     trees: BTreeMap<String, NodeTree>,
     node_ids: NodeIds,
+    /// What changed since the host last took the changes.
+    changes: ChangeSet,
 }
 
 impl MessageProcessor {
@@ -92,6 +96,7 @@ impl MessageProcessor {
             with_nodes: false,
             trees: BTreeMap::new(),
             node_ids: NodeIds::default(),
+            changes: ChangeSet::default(),
         }
     }
 
@@ -173,11 +178,15 @@ impl MessageProcessor {
     ///
     /// The first check the message fails; a refused message changes nothing. An error from a
     /// message naming a surface carries its [`Error::surface_id`].
+    ///
+    /// The outcome drains the queued changes, those left by an earlier failed call included.
     pub fn handle(&mut self, message: &AgentMessage) -> Result<Outcome, Error> {
         self.handle_with(message, self.rules)
     }
 
     /// Applies one message, checking its components under `rules`.
+    ///
+    /// The outcome drains the queued changes, as [`MessageProcessor::handle`] does.
     ///
     /// # Errors
     ///
@@ -187,12 +196,13 @@ impl MessageProcessor {
         message: &AgentMessage,
         rules: ValidationRules,
     ) -> Result<Outcome, Error> {
-        self.apply(message, rules, false)
+        self.apply_draining(message, rules, false)
     }
 
     /// Applies one message, saying whether it arrived inside a user gesture.
     ///
-    /// `user_activation` is what a `callRendererFunction` runs with.
+    /// `user_activation` is what a `callRendererFunction` runs with. The outcome drains the
+    /// queued changes, as [`MessageProcessor::handle`] does.
     ///
     /// A `callRendererFunction` is always answered: the outcome holds one
     /// `rendererFunctionResponse`, a refusal included, unless its arguments wait for the agent
@@ -207,7 +217,19 @@ impl MessageProcessor {
         message: &AgentMessage,
         user_activation: bool,
     ) -> Result<Outcome, Error> {
-        self.apply(message, self.rules, user_activation)
+        self.apply_draining(message, self.rules, user_activation)
+    }
+
+    /// Applies one message and moves the queued changes into its outcome.
+    fn apply_draining(
+        &mut self,
+        message: &AgentMessage,
+        rules: ValidationRules,
+        user_activation: bool,
+    ) -> Result<Outcome, Error> {
+        let mut outcome = self.apply(message, rules, user_activation)?;
+        outcome.changes = self.take_changes();
+        Ok(outcome)
     }
 
     /// Applies one message, its components checked under `rules`.
@@ -239,8 +261,10 @@ impl MessageProcessor {
 
     /// Removes the surface and ends its calls, which the outcome settles `CANCELLED`.
     fn delete_surface(&mut self, id: &str) -> Outcome {
-        self.surfaces.remove(id);
-        self.trees.remove(id);
+        if self.surfaces.remove(id).is_some() {
+            self.changes.deleted_surfaces.push(id.to_owned());
+        }
+        self.drop_tree(id);
         let outcome = self.cancel_surface_calls(id);
         self.calls.forget_surface(id);
         outcome
@@ -249,13 +273,15 @@ impl MessageProcessor {
     /// Reads and applies a batch in order, stopping at the first error.
     ///
     /// A batch is an array of messages or an object whose only key is `messages`. Each message
-    /// is read only once the previous one is applied.
+    /// is read only once the previous one is applied. The outcome drains the queued changes once,
+    /// at the end, those left by an earlier failed call included.
     ///
     /// # Errors
     ///
     /// A validation error when `batch` has neither shape; else the first message's error, with
     /// its [`Error::message_index`]. Earlier messages stay applied; later ones are never read.
-    /// An `Err` carries no [`Outcome`]: what the earlier messages produced is dropped with it.
+    /// An `Err` carries no [`Outcome`]: what the earlier messages produced is dropped with it, but
+    /// their changes stay queued for [`MessageProcessor::take_changes`] and the next `Ok`.
     pub fn handle_batch(&mut self, batch: &Value) -> Result<Outcome, Error> {
         self.handle_batch_with(batch, self.rules)
     }
@@ -274,10 +300,11 @@ impl MessageProcessor {
         let mut outcome = Outcome::default();
         for (index, message) in AgentMessage::batch(batch, &limits)?.enumerate() {
             outcome.merge(
-                self.handle_with(&message?, rules)
+                self.apply(&message?, rules, false)
                     .map_err(|error| error.at_message(index))?,
             );
         }
+        outcome.changes.merge(self.take_changes());
         Ok(outcome)
     }
 
@@ -376,9 +403,11 @@ impl MessageProcessor {
         let mut outcome = Outcome::default();
         if self.with_nodes {
             let built = self.build_tree(&surface)?;
+            self.changes.created(id, &built.tree);
             self.trees.insert(id.clone(), built.tree);
             outcome = built.outcome;
         }
+        self.changes.created_surfaces.push(id.clone());
         self.surfaces.insert(id.clone(), surface);
         Ok(outcome)
     }
@@ -413,7 +442,11 @@ impl MessageProcessor {
     ///
     /// A scalar or array root is refused, and a write past the node limit is undone and refused.
     fn update_data_model(&mut self, update: &UpdateDataModel) -> Result<(), Error> {
-        self.write_data(&update.surface_id, &update.path, &update.value)
+        self.write_data(&update.surface_id, &update.path, &update.value)?;
+        self.changes
+            .paths
+            .push((update.surface_id.clone(), update.path.clone()));
+        Ok(())
     }
 
     /// Writes `value` at `path` of surface `surface_id`, within the data model node limit.

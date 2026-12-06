@@ -294,3 +294,32 @@ leptos design lines 93/103/112.
 - The tree is created only at `createSurface`, before the surface is stored; `evaluate_scoped` was split so an `Evaluating` struct evaluates against a surface not yet inserted. A failed build calls `PendingCalls::forget_surface` and drops the outbound calls.
 - `NodeTree` registers each node's reads and calls as watches (`Watchers<NodeId>` and a `CallKey` index); Tasks 7 and 9 consume them.
 - Conformance `validate` now builds a node-building processor and reads the resolved snapshot (`handlers/snapshot.rs`): nodes by instance id, `Node`/`Nodes` props as instance ids. A component no node holds (orphan, missing root) falls back to the raw component; a pending node has no entry. `isValid`, `validationErrors`, `validationResults` and `validationResult` are surface keys by component id, valid and empty for a node without checks. No green `validate` case expected raw bindings, so there is no second mode. Because nothing refreshes the tree until Task 7, the harness refuses a resolved `components` or validation expectation on a surface updated since its `createSurface`. `resolve_nodes` stays in `skips.toml` `[actions]`.
+
+## Amendments from Task 7, slice 1 (t-2078)
+
+Task 7 is cut in slices; slice 1 is the change queue, with no refresh yet.
+
+- Done: `processor/changes.rs` (`ChangeSet: Default + Clone + PartialEq`, `merge` appends in order;
+  `NodeChange::{Created, Destroyed}`), `Outcome.changes` (merged by `Outcome::merge`; the `outcome.rs`
+  MVP marker is gone), the processor queue, `take_changes`, `dispose_surface`, `created_surfaces`,
+  `deleted_surfaces` and `paths` (one per `updateDataModel`). A `createSurface` queues `Created` for each
+  node of its tree, `deleteSurface` and `dispose_surface` queue `Destroyed` for each node once.
+- `handle`, `handle_with`, `handle_with_activation` and `handle_batch*` drain the queue into the outcome
+  on `Ok`; `handle_batch*` applies its messages without draining, so an `Err` leaves every applied
+  message's changes queued (tested). The other `Outcome`-returning calls (settle, expire, actions) queue
+  nothing yet and do not drain; Task 12 adds the settle refresh.
+- `NodeChange::Updated` is not added yet: nothing produces it until the refresh slice, which adds the
+  variant (the enum is `non_exhaustive`) with its first producer. The coalescing rule (one `Updated` per
+  node per message, `Created` then `Updated` kept) is built into the delta of that slice, not into
+  `ChangeSet`, which only appends.
+- `dispose_surface` returns the whole queue, so its outcome also delivers what an earlier failed batch
+  left queued (the refresh slice must not assume only this surface's `Destroyed` entries). It cancels no
+  pending calls and forgets no call state (caller's job, or a later slice); `dispose()` of the whole
+  processor stays call-only and destroys no tree. `paths` reports `updateDataModel` only: action writes
+  (`actions.rs`) are not reported until Task 9. `NodeTree::ids` is in ascending id order (allocation
+  order); `Created`/`Destroyed` lists follow it.
+- Remaining for Task 7: the refresh delta (`NodeTree` parent tracking, `by_component` index, matching by
+  (component id, data path, occurrence), `set_undoable` candidate, record-only router mode in
+  `rpc/pending.rs`), `remove_component` with its `ProcessFailure` variant and size test, the
+  `composition.rs` marker, and the conformance `resolve_nodes` handler with its ops, the v0.9.1 upgrader,
+  `nodes_upgrade.toml` and the skips.

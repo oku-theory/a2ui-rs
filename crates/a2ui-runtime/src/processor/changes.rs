@@ -1,0 +1,105 @@
+//! What a processor changed since the host last looked: nodes made and destroyed, data written.
+
+use super::{MessageProcessor, Outcome};
+use crate::node::{NodeId, NodeTree};
+use crate::pointer::Pointer;
+
+/// What changed on the surfaces of a processor, in the order it happened.
+///
+/// A processor queues every change; the `Outcome` of a call that succeeds drains the queue into
+/// [`Outcome::changes`], and [`MessageProcessor::take_changes`] drains it at any time. A call
+/// that fails leaves the queue for the next one, so a failed batch loses nothing its earlier
+/// messages did.
+#[non_exhaustive]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChangeSet {
+    /// The nodes made and destroyed, in order.
+    pub nodes: Vec<NodeChange>,
+    /// The data paths `updateDataModel` wrote, each with the id of its surface, in order. Writes
+    /// made by actions are not reported yet.
+    pub paths: Vec<(String, Pointer)>,
+    /// The surfaces a `createSurface` made, in order.
+    pub created_surfaces: Vec<String>,
+    /// The surfaces a `deleteSurface` removed, in order.
+    pub deleted_surfaces: Vec<String>,
+}
+
+impl ChangeSet {
+    /// Appends everything `other` holds after what this set holds, in order.
+    pub fn merge(&mut self, other: ChangeSet) {
+        self.nodes.extend(other.nodes);
+        self.paths.extend(other.paths);
+        self.created_surfaces.extend(other.created_surfaces);
+        self.deleted_surfaces.extend(other.deleted_surfaces);
+    }
+
+    /// Records every node of `tree`, a tree just built for `surface`, as made.
+    pub(super) fn created(&mut self, surface: &str, tree: &NodeTree) {
+        self.nodes
+            .extend(tree.ids().map(|node| NodeChange::Created {
+                surface: surface.to_owned(),
+                node,
+            }));
+    }
+
+    /// Records every node of `tree`, a tree of `surface` that is dropped, as destroyed.
+    fn destroyed(&mut self, surface: &str, tree: &NodeTree) {
+        self.nodes
+            .extend(tree.ids().map(|node| NodeChange::Destroyed {
+                surface: surface.to_owned(),
+                node,
+            }));
+    }
+}
+
+/// One node made or destroyed.
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq)]
+pub enum NodeChange {
+    /// A node came to exist.
+    Created {
+        /// The surface of the node.
+        surface: String,
+        /// The node.
+        node: NodeId,
+    },
+    /// A node ceased to exist; its id is never reused.
+    Destroyed {
+        /// The surface of the node.
+        surface: String,
+        /// The node.
+        node: NodeId,
+    },
+}
+
+impl MessageProcessor {
+    /// Drains and returns the changes queued since the last call that returned them.
+    pub fn take_changes(&mut self) -> ChangeSet {
+        std::mem::take(&mut self.changes)
+    }
+
+    /// Destroys the tree of surface `surface`; the surface and its data model stay.
+    ///
+    /// Each node is destroyed once: a surface with no tree, or one already disposed, changes
+    /// nothing. The outcome holds every change queued so far, not only this surface's
+    /// `Destroyed` entries: it also delivers what an earlier failed batch left queued. Pending
+    /// calls of the surface are not cancelled; that stays with the caller.
+    pub fn dispose_surface(&mut self, surface: &str) -> Outcome {
+        self.drop_tree(surface);
+        Outcome {
+            changes: self.take_changes(),
+            ..Outcome::default()
+        }
+    }
+
+    /// Drops the tree of `surface`, if it has one, and queues the destruction of its nodes.
+    pub(super) fn drop_tree(&mut self, surface: &str) {
+        if let Some(tree) = self.trees.remove(surface) {
+            self.changes.destroyed(surface, &tree);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "changes_tests.rs"]
+mod tests;

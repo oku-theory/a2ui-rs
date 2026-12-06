@@ -39,6 +39,11 @@ impl NodeTree {
         self.nodes.get(&id)
     }
 
+    /// The ids of every node the tree holds, in ascending id order, which is allocation order.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.nodes.keys().copied()
+    }
+
     /// The nodes that asked for `call`.
     #[cfg(test)]
     pub(crate) fn waiting_on(&self, call: &CallKey) -> Vec<NodeId> {

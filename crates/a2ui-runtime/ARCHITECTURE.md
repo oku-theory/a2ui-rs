@@ -38,6 +38,7 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   `call_agent`, responses, `expire`, `dispose`; `actions`: `dispatch_action`, `gesture`, calling `rpc` back (`wake_runs`,
   `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)` = `evaluate_scoped(.., ScopeSpec::root(), Pass)`;
   `nodes`: with `with_nodes(true)`, `createSurface` builds the `NodeTree` before the surface is stored and refuses it past `max_nodes`.
+  `changes`: `ChangeSet` (nodes made and destroyed, data paths, surfaces), queued by every message and drained into `Outcome.changes` when a call returns `Ok` (a failed batch leaves its earlier changes queued for `take_changes`); `dispose_surface` destroys a surface's tree.
 - `node`: `Node` (`NodeId`, component and instance ids, `NodeState`, `Prop`s: `Binding` carries the value and a write path, `Validation`),
   `NodeTree` (nodes, reads and calls by node), `build` (walks the catalog's `PropSpec`s from `root`, one node per occurrence).
 ## Dependencies
