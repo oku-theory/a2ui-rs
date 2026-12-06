@@ -8,9 +8,7 @@ accessibility_check = "framework adapter suite: run by a2ui-leptos in the browse
 cyclic_component_reference_same_scope = """\
   upstream conflict (Decision 72): runs on the v0.9.1 catalog and expects an IntegrityError for a \
   component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
-scoped_binding_write = "Plan 5 task 9: writes through a binding and templates (task 8): the runtime exposes neither yet"
-complete_property_update = "Plan 5 task 8: template children are not expanded into nodes yet"
-template_membership = "Plan 5 task 8: template children are not expanded into nodes yet"
+scoped_binding_write = "Plan 5 task 9: writes through a binding: the runtime exposes none yet"
 dispatch_time_event_context = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 function_action_without_event = "Plan 5 task 11: the `invoke` op and the v1.0 function-call action are not built yet"
 reactive_check_props_on_node = "Plan 5 task 10: a node does not carry the result of its checks (`isValid`) yet"
@@ -47,16 +45,6 @@ test_function_format_currency_locale_and_symbol = """\
 test_function_format_date_tr35_tokens = "formatDate evaluation: t-1689 (node resolution)"
 test_function_logical_and_or_not = "and/or/not evaluation: t-1689 (node resolution)"
 test_function_pluralize_categories = "pluralize evaluation: t-1689 (node resolution)"
-test_index_function_in_collection_loop = """\
-  @index evaluation in expanded template items: t-1689 (node resolution)"""
-test_index_function_nested_path = """\
-  @index evaluation in expanded template items: t-1689 (node resolution)"""
-test_index_function_outside_loop_error = """\
-  @index refused outside a template when evaluated: t-1689 (node resolution)"""
-test_index_function_with_offset = """\
-  @index evaluation in expanded template items: t-1689 (node resolution)"""
-test_multi_catalog_format_string_index_and_catalog_call_without_default = """\
-  formatString, @index and pluralize evaluation in expanded items: t-1689 (node resolution)"""
 test_multi_catalog_function_call_catalog_id_override = """\
   formatDate evaluation in the catalog a call names: t-1689 (node resolution)"""
 test_multi_catalog_version_mismatch_error = """\

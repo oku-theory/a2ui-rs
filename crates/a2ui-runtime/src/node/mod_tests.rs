@@ -14,6 +14,7 @@ fn node(props: Vec<(String, Prop)>) -> Node {
         props,
         metadata: None,
         validation: None,
+        items: Vec::new(),
     }
 }
 

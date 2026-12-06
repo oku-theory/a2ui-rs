@@ -9,6 +9,7 @@ mod delta;
 mod id;
 mod refresh;
 mod resolve;
+mod template;
 mod tree;
 mod validation;
 
@@ -104,6 +105,10 @@ pub struct Node {
     pub metadata: Option<Value>,
     /// The result of its checks, when it has any.
     pub validation: Option<Validation>,
+    /// The positions of the template items around it, outermost first; empty outside templates.
+    ///
+    /// The last is what `@index` reads, and all of them suffix the instance id.
+    pub(crate) items: Vec<usize>,
 }
 
 impl Node {

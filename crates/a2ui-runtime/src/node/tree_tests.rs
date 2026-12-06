@@ -16,6 +16,7 @@ fn node(ids: &mut NodeIds) -> Node {
         props: Vec::new(),
         metadata: None,
         validation: None,
+        items: Vec::new(),
     }
 }
 

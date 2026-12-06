@@ -76,7 +76,12 @@ where
     ///
     /// The recursion is as deep as the surface's topology allows, which its checks bound: a
     /// cycle, a self reference or a component too deep never reaches a build.
-    pub(super) fn expand(&mut self, id: &str) -> Result<NodeId, Error> {
+    pub(super) fn expand(
+        &mut self,
+        id: &str,
+        data_path: &Pointer,
+        items: &[usize],
+    ) -> Result<NodeId, Error> {
         let max = self.inputs.max_nodes;
         if self.made >= max {
             return Err(state_limit("Node", max));
@@ -87,13 +92,14 @@ where
         let mut node = Node {
             id: node_id,
             component_id: id.to_owned(),
-            instance_id: id.to_owned(),
+            instance_id: instance_id(id, items),
             kind: None,
             state: NodeState::Pending,
-            data_path: Pointer::root(),
+            data_path: data_path.clone(),
             props: Vec::new(),
             metadata: None,
             validation: None,
+            items: items.to_vec(),
         };
         let mut reads = Reads::default();
         // The id is held before its children, so they number after it.
@@ -232,24 +238,35 @@ where
             (PropKind::Binding(dyn_type), _) => {
                 let spec = ScopeSpec {
                     base: node.data_path.clone(),
-                    index: None,
+                    index: node.items.last().copied(),
                 };
                 let resolved = (self.eval)(value, spec);
+                // A node outside every template has no position to read: the message is refused.
+                if resolved
+                    .outcome
+                    .errors
+                    .iter()
+                    .any(Error::is_index_outside_template)
+                {
+                    return Err(ProcessFailure::IndexOutsideTemplate.into());
+                }
                 let write = bare_path(value, &node.data_path);
                 reads.paths.extend(resolved.reads);
                 reads.calls.extend(resolved.calls);
                 self.delta.outcome.merge(resolved.outcome);
                 let value = if resolved.pending {
                     Value::Null
-                } else if dyn_type == DynType::Boolean {
-                    Value::Bool(coerce::boolean(&resolved.value))
                 } else {
-                    resolved.value
+                    match dyn_type {
+                        DynType::Boolean => Value::Bool(coerce::boolean(&resolved.value)),
+                        DynType::String => Value::String(coerce::text(&resolved.value)),
+                        _ => resolved.value,
+                    }
                 };
                 Ok(Prop::Binding { value, write })
             }
             (PropKind::Child, Value::String(id)) => {
-                Ok(Prop::Node(self.child(id, &node.data_path)?))
+                Ok(Prop::Node(self.child(id, &node.data_path, &node.items)?))
             }
             (PropKind::Children, Value::Array(items)) => {
                 let mut children = Vec::with_capacity(items.len());
@@ -257,18 +274,28 @@ where
                     // A non-string item is no id; the catalog's schema refuses such a list before a build, so
                     // none reaches here.
                     if let Value::String(id) = item {
-                        children.push(self.child(id, &node.data_path)?);
+                        children.push(self.child(id, &node.data_path, &node.items)?);
                     }
                 }
                 Ok(Prop::Nodes(children))
             }
-            // A template, or a malformed list, holds no node until templates resolve (Plan 5
-            // task 8).
+            (PropKind::Children, Value::Object(template)) => self.template(node, template, reads),
+            // A list that is neither is refused by the catalog's schema before a build.
             (PropKind::Children, _) => Ok(Prop::Nodes(Vec::new())),
             (PropKind::Action, _) => Ok(Prop::Action(value.clone())),
             _ => Ok(plain(value)),
         }
     }
+}
+
+/// The id of the instance of component `id` inside the template items `items`.
+fn instance_id(id: &str, items: &[usize]) -> String {
+    let mut instance = id.to_owned();
+    for item in items {
+        instance.push('_');
+        instance.push_str(&item.to_string());
+    }
+    instance
 }
 
 /// The distinct keys that start `paths`, in order of first appearance.

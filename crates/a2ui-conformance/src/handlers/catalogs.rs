@@ -17,6 +17,9 @@ pub struct Loaded {
     pub aliased: Vec<String>,
 }
 
+/// The id the fixtures give the basic catalog; a case naming it means the basic catalog.
+const BASIC_ID: &str = "basic";
+
 /// Registers the case's catalogs: `catalogPaths` files, `catalogs` entries, then `catalog`.
 ///
 /// Only v1.0 documents are registered (a document without a version takes the case's
@@ -24,7 +27,8 @@ pub struct Loaded {
 /// ignored. A stub (`catalogId` and `protocolVersion` only) becomes an open catalog holding
 /// each component type the messages place in it. Unless the case or a step expects a
 /// `CatalogError`, each non-empty id the messages name and no catalog has is registered as a
-/// derive of the first registered catalog (none: the basic catalog) under that id.
+/// derive of the first registered catalog (none, or the id `basic`: the basic catalog) under that
+/// id.
 pub fn load(case: &Case) -> Result<Loaded, String> {
     let at = case.at();
     let named = Named::read(&batches(case));
@@ -49,7 +53,8 @@ pub fn load(case: &Case) -> Result<Loaded, String> {
         if id.is_empty() || set.get(id).is_some() {
             continue;
         }
-        let source = match first.as_deref().and_then(|first| set.get(first)) {
+        let declared = first.as_deref().and_then(|first| set.get(first));
+        let source = match declared.filter(|_| id != BASIC_ID) {
             Some(source) => source,
             None => a2ui_catalog_basic::catalog()
                 .map_err(|err| format!("{at}: basic catalog: {err}"))?,

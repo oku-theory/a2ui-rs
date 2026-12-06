@@ -474,8 +474,8 @@ impl MessageProcessor {
             match self.prepare_nodes(Source::Stored(id), None, &touched) {
                 Ok(prepared) => outcome = self.commit_nodes(id, prepared),
                 Err(error) => {
-                    // Only a deletion has no undo, and a deletion adds no node, so it cannot
-                    // reach the node limit; templates (Plan 5 task 8) can refuse it.
+                    // Only a deletion has no undo, and a deletion adds no node, not even to a
+                    // template, so it cannot reach the node limit.
                     debug_assert!(undo.is_some(), "a refused refresh after a deletion");
                     if let (Some(undo), Some(surface)) = (undo, self.surfaces.get_mut(id)) {
                         let undone = surface.data_model_mut().undo(undo);

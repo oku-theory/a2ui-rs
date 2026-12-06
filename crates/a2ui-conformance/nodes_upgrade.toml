@@ -16,12 +16,12 @@ task = 9
 [[case]]
 name = "complete_property_update"
 fixture = "test_data/node/two_people.yaml"
-task = 8
+task = 7
 
 [[case]]
 name = "template_membership"
 fixture = "test_data/node/two_people.yaml"
-task = 8
+task = 7
 
 [[case]]
 name = "shared_definition_independent_instances"

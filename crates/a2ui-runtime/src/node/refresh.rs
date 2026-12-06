@@ -85,7 +85,7 @@ where
             self.destroy(old);
         }
         self.delta.root = if wanted {
-            Some(self.expand("root")?)
+            Some(self.expand("root", &Pointer::root(), &[])?)
         } else {
             None
         };
@@ -129,8 +129,7 @@ where
     ///
     /// The pool keys on the old child's own data path and flattens every child prop, so one
     /// component id under two props shares an occurrence counter; [`Builder::child`] looks up
-    /// by the parent's path. The two agree until templates give children their own path
-    /// (Plan 5 task 8), which must then rework both.
+    /// by the path the new child would have, a template item's own.
     fn matching_children(&self, node: &Node) -> Matching {
         let mut matching = Matching::default();
         let mut counts: BTreeMap<(String, Pointer), usize> = BTreeMap::new();
@@ -146,8 +145,14 @@ where
         matching
     }
 
-    /// The node for child component `id` under a node at `at`: an old child when one fits.
-    pub(super) fn child(&mut self, id: &str, at: &Pointer) -> Result<NodeId, Error> {
+    /// The node for child component `id` at data path `at`, inside the template items `items`:
+    /// an old child when one fits.
+    pub(super) fn child(
+        &mut self,
+        id: &str,
+        at: &Pointer,
+        items: &[usize],
+    ) -> Result<NodeId, Error> {
         let seen = self
             .matching
             .seen
@@ -165,7 +170,7 @@ where
             }
             self.destroy(old);
         }
-        self.expand(id)
+        self.expand(id, at, items)
     }
 
     /// Whether node `old` still stands for what its component is: present, or absent as a

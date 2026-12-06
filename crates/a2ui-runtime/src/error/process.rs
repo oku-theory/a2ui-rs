@@ -57,6 +57,8 @@ pub(crate) enum ProcessFailure {
     CircularReference { ids: Vec<Quoted>, more: bool },
     /// A node whose component type its catalog does not define.
     UnknownComponentType { id: Quoted, kind: Quoted },
+    /// A binding calling `@index` outside a template item.
+    IndexOutsideTemplate,
     /// A surface with components but no `root`.
     MissingRoot,
     /// A component `root` does not reach.
@@ -145,6 +147,7 @@ impl ProcessFailure {
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot
+            | Self::IndexOutsideTemplate
             | Self::UnallowedParent { .. }
             | Self::UnallowedChild { .. } => Category::Validation,
             Self::SelfReference { .. }
@@ -172,6 +175,7 @@ impl ProcessFailure {
             | Self::EscapedKeyCollision { .. }
             | Self::InvalidCallIdPrefix
             | Self::DuplicateCallId { .. }
+            | Self::IndexOutsideTemplate
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
             Self::UnknownComponentType { .. } => ErrorCode::UnknownComponentType,
@@ -266,6 +270,10 @@ impl fmt::Display for ProcessFailure {
             Self::UnknownComponentType { id, kind } => {
                 write!(f, "Component '{id}' has unknown type '{kind}'")
             }
+            Self::IndexOutsideTemplate => f.write_str(
+                "@index function can only be evaluated inside a collection template iteration \
+                 scope.",
+            ),
             Self::MissingRoot => write!(f, "Missing root component 'root'"),
             Self::Unreachable { id } => write!(f, "Component '{id}' is not reachable from 'root'"),
             Self::ComponentDepth { id, depth } => write!(

@@ -192,3 +192,20 @@ fn alias_without_a_registered_catalog_derives_the_basic_one() {
     let basic = loaded.set.get("basic").unwrap();
     assert_that!(basic.component("Column")).is_some();
 }
+
+#[test]
+fn basic_alias_derives_the_basic_catalog_even_when_another_is_declared() {
+    let loaded = load(&case(
+        r#"
+- name: t
+  action: process_messages
+  catalogs:
+    - {catalogId: custom, protocolVersion: "1.0"}
+  messages:
+    - {version: "1.0", createSurface: {surfaceId: s1, catalogId: basic}}
+"#,
+    ))
+    .unwrap();
+    let basic = loaded.set.get("basic").unwrap();
+    assert_that!(basic.component("Column")).is_some();
+}

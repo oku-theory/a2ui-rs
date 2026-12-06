@@ -421,3 +421,28 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   action or function.
 - `resolve_nodes` left `[actions]`. The stale-tree guard of `processing.rs` is gone: `validate` reads
   the refreshed tree.
+
+## Amendments from Task 8 (t-2079)
+
+- Nested instance ids: no fixture pins them, so the design's rule stands: `{id}_{i1}_{i2}`, the
+  outer index first (`cell_1_0`). `Node.items` (`pub(crate)`) holds the positions, outermost first;
+  the last one is what `@index` reads.
+- A template node watches the whole array path, not its length and keys: `Watchers` cannot express
+  those. Correct, though it re-matches on any write below the array.
+- Children are matched by (component id, item path, occurrence), which gives append (new node),
+  insert (shifted nodes re-emitted) and tail removal (leftover nodes destroyed) with no extra index.
+- A `DynamicString` binding is coerced to text (`@index` is a number; the fixtures expect `"1"`).
+- `@index` outside a template, met by a node build, refuses the message as a `ValidationError`
+  (`ProcessFailure::IndexOutsideTemplate`, undone like the node limit), not a reported
+  `ExpressionError`: the fixture `test_index_function_outside_loop_error` demands it.
+- Harness (setup, not a runtime workaround): `process_messages` and `validate` bind the basic
+  functions to every loaded catalog, and the id `basic` aliases the basic catalog, not the first
+  declared one (`test_multi_catalog_format_string_index_and_catalog_call_without_default`).
+- Skips removed: `complete_property_update`, `template_membership` (their `nodes_upgrade.toml`
+  copies are now `task = 7`), the four `@index` cases, the multi-catalog case. `scoped_binding_write`
+  stays (T9), its reason reworded. The temporary `template_children_hold_no_node_yet` test is gone.
+- Overlap with Task 9: the `DynType::String` coercion lands here because the `@index` fixtures need
+  it; it is global (null and a missing path become `""`, an object compact JSON), pinned by
+  `a_string_binding_is_coerced_to_text`. Task 9 owns the remaining coercions.
+- `nodes_upgrade.toml`: the `complete_property_update` and `template_membership` copies moved from
+  `task = 8` to `task = 7`.

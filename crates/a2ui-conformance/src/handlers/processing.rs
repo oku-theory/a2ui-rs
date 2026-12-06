@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 
 use crate::case::Case;
 use crate::compare::expect_error;
-use crate::handlers::catalogs;
 use crate::handlers::surfaces::{self, View};
+use crate::handlers::{catalogs, harness};
 use crate::keys::{assert_case_keys, assert_known_keys};
 use crate::manifest::record_aliased;
 
@@ -121,10 +121,15 @@ fn drive(
     let at = case.at();
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
+    let mut registry = harness::basic_registry(&at)?;
+    for catalog in loaded.set.iter() {
+        harness::bind_basic(&mut registry, catalog, &at)?;
+    }
     let mut processor = MessageProcessor::new(
         loaded.set,
         std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
     )
+    .with_functions(registry)
     .with_rules(case_rules(case, &at)?)
     .with_nodes(view == View::Resolved);
     for (index, step) in steps.iter().enumerate() {

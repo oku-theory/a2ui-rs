@@ -209,19 +209,6 @@ fn children_prop_lists_a_node_per_occurrence() {
     assert_that!(ids[0]).is_not_equal_to(ids[1]);
 }
 
-// Temporary: Plan 5 task 8 resolves templates and rewrites this.
-#[test]
-fn template_children_hold_no_node_yet() {
-    let processor = built(
-        json!([{"id": "root", "component": "Column",
-                "children": {"path": "/xs", "componentId": "a"}},
-               {"id": "a", "component": "Text", "text": "A"}]),
-        json!({"xs": [1, 2]}),
-    );
-    assert_that!(root_of(&processor).prop("children").cloned())
-        .is_equal_to(Some(Prop::Nodes(vec![])));
-}
-
 #[test]
 fn nested_array_positions_hold_binding_and_child_per_item() {
     let processor = built(
@@ -508,3 +495,6 @@ mod refresh;
 
 #[path = "remove_tests.rs"]
 mod remove;
+
+#[path = "template_tests.rs"]
+mod template;
