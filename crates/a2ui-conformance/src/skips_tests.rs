@@ -130,15 +130,41 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "get_renderer_data_model",
         "evaluate_function",
         "select_catalog",
+        "dispatch_action",
+        "handle_rpc",
+        "route_agent_function",
     ];
     for action in implemented {
         assert_that!(skips.actions.contains_key(action))
             .named(action)
             .is_false();
     }
-    let explained = ["t-1689", "t-1710", "Decision 72", "v0.9"];
+    let explained = [
+        "t-1689",
+        "Decision 72",
+        "v0.9",
+        "no JSON form",
+        "nested defaults",
+    ];
     for (name, reason) in &skips.cases {
         let named = explained.iter().any(|mark| reason.contains(mark));
         assert_that!(named).named(name).is_true();
+    }
+}
+
+#[test]
+fn actions_table_has_only_the_plan_5_and_6_entries() {
+    let skips = Skips::parse(include_str!("../skips.toml")).unwrap();
+    let mut names: Vec<&str> = skips.actions.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_that!(names).is_equal_to(vec![
+        "accessibility_check",
+        "measure_growth",
+        "render_surface",
+        "resolve_nodes",
+    ]);
+    for (name, reason) in &skips.actions {
+        let planned = reason.contains("Plan 5") || reason.contains("Plan 6");
+        assert_that!(planned).named(name).is_true();
     }
 }

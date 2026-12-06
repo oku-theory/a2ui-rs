@@ -9,6 +9,7 @@ use snafu::ensure;
 
 use super::document::union;
 use super::entries::{ComponentAttrs, FunctionAttrs};
+use super::validate_args::ArgsSchema;
 use super::{ComponentDef, ComponentShape, FunctionDef};
 use crate::bundle::{add_common_types, local_ref, localize_refs};
 use crate::error::{CatalogLimitSnafu, Error, MalformedCatalogSnafu};
@@ -165,8 +166,10 @@ pub(super) fn compile_entries<'a>(
         .into_iter()
         .zip(function_targets)
         .map(|((name, attrs), targets)| {
-            let validator = compile_entry(&root, "functions", &name, attrs.schema(), targets)?;
-            Ok((name, attrs.into_def(validator)))
+            let document = pruned(&root, "functions", &name, attrs.schema(), targets);
+            let validator = Arc::new(compile(&document)?);
+            let args = ArgsSchema::of(&name, attrs.schema(), &document);
+            Ok((name, attrs.into_def(validator, args)))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     Ok(((components, functions), Checked(bundle)))

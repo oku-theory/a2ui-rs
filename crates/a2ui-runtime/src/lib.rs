@@ -18,12 +18,15 @@
 //! [`MAX_EVALUATION_STEPS`] steps, its text within [`MAX_INTERPOLATED_BYTES`], with
 //! [`select_catalog`] and [`select_supported`]), [`DialectRegex`] (the A2UI regex dialect, within
 //! [`MAX_PATTERN_CHARS`], [`MAX_PROGRAM`] and [`MAX_VALUE_CHARS`]), and
+//! [`Clock`] (the time a processor reads, with [`FixedClock`] for tests), and
 //! [`MessageProcessor`] (applies messages to each [`Surface`], checked against a [`CatalogSet`]
 //! under [`ValidationRules`] within [`StateLimits`], returning an [`Outcome`] and reporting the
 //! renderer's capabilities and data models).
 
+mod action;
 mod bundle;
 mod catalog;
+mod clock;
 pub mod coerce;
 mod context;
 mod data;
@@ -40,32 +43,38 @@ mod pointer;
 mod processor;
 mod quoted;
 mod regex;
+mod rpc;
 mod schema;
 mod subscribe;
 mod surface;
 mod validator;
 pub use subscribe::Watchers;
 
+pub use action::{Action, ActionScope, Gesture};
 pub use catalog::{
     AllowedCallers, Catalog, CatalogLookup, CatalogSet, ComponentDef, ComponentShape, Derivation,
     DeriveEntry, FunctionDef,
 };
+pub use clock::{Clock, FixedClock};
 pub use context::resolve_path;
 pub use data::{DataModel, Write};
 pub use detail::{Detail, DetailCode};
 pub use error::{Category, Error, ErrorCode};
 pub use evaluate::{
-    Evaluation, Evaluator, MAX_EVALUATION_DEPTH, MAX_EVALUATION_STEPS, MAX_INTERPOLATED_BYTES,
-    Scope, select_catalog, select_supported,
+    AgentRequest, Evaluation, Evaluator, MAX_EVALUATION_DEPTH, MAX_EVALUATION_STEPS,
+    MAX_INTERPOLATED_BYTES, Mode, Routed, Router, Scope, select_catalog, select_supported,
 };
 pub use expression::{Expr, MAX_DEPTH, MAX_TEMPLATE_CHARS, MAX_TEMPLATE_PARTS, parse_template};
 pub use function::{Args, CallContext, FunctionRegistry, Implementation};
 pub use message::{
-    AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface, DeleteSurface,
-    MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
+    ActionMessage, AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface,
+    DeleteSurface, MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
 };
 pub use pointer::{MAX_LIST_INDEX, Pointer};
-pub use processor::{MessageProcessor, Outcome, StateLimits, ValidationRules};
+pub use processor::{
+    MessageProcessor, Outcome, Pass, Resolved, Settled, StateLimits, ValidationRules,
+};
 pub use regex::{DialectRegex, MAX_PATTERN_CHARS, MAX_PROGRAM, MAX_VALUE_CHARS};
+pub use rpc::CallFailure;
 pub use schema::{agent_to_renderer_schema, common_types_schema, validate_common_type};
 pub use surface::Surface;

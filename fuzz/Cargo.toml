@@ -89,3 +89,10 @@ path = "fuzz_targets/regex_match.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "routed_evaluate"
+path = "fuzz_targets/routed_evaluate.rs"
+test = false
+doc = false
+bench = false

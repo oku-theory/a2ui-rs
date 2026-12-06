@@ -1,8 +1,5 @@
 # Actions not implemented yet, each with the plan that implements it.
 [actions]
-dispatch_action = "Plan 4: functions, actions and RPC"
-handle_rpc = "Plan 4: functions, actions and RPC"
-route_agent_function = "Plan 4: functions, actions and RPC"
 resolve_nodes = "Plan 5: node resolution and timing"
 measure_growth = "Plan 5: node resolution and timing"
 render_surface = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
@@ -10,6 +7,12 @@ accessibility_check = "framework adapter suite: run by a2ui-leptos in the browse
 
 # Individual cases skipped on purpose.
 [cases]
+test_agent_routing_non_json_argument_fails_locally = """\
+  no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \
+  case cannot reach the runtime as written"""
+test_agent_routing_schema_only_function_sends_parsed_arguments = """\
+  nested defaults: the argument schema fills only top-level defaults; the nested \
+  options.extendedHours default awaits a full JSON Schema default pass (Plan 5, t-1689)"""
 test_batch_atomic_rollback_on_candidate_topology_cycle = """\
   upstream conflict (Decision 72): expects IntegrityError (rendererError RECURSION_LIMIT_EXCEEDED) \
   for a component cycle; the guide and error_responses.yaml make it a RecursionError; the guide \
@@ -50,6 +53,20 @@ test_multi_catalog_function_call_catalog_id_override = """\
   formatDate evaluation in the catalog a call names: t-1689 (node resolution)"""
 test_multi_catalog_version_mismatch_error = """\
   v0.9 catalogs: a2ui-rs implements v1.0 only"""
+test_rpc_call_renderer_function_protocol_version_mismatch = """\
+  v0.9 catalogs: its v0.9 catalog cannot be built; a2ui-rs implements v1.0 only"""
+test_rpc_call_renderer_function_requires_user_activation = """\
+  upstream conflict (Decision 72): rendererOrAgent with requiresUserActivation: true, which the \
+  guide's catalog load rule accepts only with rendererOnly (an agent cannot call that)"""
+test_rpc_call_renderer_function_user_activation_denied = """\
+  upstream conflict (Decision 72): rendererOrAgent with requiresUserActivation: true, which the \
+  guide's catalog load rule accepts only with rendererOnly (an agent cannot call that)"""
+test_rpc_ui_binding_agent_error_resolves_null = """\
+  uiBindingScenario resolves a component's bound value: t-1689 (node resolution)"""
+test_rpc_ui_binding_triggers_call_agent_function_async_resolution = """\
+  uiBindingScenario resolves a component's bound value: t-1689 (node resolution)"""
+test_rpc_ui_check_agent_error_invalidates_rule = """\
+  uiBindingScenario evaluates a component's checks: t-1689 (node resolution)"""
 test_v10_get_renderer_data_model_filters_by_surface_protocol_version = """\
   v0.9 surfaces: a2ui-rs implements v1.0 only"""
 test_validation_result_boolean_fallback = "isValid and validationResult from checks: t-1689"

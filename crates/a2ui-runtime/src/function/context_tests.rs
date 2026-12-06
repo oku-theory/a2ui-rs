@@ -2,7 +2,7 @@ use rstest::rstest;
 use serde_json::json;
 use speculoos::prelude::*;
 
-use crate::evaluate::test_support::{clean, evaluate, failed};
+use crate::evaluate::test_support::{clean, evaluate, failed, only_error};
 use crate::evaluate::{Evaluation, MAX_INTERPOLATED_BYTES, Scope};
 use crate::{DataModel, ErrorCode, Pointer};
 
@@ -35,12 +35,15 @@ fn interpolate_index_stays_catalogless() {
 }
 
 #[test]
-fn interpolate_unknown_function_names_it() {
-    let error = failed(interpolated("a ${noSuchFn()} b"));
+fn interpolate_undeclared_function_renders_empty_and_reports_it() {
+    let evaluation = interpolated("a ${noSuchFn()} b");
 
+    assert_that!(evaluation.value).is_equal_to(json!("a  b"));
+    let error = only_error(evaluation);
     assert_that!(error.code()).is_equal_to(ErrorCode::ExpressionError);
-    assert_that!(error.to_string())
-        .is_equal_to("Function 'noSuchFn' is not defined in catalog 'd'".to_owned());
+    assert_that!(error.to_string()).is_equal_to(
+        "Function 'noSuchFn' has no renderer implementation and no agent route".to_owned(),
+    );
 }
 
 #[test]

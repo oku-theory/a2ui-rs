@@ -110,6 +110,19 @@ fn effective_version_evaluate_function_without_catalog_is_upstream_default() {
 }
 
 #[test]
+fn effective_version_dispatch_action_without_catalog_is_upstream_default() {
+    let case = one("- {name: t, action: dispatch_action, actionPayload: {event: {name: go}}}");
+    assert_that!(case.effective_version(&root()).unwrap())
+        .is_equal_to(Some(UPSTREAM_DEFAULT_VERSION.to_owned()));
+}
+
+#[test]
+fn effective_version_dispatch_action_declaring_a_version_keeps_it() {
+    let case = one("- {name: t, action: dispatch_action, protocolVersion: '1.0'}");
+    assert_that!(case.effective_version(&root()).unwrap()).is_equal_to(Some("1.0".to_owned()));
+}
+
+#[test]
 fn effective_version_missing_catalog_file_is_error() {
     let case = one("- {name: t, action: round_trip, catalogPath: 'nope.json'}");
     let message = case.effective_version(&root()).unwrap_err().to_string();

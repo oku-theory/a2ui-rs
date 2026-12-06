@@ -62,7 +62,10 @@ pub fn capabilities(case: &Case) -> Result<(), String> {
         .ok_or_else(|| format!("{at}: a capabilities case needs an `expect`"))?;
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
-    let processor = MessageProcessor::new(loaded.set);
+    let processor = MessageProcessor::new(
+        loaded.set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    );
     let report = if inline {
         processor.capabilities_with_inline_catalogs()
     } else {

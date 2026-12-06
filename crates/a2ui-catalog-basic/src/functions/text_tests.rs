@@ -36,7 +36,11 @@ fn format_string_interpolates_through_context() {
         .unwrap();
     let mut registry = FunctionRegistry::new();
     functions(&mut registry, BasicOptions::default()).unwrap();
-    let mut processor = MessageProcessor::new(catalogs).with_functions(registry);
+    let mut processor = MessageProcessor::new(
+        catalogs,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_functions(registry);
     let create = json!({"version": "1.0", "createSurface": {
         "surfaceId": "main", "catalogId": CATALOG_ID,
         "dataModel": {"name": "Ada", "n": 3}}});

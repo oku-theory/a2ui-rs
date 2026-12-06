@@ -115,7 +115,11 @@ fn drive(
     let at = case.at();
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
-    let mut processor = MessageProcessor::new(loaded.set).with_rules(case_rules(case, &at)?);
+    let mut processor = MessageProcessor::new(
+        loaded.set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_rules(case_rules(case, &at)?);
     for (index, step) in steps.iter().enumerate() {
         let context = format!("{at} step {index}");
         let result = match step.rules {

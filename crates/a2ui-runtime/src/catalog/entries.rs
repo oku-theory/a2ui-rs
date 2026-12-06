@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use snafu::{OptionExt, ensure};
 
 use super::document::{argument_names, property_names, return_type};
+use super::validate_args::ArgsSchema;
 use super::{AllowedCallers, ChildSlot, ComponentDef, ComponentShape, FunctionDef};
 use crate::error::{
     Error, InvalidIdentifierSnafu, MalformedCatalogSnafu, ReservedComponentSnafu,
@@ -143,7 +144,11 @@ impl FunctionAttrs {
     }
 
     /// The definition, completed with its validator.
-    pub(super) fn into_def(self, validator: Arc<Validator>) -> FunctionDef {
+    pub(super) fn into_def(
+        self,
+        validator: Arc<Validator>,
+        args: Option<Arc<ArgsSchema>>,
+    ) -> FunctionDef {
         FunctionDef {
             name: self.name,
             schema: self.schema,
@@ -151,6 +156,7 @@ impl FunctionAttrs {
             allowed_callers: self.allowed_callers,
             requires_user_activation: self.requires_user_activation,
             validator,
+            args,
         }
     }
 }

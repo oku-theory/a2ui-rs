@@ -59,3 +59,77 @@ fn renderer_error_unknown_key_fails() {
     let result = check_renderer_error(&call_err_1(), &expected, "here");
     assert_that!(result.unwrap_err()).contains("Unknown key 'surprise'");
 }
+
+fn object(value: Value) -> serde_json::Map<String, Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+/// An action carrying every field.
+fn full_action() -> a2ui_runtime::ActionMessage {
+    a2ui_runtime::ActionMessage {
+        name: "submit".to_owned(),
+        user_message: Some("Sent".to_owned()),
+        surface_id: "main".to_owned(),
+        source_component_id: "btn".to_owned(),
+        timestamp: "2026-12-05T10:00:00Z".to_owned(),
+        context: object(json!({"id": 7})),
+        extensions: Some(object(json!({"x_trace": "t1"}))),
+    }
+}
+
+#[rstest]
+#[case::action(a2ui_runtime::RendererMessage::action(&full_action()))]
+#[case::minimal_action(a2ui_runtime::RendererMessage::action(&a2ui_runtime::ActionMessage {
+    user_message: None,
+    extensions: None,
+    ..full_action()
+}))]
+#[case::call_agent_function(a2ui_runtime::RendererMessage::call_agent_function(
+    "main",
+    "a2ui-1",
+    &object(json!({"@call": "lookup", "catalogId": "c", "args": {"q": "a"}})),
+))]
+#[case::call_without_args(a2ui_runtime::RendererMessage::call_agent_function(
+    "main",
+    "a2ui-1",
+    &object(json!({"@call": "lookup"})),
+))]
+#[case::response_null(a2ui_runtime::RendererMessage::renderer_function_response(
+    "c1",
+    Ok(json!(null)),
+))]
+#[case::response_value(a2ui_runtime::RendererMessage::renderer_function_response(
+    "c1",
+    Ok(json!({"n": [1, 2]})),
+))]
+#[case::response_error(a2ui_runtime::RendererMessage::renderer_function_response(
+    "c1",
+    Err(("EXECUTION_ERROR", "boom")),
+))]
+fn renderer_message_constructors_validate_against_upstream_schema(
+    #[case] message: a2ui_runtime::RendererMessage,
+) {
+    assert_that!(validate_renderer_message(&message.to_json())).is_ok();
+}
+
+#[rstest]
+#[case::no_value_nor_error(
+    json!({"version": "1.0", "rendererFunctionResponse": {"functionCallId": "c1"}}),
+    "oneOf"
+)]
+#[case::action_without_name(
+    json!({"version": "1.0", "action": {"surfaceId": "main", "sourceComponentId": "b",
+        "timestamp": "2026-12-05T10:00:00Z", "context": {}}}),
+    "\"name\" is a required property"
+)]
+#[case::call_with_non_object_args(
+    json!({"version": "1.0", "callAgentFunction": {"surfaceId": "main",
+        "functionCallId": "a2ui-1", "callFunction": {"@call": "f", "args": 3}}}),
+    "3"
+)]
+fn invalid_renderer_message_is_refused_with_a_reason(#[case] message: Value, #[case] reason: &str) {
+    let error = validate_renderer_message(&message).unwrap_err();
+
+    assert_that!(error).contains("is invalid");
+    assert_that!(error).contains(reason);
+}

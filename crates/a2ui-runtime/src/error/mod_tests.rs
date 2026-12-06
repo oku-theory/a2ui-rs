@@ -72,6 +72,8 @@ fn error_debug_large_field_is_capped() {
 #[case::catalog_not_found(ErrorCode::CatalogNotFound, "CATALOG_NOT_FOUND")]
 #[case::unallowed_parent(ErrorCode::UnallowedParent, "UNALLOWED_PARENT")]
 #[case::unallowed_child(ErrorCode::UnallowedChild, "UNALLOWED_CHILD")]
+#[case::execution(ErrorCode::ExecutionError, "EXECUTION_ERROR")]
+#[case::invalid_action(ErrorCode::InvalidAction, "INVALID_ACTION")]
 fn error_code_as_str_spells_upstream_code(#[case] code: ErrorCode, #[case] expected: &str) {
     assert_that!(code.as_str()).is_equal_to(expected);
 }
@@ -292,4 +294,47 @@ fn prefix_path_prepends_to_the_path() {
 fn prefix_path_without_path_sets_it() {
     let error = value_limit().prefix_path("/components/0");
     assert_that!(error.path()).is_equal_to(Some("/components/0"));
+}
+
+#[rstest]
+#[case::execution(
+    EvalFailure::Execution.into(),
+    Category::Expression,
+    ErrorCode::ExecutionError,
+    "An error occurred during function execution."
+)]
+#[case::invalid_action(
+    ProcessFailure::InvalidAction { reason: "no name".into() }.into(),
+    Category::Validation,
+    ErrorCode::InvalidAction,
+    "Invalid action: no name"
+)]
+fn action_and_execution_failures_classify_and_read_in_english(
+    #[case] error: Error,
+    #[case] category: Category,
+    #[case] code: ErrorCode,
+    #[case] text: &str,
+) {
+    assert_that!(error.category()).is_equal_to(category);
+    assert_that!(error.code()).is_equal_to(code);
+    assert_that!(error.to_string()).is_equal_to(text.to_owned());
+}
+
+#[test]
+fn invalid_action_display_escapes_control_characters_in_the_reason() {
+    let error: Error = ProcessFailure::InvalidAction {
+        reason: "no\u{1b}[2J name".into(),
+    }
+    .into();
+
+    assert_that!(error.to_string()).is_equal_to("Invalid action: no\\u{1b}[2J name".to_owned());
+}
+
+#[test]
+fn is_index_outside_template_is_true_only_for_that_failure() {
+    let index: Error = EvalFailure::IndexOutsideTemplate.into();
+    let other: Error = ProcessFailure::NonObjectRoot.into();
+
+    assert_that!(index.is_index_outside_template()).is_true();
+    assert_that!(other.is_index_outside_template()).is_false();
 }

@@ -2,16 +2,16 @@
 
 use std::sync::OnceLock;
 
-use a2ui_catalog_basic::{BasicOptions, CATALOG_ID, CATALOG_JSON, functions};
+use a2ui_catalog_basic::{CATALOG_ID, CATALOG_JSON};
 use a2ui_runtime::{
-    Catalog, CatalogSet, DataModel, Error, Evaluation, Evaluator, FunctionRegistry,
-    MessageProcessor, Scope, select_supported,
+    Catalog, CatalogSet, DataModel, Error, Evaluation, Evaluator, MessageProcessor, Scope,
+    select_supported,
 };
 use serde_json::{Map, Value, json};
 
 use crate::case::Case;
 use crate::compare::{expect_error, json_eq};
-use crate::handlers::catalogs;
+use crate::handlers::{catalogs, harness};
 use crate::keys::{assert_case_keys, assert_known_keys};
 use crate::manifest::record_aliased;
 
@@ -80,7 +80,7 @@ fn direct(
         return Err(format!("{at}: `{key}` needs a `surface` block"));
     }
     let set = basic_set(at)?;
-    let registry = basic_functions(at)?;
+    let registry = harness::basic_registry(at)?;
     let data = DataModel::default();
     let scope = Scope::new(SURFACE_ID, Some(CATALOG_ID), &data).with_user_activation(true);
     let call = json!({"@call": function, "args": args});
@@ -120,7 +120,11 @@ fn on_surface(
     assert_known_keys(surface, &SURFACE_KEYS, at)?;
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
-    let mut processor = MessageProcessor::new(loaded.set).with_functions(basic_functions(at)?);
+    let mut processor = MessageProcessor::new(
+        loaded.set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_functions(harness::basic_registry(at)?);
     let mut create = json!({"surfaceId": SURFACE_ID});
     if let Some(id) = surface.get("catalogId") {
         create["catalogId"] = id.clone();
@@ -139,14 +143,6 @@ fn on_surface(
         .evaluate(SURFACE_ID, &call, false)
         .map_err(|err| format!("{at}: not evaluated: {err}"))?;
     Ok(first_error(evaluation))
-}
-
-/// The basic catalog's functions, with the default options.
-fn basic_functions(at: &str) -> Result<FunctionRegistry, String> {
-    let mut registry = FunctionRegistry::new();
-    functions(&mut registry, BasicOptions::default())
-        .map_err(|err| format!("{at}: basic functions not registered: {err}"))?;
-    Ok(registry)
 }
 
 /// The evaluated value, or the first error raised on the way.

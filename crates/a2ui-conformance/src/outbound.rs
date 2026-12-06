@@ -14,7 +14,10 @@ const SCHEMA_DIR: &str = "specification/v1_0/json";
 /// The id `renderer_to_agent.json` uses to reach `common_types.json`.
 const COMMON_TYPES_ID: &str = "https://a2ui.org/specification/v1_0/common_types.json";
 
-/// The catalog `common_types.json` points `anyFunction` at; an error envelope never reaches it.
+/// A stand-in for the catalog `common_types.json` points `anyFunction` at.
+///
+/// A real catalog defines `anyFunction`; the stand-in accepts an object whose `args`, if any, is
+/// an object. `@call` is required by `common_types.json` itself.
 const CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalog.json";
 
 static VALIDATOR: LazyLock<Result<Validator, String>> = LazyLock::new(validator);
@@ -26,7 +29,10 @@ fn validator() -> Result<Validator, String> {
     let registry = Registry::new()
         .add(
             CATALOG_ID,
-            json!({"$defs": {"anyFunction": {"type": "object"}}}),
+            json!({"$defs": {"anyFunction": {
+                "type": "object",
+                "properties": {"args": {"type": "object"}},
+            }}}),
         )
         .and_then(|registry| registry.add(COMMON_TYPES_ID, common))
         .and_then(|registry| registry.prepare())
@@ -37,6 +43,19 @@ fn validator() -> Result<Validator, String> {
         .offline()
         .build(&schema)
         .map_err(|err| format!("renderer_to_agent.json does not compile: {err}"))
+}
+
+/// Checks that `message` validates against upstream's `renderer_to_agent.json`.
+///
+/// # Errors
+///
+/// Why the schema cannot load, or the first way `message` breaks it.
+pub fn validate_renderer_message(message: &Value) -> Result<(), String> {
+    VALIDATOR
+        .as_ref()
+        .map_err(Clone::clone)?
+        .validate(message)
+        .map_err(|err| format!("renderer message {message} is invalid: {err}"))
 }
 
 /// Checks the renderer error message built for `actual` against `expected`.
@@ -50,11 +69,7 @@ pub fn check_renderer_error(
     at: &str,
 ) -> Result<(), String> {
     let envelope = a2ui_runtime::RendererMessage::error(actual).to_json();
-    VALIDATOR
-        .as_ref()
-        .map_err(|err| format!("{at}: {err}"))?
-        .validate(&envelope)
-        .map_err(|err| format!("{at}: renderer error {envelope} is invalid: {err}"))?;
+    validate_renderer_message(&envelope).map_err(|err| format!("{at}: {err}"))?;
     let Value::Object(fields) = expected else {
         return Err(format!("{at}: rendererError must be a mapping"));
     };

@@ -9,11 +9,18 @@ use crate::{Category, DataModel, ErrorCode, FunctionRegistry, Pointer};
 
 const V: &str = "1.0";
 
+/// Asserts `outcome` carries nothing.
+fn assert_empty(outcome: &Outcome) {
+    assert_that!(outcome.outbound).is_empty();
+    assert_that!(outcome.settled).is_empty();
+    assert_that!(outcome.errors).is_empty();
+}
+
 /// A processor holding the empty catalog `c`.
 fn processor() -> MessageProcessor {
     let mut catalogs = CatalogSet::new();
     catalogs.insert(load(v10(json!({}))).unwrap()).unwrap();
-    MessageProcessor::new(catalogs)
+    MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
 }
 
 /// The message `value` reads as.
@@ -63,7 +70,7 @@ fn create_surface_fields_read_back() {
         "metadata": {"extensions": {}}, "dataModel": {"user": {"name": "Ada"}},
     }})));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     let surface = processor.surface("main").unwrap();
     assert_that!(surface.id()).is_equal_to("main");
     assert_that!(surface.catalog_id()).is_equal_to(Some("c"));
@@ -236,7 +243,7 @@ fn delete_surface_removes_it() {
         json!({"version": V, "deleteSurface": {"surfaceId": "main"}}),
     ));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     assert_that!(processor.surface("main").is_none()).is_true();
 }
 
@@ -249,7 +256,7 @@ fn delete_unknown_surface_is_a_noop() {
         json!({"version": V, "deleteSurface": {"surfaceId": "s1"}}),
     ));
 
-    assert_that!(outcome.unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&outcome.unwrap());
     assert_that!(ids(&processor)).is_equal_to(vec!["main".to_owned()]);
 }
 
@@ -306,7 +313,7 @@ fn handle_batch_all_valid_applies_every_message() {
         {"version": V, "deleteSurface": {"surfaceId": "s1"}},
     ]);
 
-    assert_that!(processor.handle_batch(&batch).unwrap()).is_equal_to(Outcome::default());
+    assert_empty(&processor.handle_batch(&batch).unwrap());
     assert_that!(ids(&processor)).is_equal_to(vec!["s2".to_owned()]);
 }
 
@@ -367,28 +374,6 @@ fn state_limits_refuse_an_oversized_initial_data_model() {
     assert_that!(processor.surface("main").is_none()).is_true();
 }
 
-#[rstest]
-#[case::call_renderer_function(
-    json!({"callRendererFunction": {"functionCallId": "f1",
-        "callFunction": {"@call": "f", "catalogId": "c"}}}),
-    "Action 'callRendererFunction' is not handled yet"
-)]
-#[case::agent_function_response(
-    json!({"agentFunctionResponse": {"functionCallId": "f1", "value": 1}}),
-    "Action 'agentFunctionResponse' is not handled yet"
-)]
-fn function_messages_are_not_handled_yet(#[case] mut body: Value, #[case] text: &str) {
-    body["version"] = json!(V);
-    let mut processor = processor();
-    processor.handle(&create("main")).unwrap();
-
-    let error = processor.handle(&message(body)).unwrap_err();
-
-    let class = (Category::Validation, ErrorCode::ValidationFailed);
-    assert_error(&error, class, text, None, None);
-    assert_that!(ids(&processor)).is_equal_to(vec!["main".to_owned()]);
-}
-
 #[test]
 fn catalogs_reads_back_the_set() {
     let processor = processor();
@@ -438,7 +423,9 @@ fn evaluate_uses_surface_default_and_data() {
     catalogs.insert(evaluate_support::catalog("d")).unwrap();
     let mut functions = FunctionRegistry::new();
     evaluate_support::bind(&mut functions, &evaluate_support::catalog("d"));
-    let mut processor = MessageProcessor::new(catalogs).with_functions(functions);
+    let mut processor =
+        MessageProcessor::new(catalogs, std::sync::Arc::new(crate::FixedClock::default()))
+            .with_functions(functions);
     processor
         .handle(&message(json!({"version": V, "createSurface": {
             "surfaceId": "main", "catalogId": "d", "dataModel": {"n": 3}}})))

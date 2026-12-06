@@ -85,6 +85,10 @@ pub enum ErrorCode {
     UnallowedParent,
     /// A container holding a child type its `allowedChildren` does not list.
     UnallowedChild,
+    /// A function that failed while running, for a user action or an agent's call.
+    ExecutionError,
+    /// An action that is malformed, such as an event with no name.
+    InvalidAction,
 }
 
 impl ErrorCode {
@@ -101,6 +105,8 @@ impl ErrorCode {
             Self::CatalogNotFound => "CATALOG_NOT_FOUND",
             Self::UnallowedParent => "UNALLOWED_PARENT",
             Self::UnallowedChild => "UNALLOWED_CHILD",
+            Self::ExecutionError => "EXECUTION_ERROR",
+            Self::InvalidAction => "INVALID_ACTION",
         }
     }
 }
@@ -182,6 +188,56 @@ impl Error {
     pub fn code(&self) -> ErrorCode {
         let (_, code) = self.inner.class();
         code
+    }
+
+    /// Whether this error is an `@index` evaluated outside a template iteration.
+    pub(crate) fn is_index_outside_template(&self) -> bool {
+        matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(**failure, EvalFailure::IndexOutsideTemplate)
+        )
+    }
+
+    /// Whether this error is a call sent under an id a call in flight holds.
+    pub fn is_duplicate_call_id(&self) -> bool {
+        matches!(
+            &self.inner,
+            Inner::Process { failure, .. } if matches!(**failure, ProcessFailure::DuplicateCallId { .. })
+        )
+    }
+
+    /// Whether this error is a call to a function nothing can run or route.
+    pub(crate) fn is_not_routed(&self) -> bool {
+        matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(**failure, EvalFailure::NotRouted { .. })
+        )
+    }
+
+    /// This error as an action step reports it: a failed local function is `EXECUTION_ERROR`.
+    ///
+    /// A function that failed, a call refused for its missing user activation and an `@index`
+    /// outside a template are local failures and keep their text under the new code; any other
+    /// error is returned as it is.
+    pub(crate) fn for_action(self) -> Self {
+        let local = matches!(
+            &self.inner,
+            Inner::Evaluate { failure, .. } if matches!(
+                **failure,
+                EvalFailure::Function { .. }
+                    | EvalFailure::ActivationRequired { .. }
+                    | EvalFailure::IndexOutsideTemplate
+                    | EvalFailure::Execution
+            )
+        );
+        if local {
+            EvalFailure::LocalStep {
+                cause: Box::new(self),
+            }
+            .into()
+        } else {
+            self
+        }
     }
 
     /// The error a function implementation returns when it refuses its arguments or input.

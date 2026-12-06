@@ -16,6 +16,7 @@ pub struct Scope<'a> {
     base: Pointer,
     index: Option<usize>,
     user_activation: bool,
+    imperative: bool,
 }
 
 impl<'a> Scope<'a> {
@@ -28,6 +29,7 @@ impl<'a> Scope<'a> {
             base: Pointer::root(),
             index: None,
             user_activation: false,
+            imperative: false,
         }
     }
 
@@ -40,6 +42,15 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// This scope where a component sits: relative paths start at `base`, `@index` reads `index`.
+    pub(crate) fn at(self, base: Pointer, index: Option<usize>) -> Self {
+        Self {
+            base,
+            index,
+            ..self
+        }
+    }
+
     /// This scope inside a user activation, such as a click, when `active` holds.
     pub fn with_user_activation(self, active: bool) -> Self {
         Self {
@@ -48,9 +59,24 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// This scope evaluating an action step: calls to the agent never share, writes are allowed.
+    ///
+    /// Bindings and checks are never imperative.
+    pub fn imperative(self) -> Self {
+        Self {
+            imperative: true,
+            ..self
+        }
+    }
+
     /// Whether the evaluation runs inside a user activation.
     pub fn user_activation(&self) -> bool {
         self.user_activation
+    }
+
+    /// Whether the evaluation is an action step, in the sense of [`Scope::imperative`].
+    pub(crate) fn is_imperative(&self) -> bool {
+        self.imperative
     }
 
     /// The id of the surface evaluated on.

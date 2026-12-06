@@ -89,6 +89,11 @@ impl Quoted {
         }
         Self(out)
     }
+
+    /// The escaped, capped text.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl Reason {

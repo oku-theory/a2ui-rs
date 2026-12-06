@@ -22,7 +22,7 @@ fn map(value: Value) -> Map<String, Value> {
 #[case(json!({"args": {"a": {"type": "string"}}}), vec![])]
 #[case(
     json!({"parameters": {"type": {"type": "string"}, "properties": {"type": "object"}}}),
-    vec!["properties", "type"]
+    vec!["type", "properties"]
 )]
 #[case(json!({"returnType": "string"}), vec![])]
 fn argument_names_every_form_is_read(#[case] schema: Value, #[case] expected: Vec<&str>) {

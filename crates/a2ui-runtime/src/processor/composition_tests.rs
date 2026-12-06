@@ -337,7 +337,11 @@ fn message(value: Value) -> AgentMessage {
 #[test]
 fn composition_reattached_orphan_edge_is_refused_and_changes_nothing() {
     let rules = ValidationRules::strict().allow_orphan_components(true);
-    let mut processor = MessageProcessor::new(catalogs()).with_rules(rules);
+    let mut processor = MessageProcessor::new(
+        catalogs(),
+        std::sync::Arc::new(crate::FixedClock::default()),
+    )
+    .with_rules(rules);
     let stored = vec![
         holder("root", "Box", &[]),
         holder("o", "Card", &["h"]),

@@ -209,6 +209,8 @@ fn from_json_refuses_malformed_messages(
         function_call_id: "c1".to_owned(),
         surface_id: None,
         call_function: function(),
+        function_name: "f".to_owned(),
+        catalog_id: "c".to_owned(),
     })
 )]
 #[case::call_with_surface(
@@ -218,12 +220,15 @@ fn from_json_refuses_malformed_messages(
         function_call_id: "c1".to_owned(),
         surface_id: Some("s1".to_owned()),
         call_function: function(),
+        function_name: "f".to_owned(),
+        catalog_id: "c".to_owned(),
     })
 )]
 #[case::response(
     json!({"version": V, "agentFunctionResponse": {"functionCallId": "c1", "value": 3}}),
     AgentMessage::AgentFunctionResponse(AgentFunctionResponse {
-        body: json!({"functionCallId": "c1", "value": 3}).as_object().cloned().unwrap_or_default(),
+        function_call_id: "c1".to_owned(),
+        result: Ok(json!(3)),
     })
 )]
 fn from_json_reads_each_action(#[case] message: Value, #[case] expected: AgentMessage) {
@@ -339,4 +344,67 @@ fn batch_yields_items_after_an_error() {
         .map(|r| r.is_ok())
         .collect();
     assert_that!(flags).is_equal_to(vec![true, false, true]);
+}
+
+/// The message `value` reads as, which must be valid.
+fn read(value: Value) -> AgentMessage {
+    AgentMessage::from_json(&value, &limits()).expect("a valid message")
+}
+
+#[rstest]
+#[case::value(json!({"functionCallId": "c1", "value": {"n": 1}}), Ok(json!({"n": 1})))]
+#[case::null_value(json!({"functionCallId": "c1", "value": null}), Ok(Value::Null))]
+#[case::error(
+    json!({"functionCallId": "c1", "error": {"code": "E", "message": "boom"}}),
+    Err(("E", "boom"))
+)]
+fn agent_function_response_accessors_read_value_and_error(
+    #[case] body: Value,
+    #[case] expected: Result<Value, (&str, &str)>,
+) {
+    let AgentMessage::AgentFunctionResponse(response) =
+        read(json!({"version": V, "agentFunctionResponse": body}))
+    else {
+        panic!("not a response");
+    };
+
+    assert_that!(response.function_call_id()).is_equal_to("c1");
+    assert_that!(response.result().cloned()).is_equal_to(expected);
+}
+
+#[rstest]
+#[case::value_and_error(json!({"functionCallId": "c1", "value": 1,
+    "error": {"code": "E", "message": "m"}}))]
+#[case::neither(json!({"functionCallId": "c1"}))]
+fn agent_function_response_without_exactly_one_of_value_and_error_is_refused(#[case] body: Value) {
+    let error = AgentMessage::from_json(
+        &json!({"version": V, "agentFunctionResponse": body}),
+        &limits(),
+    )
+    .expect_err("a response must hold one of value and error");
+
+    assert_that!(error.category()).is_equal_to(Category::Validation);
+    assert_that!(error.code()).is_equal_to(ErrorCode::ValidationFailed);
+    assert_that!(error.to_string()).contains("agentFunctionResponse");
+}
+
+#[test]
+fn call_renderer_function_accessors_read_name_catalog_and_args() {
+    let AgentMessage::CallRendererFunction(full) = read(call(json!({"functionCallId": "c1",
+        "callFunction": {"@call": "f", "catalogId": "c", "args": {"a": 1}}})))
+    else {
+        panic!("not a call");
+    };
+    let AgentMessage::CallRendererFunction(bare) = read(call(json!({"functionCallId": "c2",
+        "callFunction": {"@call": "g", "catalogId": "d"}})))
+    else {
+        panic!("not a call");
+    };
+
+    assert_that!(full.function_name()).is_equal_to("f");
+    assert_that!(full.catalog_id()).is_equal_to("c");
+    assert_that!(full.args().cloned()).is_equal_to(Some(json!({"a": 1})));
+    assert_that!(bare.function_name()).is_equal_to("g");
+    assert_that!(bare.catalog_id()).is_equal_to("d");
+    assert_that!(bare.args()).is_none();
 }

@@ -9,16 +9,20 @@ pub struct StateLimits {
     max_components_per_surface: usize,
     max_components_per_message: usize,
     max_data_model_nodes: usize,
+    max_pending_calls: usize,
 }
 
 impl Default for StateLimits {
-    /// 64 surfaces, 10 000 components per surface and per message, 100 000 data model nodes.
+    /// 64 surfaces, 10 000 components per surface and message, 100 000 data model nodes.
+    ///
+    /// Also 1000 calls waiting for the agent.
     fn default() -> Self {
         Self {
             max_surfaces: 64,
             max_components_per_surface: 10_000,
             max_components_per_message: 10_000,
             max_data_model_nodes: 100_000,
+            max_pending_calls: 1000,
         }
     }
 }
@@ -58,6 +62,14 @@ impl StateLimits {
         }
     }
 
+    /// These limits with at most `max` calls waiting for the agent.
+    pub fn with_max_pending_calls(self, max: usize) -> Self {
+        Self {
+            max_pending_calls: max,
+            ..self
+        }
+    }
+
     /// The most surfaces a processor holds at once.
     pub fn max_surfaces(&self) -> usize {
         self.max_surfaces
@@ -76,6 +88,11 @@ impl StateLimits {
     /// The most data model nodes one surface holds, weighed after each write.
     pub fn max_data_model_nodes(&self) -> usize {
         self.max_data_model_nodes
+    }
+
+    /// The most calls waiting for the agent at once, on every surface.
+    pub fn max_pending_calls(&self) -> usize {
+        self.max_pending_calls
     }
 }
 

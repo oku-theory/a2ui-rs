@@ -18,7 +18,7 @@ use crate::pointer::Pointer;
 use crate::quoted::{Quoted, reason};
 
 pub use limits::MessageLimits;
-pub use renderer::RendererMessage;
+pub use renderer::{ActionMessage, RendererMessage};
 
 /// One message an agent sends a renderer, read from JSON.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,14 +96,51 @@ pub struct CallRendererFunction {
     pub surface_id: Option<String>,
     /// The function call, raw.
     pub call_function: Map<String, Value>,
+    function_name: String,
+    catalog_id: String,
 }
 
 /// The body of an `agentFunctionResponse` message.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct AgentFunctionResponse {
-    /// The response, raw; a later plan types it.
-    pub body: Map<String, Value>,
+    function_call_id: String,
+    result: Result<Value, (String, String)>,
+}
+
+impl CallRendererFunction {
+    /// The name of the function to call, the call's `@call`.
+    pub fn function_name(&self) -> &str {
+        &self.function_name
+    }
+
+    /// The id of the catalog the call names; the schema requires it.
+    pub fn catalog_id(&self) -> &str {
+        &self.catalog_id
+    }
+
+    /// The call's `args`, raw, if it has any.
+    pub fn args(&self) -> Option<&Value> {
+        self.call_function.get("args")
+    }
+}
+
+impl AgentFunctionResponse {
+    /// The id of the call this answers.
+    pub fn function_call_id(&self) -> &str {
+        &self.function_call_id
+    }
+
+    /// The function's value, or the `(code, message)` of its error.
+    ///
+    /// # Errors
+    ///
+    /// The pair the agent answered with when the function failed.
+    pub fn result(&self) -> Result<&Value, (&str, &str)> {
+        self.result
+            .as_ref()
+            .map_err(|(code, message)| (code.as_str(), message.as_str()))
+    }
 }
 
 impl AgentMessage {

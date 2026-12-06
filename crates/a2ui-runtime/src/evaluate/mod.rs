@@ -6,10 +6,16 @@
 
 mod budget;
 mod call;
+mod call_route;
+mod entry;
+mod route;
 mod scope;
 mod select;
 #[cfg(test)]
 pub(crate) mod test_support;
+mod write;
+
+use std::cell::RefCell;
 
 use serde_json::{Map, Value};
 
@@ -18,9 +24,14 @@ use crate::context::resolve_path;
 use crate::error::{Error, EvalFailure, ProcessFailure};
 use crate::function::FunctionRegistry;
 use crate::keys::{CALL_KEY, PATH_KEY};
+use crate::pointer::Pointer;
 
 use budget::Budget;
+use route::NoRoute;
 
+pub(crate) use entry::{Called, Request};
+pub(crate) use route::not_routed;
+pub use route::{AgentRequest, Mode, Routed, Router};
 pub use scope::Scope;
 pub use select::{select_catalog, select_supported};
 
@@ -50,6 +61,10 @@ pub struct Evaluation {
     pub value: Value,
     /// One error per failed binding, in evaluation order.
     pub errors: Vec<Error>,
+    /// Whether a call waits for the agent: its value, and every value it feeds, is `null`.
+    pub pending: bool,
+    /// The data model writes functions asked for, in order; only an imperative scope allows any.
+    pub writes: Vec<(Pointer, Value)>,
 }
 
 /// Evaluates dynamic values against loaded catalogs and bound implementations.
@@ -83,37 +98,88 @@ impl<'a> Evaluator<'a> {
     /// [`MAX_EVALUATION_STEPS`] function calls and template parts. The step past it records one
     /// `RECURSION_LIMIT_EXCEEDED` error, last; every binding left to run is then `null` and adds
     /// no error, so the walk ends in time linear in what remains of `value`.
+    ///
+    /// A call with no implementation is an `EXPRESSION_ERROR` naming the function: nothing
+    /// routes it. [`Evaluator::evaluate_routed`] gives it to the agent.
     pub fn evaluate(&self, value: &Value, scope: &Scope<'_>) -> Evaluation {
+        self.evaluate_routed(value, scope, &mut NoRoute)
+    }
+
+    /// `value` evaluated in `scope`, a call with no implementation asked of `router`.
+    ///
+    /// The order for such a call: its catalog, its declaration (an `agentOnly` function, or one
+    /// needing a user activation the scope lacks, is refused and never sent), its arguments,
+    /// then, for a declared function, the argument schema; only then `router`. A failed argument
+    /// ends the call with no further error, a pending one makes it pending without running it
+    /// (siblings still evaluate). `@index` and template parts never route. The router is asked
+    /// in [`Mode::Imperative`] when `scope` is [`Scope::imperative`], else [`Mode::Reactive`];
+    /// every call it is asked for is a step of the [`MAX_EVALUATION_STEPS`] budget.
+    ///
+    /// A function the catalog does not declare always routes: declaring one is what applies
+    /// `agentOnly` and activation rules. `writes` holds what the calls that
+    /// completed asked for, even when `errors` is not empty; a function that fails asks for none.
+    pub fn evaluate_routed(
+        &self,
+        value: &Value,
+        scope: &Scope<'_>,
+        router: &mut dyn Router,
+    ) -> Evaluation {
         let budget = Budget::default();
+        let router: &mut dyn Router = &mut *router;
+        let router = RefCell::new(router);
+        let writes = RefCell::new(Vec::new());
+        let recovered = RefCell::new(Vec::new());
         let mut walk = Walk {
             frame: Frame {
                 evaluator: *self,
                 scope,
                 budget: &budget,
+                router: &router,
+                writes: &writes,
+                recovered: &recovered,
             },
             errors: Vec::new(),
+            pending: 0,
+            halted: 0,
         };
         let value = walk.value(value, 0);
+        let pending = walk.pending > 0;
         let mut errors = walk.errors;
         if budget.exhausted() {
             errors.push(budget::over_budget());
         }
-        Evaluation { value, errors }
+        Evaluation {
+            value,
+            errors,
+            pending,
+            writes: writes.into_inner(),
+        }
     }
 }
 
-/// An evaluator, the scope it evaluates in and the step budget its evaluation shares.
+/// An evaluator, the scope it evaluates in, the step budget, the router and the writes its
+/// evaluation shares.
 #[derive(Clone, Copy)]
 struct Frame<'w> {
     evaluator: Evaluator<'w>,
     scope: &'w Scope<'w>,
     budget: &'w Budget,
+    // The walk is single-threaded and the router is borrowed for one `agent_call` at a time,
+    // which never re-enters the walk.
+    router: &'w RefCell<&'w mut dyn Router>,
+    writes: &'w RefCell<Vec<(Pointer, Value)>>,
+    /// Errors of template parts that rendered empty, for the enclosing local call to report.
+    recovered: &'w RefCell<Vec<Error>>,
 }
 
 /// One evaluation in progress, collecting the errors of failed bindings.
 struct Walk<'w> {
     frame: Frame<'w>,
     errors: Vec<Error>,
+    /// How many calls so far waited for the agent; an enclosing call reads the change.
+    pending: usize,
+    /// How many routed calls ended on a failure reported before; no error marks them.
+    halted: usize,
 }
 
 impl Walk<'_> {
