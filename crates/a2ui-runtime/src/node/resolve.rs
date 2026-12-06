@@ -130,6 +130,7 @@ where
         )?;
         let kind = component.get("component").and_then(Value::as_str);
         node.kind = kind.map(str::to_owned);
+        node.metadata = component.get("metadata").cloned();
         let Some(def) = kind.and_then(|kind| catalog.component(kind)) else {
             node.state = NodeState::UnknownType;
             if self.reported.insert(node.component_id.clone()) {

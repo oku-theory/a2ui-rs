@@ -29,7 +29,7 @@ impl Updated {
     ///
     /// Props are compared by name, so a reorder alone reports nothing. A node's state and data
     /// path are not compared: a node whose either changes is replaced, never refreshed.
-    /// The `metadata` flag stays false until Plan 5 task 11.
+    /// Metadata is compared as a whole: any difference sets the flag.
     pub(super) fn between(before: &Node, after: &Node) -> Option<Self> {
         let mut props: Vec<String> = after
             .props

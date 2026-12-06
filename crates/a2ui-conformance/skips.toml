@@ -10,9 +10,6 @@ cyclic_component_reference_same_scope = """\
   component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
 dispatch_time_event_context = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 function_action_without_event = "Plan 5 task 11: the `invoke` op and the v1.0 function-call action are not built yet"
-metadata_only_update_emits_metadata_not_props = "Plan 5 task 11: a node does not carry its component's metadata yet"
-metadata_and_props_update_together = "Plan 5 task 11: a node does not carry its component's metadata yet"
-metadata_cleared_when_update_omits_it = "Plan 5 task 11: a node does not carry its component's metadata yet"
 invoke_action_with_dispatch_metadata = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 test_agent_routing_non_json_argument_fails_locally = """\
   no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \

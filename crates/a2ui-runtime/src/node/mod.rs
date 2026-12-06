@@ -101,7 +101,8 @@ pub struct Node {
     /// catalog does not declare, which permissive rules allow, is not carried. A node of a
     /// component of unknown type has none.
     pub props: Vec<(String, Prop)>,
-    /// The metadata the component carries.
+    /// The component's `metadata` key, kept as sent (the schema validator refuses a message
+    /// whose metadata is not an object). It is not a prop; an update omitting it clears it.
     pub metadata: Option<Value>,
     /// The result of its checks, when it has any.
     pub validation: Option<Validation>,

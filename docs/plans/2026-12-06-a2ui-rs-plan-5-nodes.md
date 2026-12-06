@@ -34,7 +34,7 @@ design says; re-export in `lib.rs` and its crate doc.
 | nested_array_child_references_tabs | T6 |
 | inline_create_applies_data_before_components, separate_data_message_keeps_arrival_order | T7 |
 | scoped_binding_write | T9 |
-| metadata_cleared_when_update_omits_it, metadata_and_props_update_together | T11 |
+| metadata_cleared_when_update_omits_it, metadata_and_props_update_together | T11 (done, slice 1) |
 | invoke_action_with_dispatch_metadata, dispatch_time_event_context | T11 |
 
 ## Amendments from the second docs review
@@ -110,7 +110,7 @@ shippable (owner decision 7).
 | template_membership, index, `@index` x4, multi-catalog | T8 |
 | data reactivity, writes, formatString x6, format_currency, format_date, logical, pluralize, catalog-id override | T9 |
 | `reactive_check_props_on_node` (empty), `validation_result` x6 | T10 |
-| function_action_without_event, metadata_only_update | T11 |
+| function_action_without_event, metadata_only_update | T11 (metadata done, slice 1) |
 | the 8 `dynamic_boolean_*` cases (derived copies), `event_property_is_not_an_action` (catalog `event_property_catalog_v1_0.json`) | T7: they pass on the tree Task 6 built (coercion in `node/resolve.rs`) |
 | calls settled, `uiBindingScenario` x3, schema-only routing case | T12 |
 | `cyclic_component_reference_same_scope` | stays skipped (owner decision 2) |
@@ -292,7 +292,7 @@ leptos design lines 93/103/112.
 - A new `ProcessFailure::UnknownComponentType` (`ErrorCode::UnknownComponentType`, wire `UNKNOWN_COMPONENT_TYPE`, category catalog, carries the surface id) is raised once per unknown-typed component (not per occurrence) when the tree is built; upstream's `node_resolution.yaml` demands it, so the wire emission is by design; the node is a placeholder (`NodeState::UnknownType`). Upstream's `unknown_component_type_placeholder` needs it.
 - Only `DynamicBoolean` props are coerced (`"True"` true, other strings, `{valid:false}` and null false); other kinds keep the evaluated value. A binding whose agent call is still pending is `null` whatever its kind, boolean included, until the answer comes. `Checks` specs are filtered out of node props.
 - A node carries only the props its catalog declares; a `children` list with a non-string item is refused by the schema before a build. There is no separate size test: the limit tests count nodes per occurrence.
-- Template children are empty, and `validation` and `metadata` are `None`, until Tasks 8, 10 and 11 fill them.
+- Template children are empty, and `validation` and `metadata` are `None`, until Tasks 8, 10 and 11 fill them (metadata: filled by slice 1).
 - The tree is created only at `createSurface`, before the surface is stored; `evaluate_scoped` was split so an `Evaluating` struct evaluates against a surface not yet inserted. A failed build calls `PendingCalls::forget_surface` and drops the outbound calls.
 - `NodeTree` registers each node's reads and calls as watches (`Watchers<NodeId>` and a `CallKey` index); Tasks 7 and 9 consume them.
 - Conformance `validate` now builds a node-building processor and reads the resolved snapshot (`handlers/snapshot.rs`): nodes by instance id, `Node`/`Nodes` props as instance ids. A component no node holds (orphan, missing root) falls back to the raw component; a pending node has no entry. `isValid`, `validationErrors`, `validationResults` and `validationResult` are surface keys by component id, valid and empty for a node without checks. No green `validate` case expected raw bindings, so there is no second mode. Because nothing refreshes the tree until Task 7, the harness refuses a resolved `components` or validation expectation on a surface updated since its `createSurface`. `resolve_nodes` stays in `skips.toml` `[actions]`.
@@ -347,7 +347,7 @@ Slice 2 is the refresh delta; `build` is gone, a fresh build is a refresh agains
   templates exist (Task 8), so the undo-on-error path is untested until then.
 - Limitation: refresh uses First semantics, so a failed call is re-sent when its node is refreshed;
   `Pass::Again` for settle comes in Task 12. Action writes (`actions.rs`) refresh no node until Task 11.
-- `Updated.metadata` and `.validation` are always false until nodes carry them (Tasks 10, 11), and no
+- `Updated.metadata` and `.validation` are always false until nodes carry them (Tasks 10, 11; metadata superseded by slice 1), and no
   test pins them. The `Recorder` treats every call as reactive and ignores `Mode`. The refresh-time
   retry of a cached failure (First semantics) is tracked with Task 12 (t-2078 follow-up).
   `NodeTree::commit` debug-asserts that a held node is not destroyed and that a child's id exceeds its
@@ -513,3 +513,22 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   `nodes_upgrade.toml` copy of `reactive_check_props_on_node` is now `task = 7`. The `resolve_nodes`
   `nodes` assertion accepts `isValid`, `validationErrors`, `validationResults`, `validationResult`.
 - Task 10 is complete. Its review added tests for the pending, templated, refused, no-condition and coerced cases, one `validation_matches` helper in the harness, and the design section 9 rewrite.
+
+## Amendments from Task 11, slice 1 (t-2082)
+
+Slice 1 is node metadata. `invoke`, the harness `invoke` op with its `events` and `functions`
+assertions, and the action-write node refresh remain.
+
+- `Builder::fill` sets `Node.metadata` from the component's `metadata` key as sent, before the type
+  lookup, so an unknown-type node carries it too. It is not a prop (the catalog does not list it).
+  An update omitting it clears it; `Updated::between` already compared it, so a metadata-only update
+  emits `metadata: true` with no prop. Tests: `processor/metadata_tests.rs`.
+- Skips removed: `metadata_only_update_emits_metadata_not_props`, `metadata_and_props_update_together`,
+  `metadata_cleared_when_update_omits_it`.
+- Remaining for Task 11: `MessageProcessor::invoke` (`NotAnAction` variant, scope from the node's
+  data path and template index, `metadata` as `Gesture` extensions), the harness `invoke` op and
+  `events`/`functions` assertions (with `catalogId` aliasing for invoke steps), the node refresh after
+  action writes (`processor/actions.rs` `finish_step`/`keep_writes`), and the skips
+  `dispatch_time_event_context`, `function_action_without_event`, `invoke_action_with_dispatch_metadata`
+  plus the `nodes_upgrade.toml` copies tied to them.
+- `refresh_node` skips only a pending node now, so an unknown-type node follows metadata updates too.

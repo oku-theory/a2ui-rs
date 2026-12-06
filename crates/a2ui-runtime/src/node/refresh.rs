@@ -96,12 +96,13 @@ where
     ///
     /// A node returned by `NodeTree::notified` is always resolved and of its component's type,
     /// so only a component the message sent can need replacing, and that marks the parent.
+    /// A node of unknown type is read again too, for its metadata; a pending one is replaced.
     fn refresh_node(&mut self, id: NodeId) -> Result<(), Error> {
         let inputs = self.inputs;
         let Some(old) = self.base.node(id) else {
             return Ok(());
         };
-        if self.delta.destroyed.contains(&id) || old.state != NodeState::Resolved {
+        if self.delta.destroyed.contains(&id) || old.state == NodeState::Pending {
             return Ok(());
         }
         let Some(component) = inputs

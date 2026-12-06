@@ -553,3 +553,6 @@ mod write;
 
 #[path = "checks_tests.rs"]
 mod checks;
+
+#[path = "metadata_tests.rs"]
+mod metadata;
