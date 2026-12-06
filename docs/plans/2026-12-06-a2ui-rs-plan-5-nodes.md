@@ -532,3 +532,23 @@ assertions, and the action-write node refresh remain.
   `dispatch_time_event_context`, `function_action_without_event`, `invoke_action_with_dispatch_metadata`
   plus the `nodes_upgrade.toml` copies tied to them.
 - `refresh_node` skips only a pending node now, so an unknown-type node follows metadata updates too.
+
+## Amendments from Task 11, slice 2 (t-2082)
+
+Slice 2 is `MessageProcessor::invoke` (`processor/invoke.rs`).
+
+- It reads the node's `Prop::Action`, builds `ActionScope::new(node.data_path, node.items.last())`,
+  fires `dispatch_action` for the node's component id with `Gesture::user()`. `options` is the
+  renderer's metadata envelope `{"extensions": {...}}` (the fixtures' `metadata:`); only
+  `extensions` is read. A non-object `options` or non-object `extensions` is `InvalidAction`; a bad
+  extension key is refused by `dispatch_action` as before.
+- New `ProcessFailure::NotAnAction { property }` (`Validation`, `ValidationFailed`, "Property '<p>' is
+  not an action"), also for a missing property. Unknown surface and node reuse `SurfaceNotFound` and
+  `NodeNotFound`, with the surface id on the error.
+- `invoke` does not drain `take_changes` yet: it returns what `dispatch_action` returns. The drain
+  comes with the action-write node refresh in the next slice.
+- Remaining for Task 11: the node refresh after action writes (`actions.rs` `finish_step` /
+  `keep_writes`; `invoke` then drains the changes), the harness `invoke` op with `events` and
+  `functions` assertions (and `catalogId` aliasing for invoke steps), and the skips
+  `dispatch_time_event_context`, `function_action_without_event`,
+  `invoke_action_with_dispatch_metadata` with their `nodes_upgrade.toml` copies.

@@ -24,6 +24,8 @@ pub(crate) enum ProcessFailure {
     NodeNotFound { id: u64 },
     /// A write to a property that is not a bare path binding.
     NotWritable { property: Quoted },
+    /// An invoke of a property that does not hold an action.
+    NotAnAction { property: Quoted },
     /// An action that cannot be read, such as an event with no name.
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
@@ -156,6 +158,7 @@ impl ProcessFailure {
             | Self::MissingRoot
             | Self::IndexOutsideTemplate
             | Self::NotWritable { .. }
+            | Self::NotAnAction { .. }
             | Self::TemplateSyntax { .. }
             | Self::UnallowedParent { .. }
             | Self::UnallowedChild { .. } => Category::Validation,
@@ -187,6 +190,7 @@ impl ProcessFailure {
             | Self::DuplicateCallId { .. }
             | Self::IndexOutsideTemplate
             | Self::NotWritable { .. }
+            | Self::NotAnAction { .. }
             | Self::TemplateSyntax { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
@@ -215,6 +219,9 @@ impl fmt::Display for ProcessFailure {
             Self::TemplateSyntax { reason } => write!(f, "Invalid template: {reason}"),
             Self::NotWritable { property } => {
                 write!(f, "Property '{property}' is not a bare path binding")
+            }
+            Self::NotAnAction { property } => {
+                write!(f, "Property '{property}' is not an action")
             }
             Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::InvalidCallIdPrefix => f.write_str(

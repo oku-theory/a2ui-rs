@@ -39,6 +39,11 @@ use super::*;
     "Property 'text' is not a bare path binding",
     (Category::Validation, ErrorCode::ValidationFailed)
 )]
+#[case::not_an_action(
+    ProcessFailure::NotAnAction { property: "text".into() },
+    "Property 'text' is not an action",
+    (Category::Validation, ErrorCode::ValidationFailed)
+)]
 #[case::template_syntax(
     ProcessFailure::TemplateSyntax { reason: "Unclosed interpolation at offset 6".into() },
     "Invalid template: Unclosed interpolation at offset 6",

@@ -556,3 +556,6 @@ mod checks;
 
 #[path = "metadata_tests.rs"]
 mod metadata;
+
+#[path = "invoke_tests.rs"]
+mod invoke;

@@ -11,6 +11,7 @@ mod components;
 mod composition;
 #[cfg(test)]
 pub(crate) mod host_support;
+mod invoke;
 mod limits;
 mod nodes;
 mod outcome;
