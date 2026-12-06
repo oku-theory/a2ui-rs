@@ -54,6 +54,41 @@ See the design's "Review amendments": Task 2 owns the `Surface` storage rewrite 
   `skips.toml`; `just perf` runs `A2UI_RUN_TIMING=1 cargo test --release ... message_processor_scaling`.
   `ACTIONS_UNTIL` in `skips_tests.rs` drops `measure_growth`.
 
+## Amendments from Task 2 (t-2073)
+
+- The closure of the seeds is processed whole (Kahn within it), with no "stop where the depth is
+  unchanged" pruning: pruning needs the old depths of every child, and the closure is already
+  proportional to what the message can change.
+- Removal has no `Graph::remove`: a message lists the ids it removes in `Staged.removed` and
+  `Graph::stage` handles them with the edge diff, so one path serves both. Nothing in the protocol
+  removes a component until Task 7's `remove_component`; Task 2 tests removal through `Staged.removed`.
+- The fuzz invariant assertions have no target to live in: no fuzz target drives `MessageProcessor`
+  (`message_parse` only parses). The seeded differential test (`surface/graph/mod_tests.rs`, six fault
+  kinds asserted met) holds the incremental graph to the whole-surface oracle: it compares the first
+  fault and, after every message accepted or refused, the whole stored graph with one rebuilt from
+  scratch (`oracle::rebuild`). A processor target, and its invariant assertions, belong with Task 7's
+  `remove_component` (owner: Task 7), when a message sequence can also remove.
+- The scaling test counts steps (`WORK`), not wall time: the large run may take at most 6x the small
+  run's steps at 4x the size. It sends the container once, then one leaf per message (the design's G8
+  shape, not the plan's "append a child n times to one parent"), under relaxed and permissive rules,
+  plus a strict case (a binary tree, each message adding a leaf and resending its parent). Composition
+  work is not ticked; the `measure_growth` composition case carries that claim. `just perf` (release)
+  passes all three cases (relaxed, none, composition) at the limit of 8, where Task 1 measured 15.1x,
+  16.0x and 16.6x.
+- `STEPS_PER_EDGE` is 6 (it was `2 * count` of `EDGE_VISITS`): `WORK` counts nodes, edges and entries
+  in several passes, and the densest linear-walk case (the diamond lattice) measures just under 6.
+- `Graph` keeps no too-deep set: depth is checked on every commit, so a stored surface is never too
+  deep and `too_deep` reads only the delta. The design's "too-deep offenders" line is amended.
+- Known limit: a child shared by P parents costs O(P) per message that edits one of its parents (its
+  parent map is copied into the delta, and relaxation re-reads every parent of a seed to take the
+  deepest), so P such messages cost O(P^2). The copy is counted in `WORK`. Not claimed linear (G8 is
+  claimed for the container-then-children shape only).
+- Composition re-runs on the edges of the components a message sends and on newly reached ones, not on
+  removal: removing a component adds no edge, and a removed id sent again is a sent component. Task 7
+  adds the processor-level removal tests (`Staged.removed` is empty in every production path until
+  then).
+- `View` holds the removed ids as a set of stored ids, so lookups are O(1) and `len` cannot underflow.
+
 ## Decisions
 
 116-130 as in the design. Plan-level: scaling tasks (0-3) merge first and are independently

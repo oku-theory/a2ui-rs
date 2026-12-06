@@ -326,10 +326,10 @@ impl MessageProcessor {
             &self.catalogs,
             &self.state_limits,
         )?;
-        let view = surface.merged(&staged);
-        topology::check(&view, &self.catalogs, rules)?;
-        composition::check(&view, &staged, &self.catalogs)?;
-        surface.commit(staged);
+        let view = surface.view(&staged);
+        let delta = topology::stage(&view, &self.catalogs, rules)?;
+        composition::check(&view, &delta, &self.catalogs)?;
+        surface.commit(staged, delta);
         let max_nodes = self.state_limits.max_data_model_nodes();
         if surface.data_model().weighs_more_than(max_nodes) {
             return Err(state_limit("Data model node", max_nodes));
@@ -357,10 +357,10 @@ impl MessageProcessor {
             &self.catalogs,
             &self.state_limits,
         )?;
-        let view = surface.merged(&staged);
-        topology::check(&view, &self.catalogs, rules)?;
-        composition::check(&view, &staged, &self.catalogs)?;
-        surface.commit(staged);
+        let view = surface.view(&staged);
+        let delta = topology::stage(&view, &self.catalogs, rules)?;
+        composition::check(&view, &delta, &self.catalogs)?;
+        surface.commit(staged, delta);
         Ok(())
     }
 

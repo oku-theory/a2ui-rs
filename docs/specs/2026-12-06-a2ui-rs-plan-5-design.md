@@ -100,7 +100,7 @@ These bind the tasks and override any earlier line of this design that disagrees
 - **Incremental cycle and depth checks** search from the added edge's target for its source, and are
   bounded by the affected set, never by the closure of the re-sent component. Added and removed
   component ids are seeds too (a newly stored id with live in-edges). `Graph` keeps ordered sets for
-  dangling, unreachable and too-deep offenders, so a strict message after a relaxed one still names
+  dangling and unreachable offenders (depth is checked on every commit, so there is no too-deep set), so a strict message after a relaxed one still names
   the first offender; the differential test varies rules between messages and runs message
   sequences (add, replace, remove, re-add). `Graph` takes precomputed edges and is catalog-free.
 - **G8 shape.** The scaling inputs are upstream's: the container sent once, then one message per

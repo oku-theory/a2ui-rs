@@ -24,14 +24,18 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   `batch`: array, `{"messages": […]}`. A response holds a value xor an error. `RendererMessage`: `error`, `action`, `call_agent_function`,
   `renderer_function_response`.
 - `action`: `Action::parse`, `ActionScope`, `Gesture`; `run`: `ActionRun` (one step per `userMessage` or `context` entry) and `Replay`.
-  `surface`: `Surface` (id, catalog id, `sendDataModel`, metadata, `DataModel`, components in arrival order, replaced in place); `merged`:
-  the view `commit` leaves.
-- `processor`: `MessageProcessor` applies messages; a refused one changes nothing. `components`: counts, duplicate ids, size, catalog
-  (`resolve`), `@@` collisions, `validate_located`; `children`: edges via catalog child slots. Pre-commit (merged view): `topology`
-  (self-reference, dangling, Kahn cycle, missing root, unreachable, depth > 50), `composition` (`allowedParents`/`allowedChildren` of
-  reachable edges with an end in the message or newly reached). `ValidationRules` (strict), `StateLimits`; `handle_batch` stamps
-  `message_index`; `Outcome` (`outbound`, `settled`, `errors`; `merge`); `rpc`: inbound `callRendererFunction` (routed args park a `Run`);
-  `settle`: `call_agent`, responses, `expire`, `dispose`; `actions`: `dispatch_action`, `gesture`, calling `rpc` back (`wake_runs`,
+  `surface`: `Surface` (id, catalog id, `sendDataModel`, metadata, `DataModel`, components by arrival sequence, replaced in place, a
+  removed one's sequence released); `view`: `View`, the surface `commit` leaves, read without storing; `graph`: `Graph` (children,
+  parents keyed by id, depth below `root`, ordered dangling and unreachable sets; `stage` seeds from the edge-set diff and relaxes
+  the closure of the seeds, building a `GraphDelta`; `commit` applies it; the whole-surface checks live on as the `oracle` the
+  seeded differential test holds it to).
+- `processor`: `MessageProcessor` applies messages; a refused one changes nothing. `components`: counts, duplicate ids, size,
+  catalog (`resolve`), `@@` collisions, `validate_located`; `children`: a component's edges via catalog child slots. Pre-commit
+  (`View` and `GraphDelta`): `topology` (reads each sent component's edges, words the `Graph` faults: self-reference, dangling,
+  cycle, missing root, unreachable, depth > 50), `composition` (`allowedParents`/`allowedChildren` of reachable edges with an end
+  in the message or newly reached). `ValidationRules` (strict), `StateLimits`; `handle_batch` stamps `message_index`; `Outcome`
+  (`outbound`, `settled`, `errors`; `merge`); `rpc`: inbound `callRendererFunction` (routed args park a `Run`); `settle`:
+  `call_agent`, responses, `expire`, `dispose`; `actions`: `dispatch_action`, `gesture`, calling `rpc` back (`wake_runs`,
   `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)`.
 ## Dependencies
 `snafu`, `serde_json` (`preserve_order`), `unicode-ident`, `percent-encoding`, `nom` (`alloc` only), `jsonschema` (default features off; `wasm-bindgen` via `getrandom` on wasm32, checked by `just deps`).

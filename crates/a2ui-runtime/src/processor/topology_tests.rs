@@ -4,15 +4,15 @@ use speculoos::prelude::*;
 
 use super::*;
 use crate::catalog::test_support::on_a_small_stack;
-use crate::processor::children::edges;
-use crate::processor::test_support::{chain, column, slot_catalogs, staged, surface, text};
+use crate::processor::test_support::{
+    apply, chain, column, slot_catalogs, staged, store, surface, text,
+};
+use crate::surface::graph::WORK;
 use crate::{Category, ErrorCode};
 
 /// Checks `components`, sent at once to a fresh surface, under `rules`.
 fn run(components: &[Value], rules: ValidationRules) -> Result<(), Error> {
-    let surface = surface();
-    let staged = staged(components);
-    check(&surface.merged(&staged), &slot_catalogs(), rules)
+    apply(&mut surface(), &slot_catalogs(), staged(components), rules)
 }
 
 /// The error checking `components` under strict rules gives.
@@ -25,17 +25,29 @@ fn card(id: &str, child: &str) -> Value {
     json!({"id": id, "component": "Card", "child": child})
 }
 
-/// `check` on `components`, and how many edges it visited against how many there are.
+/// Checks `components` under strict rules, and how many steps that took against how many edges
+/// the components hold.
 fn visits(components: &[Value]) -> (Result<(), Error>, usize, usize) {
-    let surface = surface();
-    let staged = staged(components);
-    let view = surface.merged(&staged);
     let set = slot_catalogs();
-    let count = edges(&view, &set).unwrap().len();
-    EDGE_VISITS.with(|visits| visits.set(0));
-    let result = check(&view, &set, ValidationRules::strict());
-    (result, EDGE_VISITS.with(std::cell::Cell::get), count)
+    let mut surface = surface();
+    let staged = staged(components);
+    let count = staged
+        .components
+        .iter()
+        .map(|(id, map)| {
+            crate::processor::children::component_children(&surface, id, map, &set)
+                .unwrap()
+                .len()
+        })
+        .sum();
+    WORK.with(|work| work.set(0));
+    let result = apply(&mut surface, &set, staged, ValidationRules::strict());
+    (result, WORK.with(std::cell::Cell::get), count)
 }
+
+/// The steps the checks may take for each edge: a few linear passes, never a pass per message.
+/// The densest case here (the diamond lattice) measures just under 6, so this is the tight bound.
+const STEPS_PER_EDGE: usize = 6;
 
 const RECURSION: (Category, ErrorCode) = (Category::Recursion, ErrorCode::RecursionLimitExceeded);
 const INTEGRITY: (Category, ErrorCode) = (Category::Integrity, ErrorCode::IntegrityError);
@@ -178,15 +190,16 @@ fn empty_surface_is_valid() {
 #[test]
 fn incremental_update_without_root_keeps_the_known_root() {
     let mut surface = surface();
-    surface.commit(staged(&[column("root", &["a"]), text("a")]));
-    let update = staged(&[json!({"id": "a", "component": "Text", "text": "new"})]);
-
-    let result = check(
-        &surface.merged(&update),
-        &slot_catalogs(),
+    let set = slot_catalogs();
+    store(
+        &mut surface,
+        &set,
+        &[column("root", &["a"]), text("a")],
         ValidationRules::strict(),
     );
-    surface.commit(update);
+    let update = staged(&[json!({"id": "a", "component": "Text", "text": "new"})]);
+
+    let result = apply(&mut surface, &set, update, ValidationRules::strict());
 
     assert_that!(result).is_ok();
     assert_that!(surface.component("root").cloned())
@@ -213,11 +226,10 @@ fn allow_missing_root_buffers_then_checks() {
     let mut surface = surface();
     let set = slot_catalogs();
     let first = staged(&[column("box", &["a"]), text("a")]);
-    let buffered = check(&surface.merged(&first), &set, rules);
-    surface.commit(first);
+    let buffered = apply(&mut surface, &set, first, rules);
     let second = staged(&[column("root", &["box"]), text("stray")]);
 
-    let error = check(&surface.merged(&second), &set, rules).unwrap_err();
+    let error = apply(&mut surface, &set, second, rules).unwrap_err();
 
     assert_that!(buffered).is_ok();
     assert_that!(error.to_string())
@@ -254,7 +266,7 @@ fn long_chain_is_refused_on_a_small_stack() {
 
     let expected = "Global recursion limit exceeded: component 'c50' is 51 levels below 'root'";
     assert_that!(result).is_equal_to(Err(expected.to_owned()));
-    assert_that!(visited).is_less_than_or_equal_to(2 * count);
+    assert_that!(visited).is_less_than_or_equal_to(STEPS_PER_EDGE * count);
 }
 
 #[test]
@@ -267,7 +279,7 @@ fn wide_fan_out_is_accepted() {
     let (result, visited, count) = visits(&components);
 
     assert_that!(result).is_ok();
-    assert_that!(visited).is_less_than_or_equal_to(2 * count);
+    assert_that!(visited).is_less_than_or_equal_to(STEPS_PER_EDGE * count);
 }
 
 #[test]
@@ -289,7 +301,7 @@ fn diamond_lattice_walk_is_linear() {
     let (result, visited, count) = visits(&components);
 
     assert_that!(result).is_ok();
-    assert_that!(visited).is_less_than_or_equal_to(2 * count);
+    assert_that!(visited).is_less_than_or_equal_to(STEPS_PER_EDGE * count);
 }
 
 #[test]
@@ -307,5 +319,5 @@ fn large_ring_is_a_cycle() {
     let expected = "Circular reference detected: circular component reference 'root' -> 'r1' -> \
                     'r2' -> 'r3' -> 'r4' -> 'r5' -> 'r6' -> 'r7' -> …";
     assert_that!(result.map_err(|error| error.to_string())).is_equal_to(Err(expected.to_owned()));
-    assert_that!(visited).is_less_than_or_equal_to(2 * count);
+    assert_that!(visited).is_less_than_or_equal_to(STEPS_PER_EDGE * count);
 }
