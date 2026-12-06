@@ -41,12 +41,12 @@ task = 7
 [[case]]
 name = "dispatch_time_event_context"
 fixture = "test_data/node/action.yaml"
-task = 11
+task = 7
 
 [[case]]
 name = "function_action_without_event"
 fixture = "test_data/node/action.yaml"
-task = 11
+task = 7
 
 [[case]]
 name = "unknown_component_type_placeholder"

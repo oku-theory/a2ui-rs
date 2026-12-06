@@ -266,3 +266,129 @@ fn a_malformed_step_fails_before_its_operation_runs() {
     let err = run_upgraded(&on_empty(steps)).unwrap_err();
     assert_that!(err).contains("Unknown key 'surprise'");
 }
+
+/// A case on the v1.0 metadata fixture (a button `root/child` whose action saves `name`).
+fn on_button(steps: &str) -> Case {
+    let yaml = format!(
+        "- name: t\n  action: resolve_nodes\n  fixture: test_data/node/metadata.yaml\n  \
+         expect: {{nodes: {{root: {{}}, root/child: {{}}, root/child/child: {{}}}}}}\n  \
+         steps:\n{steps}"
+    );
+    parse_suite("core/x.yaml", &yaml).unwrap().remove(0)
+}
+
+const SAVE_EVENT: &str = "{name: save, source_component_id: button, context: {name: Ada}}";
+
+fn invoke(extra: &str, expect: &str) -> String {
+    format!(
+        "    - op: invoke\n      node: root/child\n      property: action\n{extra}      expect: \
+         {{nodes: {{root: {{}}, root/child: {{}}, root/child/child: {{}}}}, {expect}}}\n"
+    )
+}
+
+#[test]
+fn invoke_checks_the_events_it_sent() {
+    let steps = invoke("", &format!("events: [{SAVE_EVENT}]"));
+    assert_that!(run(&on_button(&steps))).is_ok();
+}
+
+#[test]
+fn invoke_with_metadata_sends_it_with_the_event() {
+    let with = "      metadata: {extensions: {com_example_attestation: signed}}\n";
+    let event = "{name: save, source_component_id: button, context: {name: Ada}, \
+                 metadata: {extensions: {com_example_attestation: signed}}}";
+    assert_that!(run(&on_button(&invoke(
+        with,
+        &format!("events: [{event}]")
+    ))))
+    .is_ok();
+    let err = run(&on_button(&invoke(
+        with,
+        &format!("events: [{SAVE_EVENT}]"),
+    )))
+    .unwrap_err();
+    assert_that!(err).contains("events are");
+}
+
+#[test]
+fn an_event_that_differs_fails_the_step() {
+    let wrong = SAVE_EVENT.replace("Ada", "Grace");
+    let err = run(&on_button(&invoke("", &format!("events: [{wrong}]")))).unwrap_err();
+    assert_that!(err).contains("events are");
+}
+
+#[test]
+fn a_step_without_events_expects_none_sent() {
+    let err = run(&on_button(&invoke("", "emissions: {}"))).unwrap_err();
+    assert_that!(err).contains("events are");
+}
+
+#[test]
+fn an_event_key_the_harness_does_not_read_fails() {
+    let err = run(&on_button(&invoke(
+        "",
+        "events: [{name: save, surprise: 1}]",
+    )))
+    .unwrap_err();
+    assert_that!(err).contains("Unknown key 'surprise'");
+}
+
+#[test]
+fn invoke_names_a_mounted_node() {
+    let steps = invoke("", "events: []").replace("node: root/child", "node: nowhere");
+    let err = run(&on_button(&steps)).unwrap_err();
+    assert_that!(err).contains("'nowhere' is not a mounted node");
+}
+
+#[test]
+fn invoke_needs_a_node_and_a_property() {
+    for key in ["node: root/child\n", "property: action\n"] {
+        let steps = invoke("", "events: []").replace(&format!("      {key}"), "");
+        let err = run(&on_button(&steps)).unwrap_err();
+        assert_that!(err).contains("`invoke` needs");
+    }
+}
+
+#[test]
+fn invoke_on_a_property_that_is_no_action_is_refused() {
+    let steps = invoke("", "events: []").replace("property: action", "property: child");
+    let err = run(&on_button(&steps)).unwrap_err();
+    assert_that!(err).contains("`invoke` was refused");
+}
+
+const OPEN_URL: &str = "    - op: update_components\n      components:\n        - id: root\n          \
+    component: Button\n          child: label\n          action:\n            functionCall: \
+    {call: openUrl, args: {url: \"https://example.test\"}}\n      expect: {nodes: {root: {}, \
+    root/child: {}}, emissions: {root: 1}}\n";
+
+fn open_url(functions: &str) -> String {
+    format!(
+        "{OPEN_URL}    - op: invoke\n      node: root\n      property: action\n      expect: \
+         {{nodes: {{root: {{}}, root/child: {{}}}}, {functions}}}\n"
+    )
+}
+
+fn on_label(steps: &str) -> Case {
+    let yaml = format!(
+        "- name: t\n  action: resolve_nodes\n  fixture: test_data/node/action.yaml\n  \
+         expect: {{nodes: {{root: {{}}, root/child: {{}}}}}}\n  steps:\n{steps}"
+    );
+    parse_suite("core/x.yaml", &yaml).unwrap().remove(0)
+}
+
+#[test]
+fn invoke_checks_the_urls_openurl_opened() {
+    let right = "functions: [{name: openUrl, args: {url: \"https://example.test\"}}]";
+    assert_that!(run_upgraded(&on_label(&open_url(right)))).is_ok();
+    let wrong = right.replace("example.test", "other.test");
+    let err = run_upgraded(&on_label(&open_url(&wrong))).unwrap_err();
+    assert_that!(err).contains("functions are");
+    let err = run_upgraded(&on_label(&open_url("emissions: {}"))).unwrap_err();
+    assert_that!(err).contains("functions are");
+}
+
+#[test]
+fn a_function_call_that_runs_sends_no_event() {
+    let right = "functions: [{name: openUrl, args: {url: \"https://example.test\"}}], events: []";
+    assert_that!(run_upgraded(&on_label(&open_url(right)))).is_ok();
+}

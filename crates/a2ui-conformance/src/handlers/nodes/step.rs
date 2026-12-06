@@ -6,12 +6,13 @@ use a2ui_runtime::{MessageProcessor, NodeChange, NodeId, Outcome, Pointer};
 use serde_json::{Map, Value, json};
 
 use super::SURFACE;
+use super::dispatch::{self, Opened};
 use super::positions::Positions;
 use crate::compare::json_eq;
 use crate::handlers::snapshot;
 use crate::keys::assert_known_keys;
 
-const EXPECT_KEYS: [&str; 9] = [
+const EXPECT_KEYS: [&str; 11] = [
     "nodes",
     "emissions",
     "created_emissions",
@@ -21,6 +22,8 @@ const EXPECT_KEYS: [&str; 9] = [
     "destroyed",
     "data",
     "errors",
+    "events",
+    "functions",
 ];
 
 const NODE_KEYS: [&str; 10] = [
@@ -69,6 +72,7 @@ impl Observed {
 pub fn run(
     processor: &mut MessageProcessor,
     observed: &mut Observed,
+    opened: &Opened,
     step: &Map<String, Value>,
     at: &str,
 ) -> Result<(), String> {
@@ -88,6 +92,7 @@ pub fn run(
     let after = Positions::of(processor, SURFACE)?;
     let before = observed.observe(after);
     let facts = Facts::of(&outcome)?;
+    dispatch::check(&outcome, &opened.take(), expect, op == "invoke", at)?;
     check(processor, observed, &before, &facts, expect, at)
 }
 
@@ -96,6 +101,7 @@ fn inputs(op: &str) -> Option<&'static [&'static str]> {
     Some(match op {
         "set_data" => &["path", "value"],
         "write" => &["node", "property", "value"],
+        "invoke" => &["node", "property", "metadata"],
         "update_components" => &["components"],
         "remove_component" => &["component_id"],
         "process_messages" => &["messages"],
@@ -129,6 +135,14 @@ fn apply(
                 .ok_or_else(|| format!("{at}: '{address}' is not a mounted node"))?;
             let property = text(input("property")?, "property", at)?;
             processor.write(SURFACE, node, property, input("value")?.clone())
+        }
+        "invoke" => {
+            let address = text(input("node")?, "node", at)?;
+            let node = positions
+                .node(address)
+                .ok_or_else(|| format!("{at}: '{address}' is not a mounted node"))?;
+            let property = text(input("property")?, "property", at)?;
+            processor.invoke(SURFACE, node, property, step.get("metadata").cloned())
         }
         "update_components" => {
             let message = json!({"version": "1.0", "updateComponents": {

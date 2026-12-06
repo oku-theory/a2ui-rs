@@ -77,8 +77,13 @@ pub fn catalog_keeping(
 
 /// A registry binding the basic catalog's functions, with the default options.
 pub fn basic_registry(at: &str) -> Result<FunctionRegistry, String> {
+    basic_registry_with(BasicOptions::default(), at)
+}
+
+/// A registry binding the basic catalog's functions, with `options`.
+pub fn basic_registry_with(options: BasicOptions, at: &str) -> Result<FunctionRegistry, String> {
     let mut registry = FunctionRegistry::new();
-    a2ui_catalog_basic::functions(&mut registry, BasicOptions::default())
+    a2ui_catalog_basic::functions(&mut registry, options)
         .map_err(|err| format!("{at}: basic functions not registered: {err}"))?;
     Ok(registry)
 }

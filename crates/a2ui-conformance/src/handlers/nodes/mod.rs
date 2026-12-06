@@ -2,17 +2,20 @@
 //!
 //! A case names a `fixture` (a catalog, initial data and components), asserts the nodes it
 //! resolves to, then applies `steps`, asserting after each what changed: nodes by address,
-//! `emissions`, `created_emissions`, `same_nodes`, `replaced_nodes`, `destroyed`, `data` and
-//! `errors`. The processor resolves nodes under relaxed rules, on the surface `s`.
+//! `emissions`, `created_emissions`, `same_nodes`, `replaced_nodes`, `destroyed`, `data`,
+//! `errors`, and for an `invoke` step the `events` sent and the `functions` (`openUrl` calls) run.
+//! The processor resolves nodes under relaxed rules, on the surface `s`.
 //!
 //! A case on a v0.9.1 fixture runs through [`run_upgraded`], on its derived v1.0 copy.
 
+mod dispatch;
 mod positions;
 mod step;
 mod upgrade;
 
 use std::sync::Arc;
 
+use a2ui_catalog_basic::BasicOptions;
 use a2ui_runtime::{Catalog, FixedClock, MessageProcessor, ValidationRules};
 use serde_json::{Map, Value, json};
 
@@ -50,7 +53,8 @@ fn execute(case: &Case, upgraded: bool) -> Result<(), String> {
             .map_err(|err| format!("{at}: {err}"))?;
     }
     assert_known_keys(&fixture, &FIXTURE_KEYS, &format!("{at} fixture"))?;
-    let mut processor = processor(&fixture, &at)?;
+    let opened = dispatch::Opened::default();
+    let mut processor = processor(&fixture, &opened, &at)?;
     if fixture.get("surface") != Some(&Value::Bool(false)) {
         create_surface(&mut processor, &fixture, &at)?;
     }
@@ -61,10 +65,14 @@ fn execute(case: &Case, upgraded: bool) -> Result<(), String> {
         .and_then(|expect| expect.get("nodes"))
         .ok_or_else(|| format!("{at}: a case needs `expect.nodes`"))?;
     step::check_nodes(&processor, SURFACE, &observed.positions, initial, &at)?;
+    if !opened.take().is_empty() {
+        return Err(format!("{at}: a URL was opened before the first step"));
+    }
     for (index, step) in steps.iter().enumerate() {
         step::run(
             &mut processor,
             &mut observed,
+            &opened,
             step,
             &format!("{at} step {index}"),
         )?;
@@ -117,9 +125,19 @@ fn catalog(fixture: &Map<String, Value>, at: &str) -> Result<Catalog, String> {
 }
 
 /// A processor resolving nodes over the fixture's catalog, under relaxed rules.
-fn processor(fixture: &Map<String, Value>, at: &str) -> Result<MessageProcessor, String> {
+///
+/// `openUrl` hands its URLs to `opened`.
+fn processor(
+    fixture: &Map<String, Value>,
+    opened: &dispatch::Opened,
+    at: &str,
+) -> Result<MessageProcessor, String> {
     let catalog = catalog(fixture, at)?;
-    let mut registry = harness::basic_registry(at)?;
+    let options = BasicOptions {
+        url_opener: Arc::new(opened.clone()),
+        ..BasicOptions::default()
+    };
+    let mut registry = harness::basic_registry_with(options, at)?;
     harness::bind_basic(&mut registry, &catalog, at)?;
     let rules = ValidationRules::strict()
         .allow_orphan_components(true)

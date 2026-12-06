@@ -30,7 +30,7 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   surface `main`; each step runs `Pass::First`, then every binding and check again with `Pass::Again`.
   `growth`: `measure_growth` (`process_messages` at n and 4n: warmup, 5 alternating runs, medians); a normal run records it
   skipped (`skip_reason`), `just perf` (`A2UI_RUN_TIMING=1`, release) runs it.
-  `nodes`: `resolve_nodes` (fixture, ops, per-step assertions by node address); `upgrade` rewrites a v0.9.1 case to v1.0 for the
+  `nodes`: `resolve_nodes` (fixture, ops incl. `invoke`, per-step assertions by node address; `dispatch`: `events` and `functions` (`openUrl` only)); `upgrade` rewrites a v0.9.1 case to v1.0 for the
   derived copies `nodes_upgrade.toml` lists (`upgrades`), which `tests/core.rs` runs as `<case>::upgraded`;
   a copy's `task` and its `skips.toml` entry must agree (later than 7: skipped; 7: runs).
 

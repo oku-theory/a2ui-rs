@@ -70,3 +70,24 @@ fn step_refuses_a_create_surface_message() {
     let err = step(&mut process).unwrap_err();
     assert_that!(err).contains("createSurface");
 }
+
+#[test]
+fn fixture_and_step_components_rename_a_function_call_to_the_v1_key() {
+    let mut doc = object(json!({"components": [{"id": "b", "action": {"functionCall":
+        {"call": "openUrl", "args": {"url": "u"}}}}]}));
+    fixture(&mut doc);
+    assert_that!(doc["components"][0]["action"])
+        .is_equal_to(json!({"functionCall": {"@call": "openUrl", "args": {"url": "u"}}}));
+    let mut update = object(json!({"op": "update_components", "components": [
+        {"id": "b", "action": {"functionCall": {"call": "openUrl", "args": {}}}}]}));
+    step(&mut update).unwrap();
+    assert_that!(update["components"][0]["action"]["functionCall"])
+        .is_equal_to(json!({"@call": "openUrl", "args": {}}));
+}
+
+#[test]
+fn a_call_key_elsewhere_is_left_alone() {
+    let mut doc = object(json!({"components": [{"id": "b", "text": {"call": "x"}}]}));
+    fixture(&mut doc);
+    assert_that!(doc["components"][0]["text"]).is_equal_to(json!({"call": "x"}));
+}

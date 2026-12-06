@@ -4,7 +4,11 @@
 //! derived copy runs the same steps and expectations on the v1.0 basic catalog: the fixture
 //! names that catalog, a binding `{path: x}` becomes `{"@path": x}` and a message's version
 //! becomes `1.0`. The v0.9.1 component shapes the cases use (child lists, `{componentId, path}`
-//! templates, tab items, actions) are v1.0's, so no other rewrite is needed.
+//! templates, tab items) are v1.0's; an action's `functionCall` names its function under `@call`
+//! in v1.0, where v0.9.1 wrote `call`, so that key is renamed.
+//!
+//! Only an action's `functionCall` is upgraded: a dynamic function call elsewhere (a `{call: ..}`
+//! value in a property, or one nested in `args`) keeps `call` and fails loudly on the v1.0 copy.
 //!
 //! The rewrite holds for the cases upstream has, and refuses what it does not handle: a
 //! `createSurface` message (its catalog id is v0.9.1's) is an error. A literal object with a
@@ -52,7 +56,8 @@ fn message(message: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Rewrites every `{path: x}` under `value` to `{"@path": x}`.
+/// Rewrites every `{path: x}` under `value` to `{"@path": x}` and every `functionCall`'s `call`
+/// to `@call`.
 fn bindings(value: &mut Value) {
     match value {
         Value::Object(map) if map.len() == 1 && map.get("path").is_some_and(Value::is_string) => {
@@ -60,7 +65,14 @@ fn bindings(value: &mut Value) {
                 map.insert("@path".to_owned(), path);
             }
         }
-        Value::Object(map) => map.values_mut().for_each(bindings),
+        Value::Object(map) => {
+            if let Some(Value::Object(call)) = map.get_mut("functionCall")
+                && let Some(name) = call.remove("call")
+            {
+                call.insert("@call".to_owned(), name);
+            }
+            map.values_mut().for_each(bindings);
+        }
         Value::Array(items) => items.iter_mut().for_each(bindings),
         _ => {}
     }

@@ -391,7 +391,7 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
   and `invoke` are not run (Tasks 9 and 11): a case using one is skipped by name in `skips.toml`
   `[cases]` with its task. Assertions run: `nodes` (every mounted address, named fields only, plus
   `metadata`), `emissions`, `created_emissions`, `metadata_emissions`, `same_nodes`, `replaced_nodes`,
-  `destroyed`, `data`, `errors`. `events` and `functions` are refused as unknown keys until Task 11.
+  `destroyed`, `data`, `errors`. `events` and `functions` are refused as unknown keys until Task 11 (superseded by Task 11 slice 3: they run).
 - Upstream's md says `emissions` is required on every step, but its `dynamic_boolean_*` steps omit it.
   The harness reads an absent `emissions` as `{}`, like `metadata_emissions`.
 - The initial `expect` of a case is `{nodes: ...}`, read as `expect.nodes`.
@@ -410,7 +410,7 @@ Slice 4 is the conformance `resolve_nodes` handler (`handlers/nodes/`), the v0.9
 - Skipped by name until their task: templates (`template_membership`, `complete_property_update`: T8;
   `scoped_binding_write`: T9), `write`/`invoke` and the v1.0 function-call action (T11), node metadata
   (`metadata_*`: T11), node validation (`reactive_check_props_on_node`: T10). `function_action_without_event` is a derived copy of a v0.9.1
-  case; its v1.0 function-call action is not upgraded by the mechanical rewrite, so it stays skipped (T11).
+  case; its v1.0 function-call action is not upgraded by the mechanical rewrite, so it stays skipped (T11; superseded by Task 11 slice 3: the rename is done and it runs).
 - `nodes_upgrade.toml`'s `task` and `skips.toml` are tied: a copy marked later than 7 must be skipped
   by name for that task, one marked 7 must not be. The rewrite refuses a `createSurface` message and
   would take a literal `{path: x}` object for a binding (no case has one).
@@ -552,3 +552,32 @@ Slice 2 is `MessageProcessor::invoke` (`processor/invoke.rs`).
   `functions` assertions (and `catalogId` aliasing for invoke steps), and the skips
   `dispatch_time_event_context`, `function_action_without_event`,
   `invoke_action_with_dispatch_metadata` with their `nodes_upgrade.toml` copies.
+
+## Amendments from Task 11, slice 3 (t-2082)
+
+Slice 3 is the harness `invoke` op (`handlers/nodes/dispatch.rs`).
+
+- `invoke` reads `node`, `property` and an optional `metadata` envelope, and calls
+  `MessageProcessor::invoke`. A step's `expect` gains `events` and `functions`; a step that lists
+  none expects none sent and none opened. An event lists `name`, `source_component_id`, `context`
+  (absent means `{}`) and `metadata` (absent means none sent); each message sent must be an
+  `action` and validate against `renderer_to_agent.json`.
+- `functions` has one observable: the basic `openUrl`. The harness registers a recording
+  `UrlOpener` (`Opened`, through the new `harness::basic_registry_with`) and reports each opened URL
+  as `{name: openUrl, args: {url}}`; the list is compared in order.
+- The v0.9.1 upgrade renames a `functionCall`'s `call` to `@call` (the v1.0 key), so
+  `function_action_without_event` runs as a derived copy.
+- Skips removed: `dispatch_time_event_context`, `function_action_without_event`,
+  `invoke_action_with_dispatch_metadata`; their `nodes_upgrade.toml` copies are `task = 7`.
+- `catalogId` aliasing for invoke steps was not needed: none of the three cases names a catalog id;
+  the slice 2 and slice 9 notes that invoke steps need it are closed.
+- The md says declared functions are recorders and no URL is opened; the harness departs from it
+  and really calls a recording opener for `openUrl`. A `functions` entry naming another function is
+  refused. `Opened` is drained after the initial resolution, which must open nothing.
+- The upgrade renames `call` only under an action's `functionCall`; a nested or dynamic `{call: ..}`
+  keeps it and fails loudly on the copy.
+- Outbound messages that are no `action` (function responses, `callAgentFunction`) are refused only
+  in an `invoke` step; other ops leave them to the cases that expect them (Task 12).
+- Remaining for Task 11: the node refresh after action writes (`actions.rs` `finish_step` /
+  `keep_writes`, and the wake path), after which `invoke` drains `take_changes`. No conformance
+  skip depends on it.

@@ -8,9 +8,6 @@ accessibility_check = "framework adapter suite: run by a2ui-leptos in the browse
 cyclic_component_reference_same_scope = """\
   upstream conflict (Decision 72): runs on the v0.9.1 catalog and expects an IntegrityError for a \
   component cycle, which the guide makes a RecursionError (Task 3 pins it); no derived copy"""
-dispatch_time_event_context = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
-function_action_without_event = "Plan 5 task 11: the `invoke` op and the v1.0 function-call action are not built yet"
-invoke_action_with_dispatch_metadata = "Plan 5 task 11: the `invoke` op: action dispatch on a node is not built yet"
 test_agent_routing_non_json_argument_fails_locally = """\
   no JSON form: the YAML fixtures load .nan and .inf as null (serde_json holds no NaN), so the \
   case cannot reach the runtime as written"""
