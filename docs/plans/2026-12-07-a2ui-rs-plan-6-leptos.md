@@ -1,213 +1,400 @@
 # a2ui-rs Plan 6: `a2ui-leptos` Implementation Plan
 
 **Parent task:** t-2027.
-**Design:** `docs/specs/2026-12-07-a2ui-rs-plan-6-design.md` (decisions 131 to 137, open questions
-for the owner are listed there; this plan assumes each recommendation).
+**Design:** `docs/specs/2026-12-07-a2ui-rs-plan-6-design.md` (decisions 131 to 150; the open questions
+for the owner are listed there and this plan assumes each recommendation).
 **Rules:** AGENTS.md. TDD (RED, GREEN, REFACTOR). Side-by-side `_tests.rs`. snafu errors, no
 `unwrap`/`expect` in production code. 500-line target, 1000-line hard limit. ADR-015: no shims,
-no incomplete features. Rust only: no TS, JS, bun or npm; every test runs through cargo.
+no incomplete features. Rust only: no TS, JS, bun or npm; every test runs through cargo (the one
+non-cargo binary is the webdriver, decision 143).
 
 ## Global Constraints
 
 - `a2ui-runtime` gains no leptos, wasm-bindgen or web-sys dependency (`just deps`).
-- Leptos pinned `=0.8.23` with feature `csr` only (Q1, decisions 133, 134).
-- Each task ends with `just check` green and one commit, `type(scope): subject (t-2027)`.
-- Commands: `just check`, `just test`, `just wasm`, `just msrv`, `just ci`. Browser tests:
-  `cargo test --target wasm32-unknown-unknown -p a2ui-leptos` through `wasm-bindgen-test-runner`.
-- Runtime gaps are fixed in the runtime (decision 135).
+- Leptos `=0.8.23`, `default-features = false`, `features = ["csr"]`, declared in
+  `[workspace.dependencies]` with `.workspace = true` in the crate (as `wasm-bindgen-test`);
+  `[lints] workspace = true`; `license.workspace = true` (decisions 133, 134, 150).
+- Each task ends with `just check` and `just test` green (native layer) and, from T4 on,
+  `just browser-test` green, and one commit, `type(scope): subject (t-2027)`.
+- Per-task rules: (a) every new assertion is mutation-verified at the production site (edit the
+  working tree to break the guarded line, run, see RED, restore with `git checkout -- <file>`);
+  (b) every component task carries its accessibility assertions and runs `a11y_check` (T9) in
+  its RED tests; (c) every component task turns its conformance cases on; (d) every browser test
+  asserts it ran (executed count, decision 143); (e) content-safety tests per sink land with the
+  component that has the sink (decision 138).
+- Commands: `just check`, `just test`, `just wasm`, `just msrv`, `just browser-test`,
+  `just browser-test-tool`, `just ci`.
+- Runtime gaps are fixed in the runtime (decision 135); the runtime tasks are a separate PR.
+
+## Task graph
+
+```text
+Part A (runtime PR, lands and releases first, decision 148)
+  T0 -> T1            accessibility key, then its reactive resolution
+  T2                  invoke_with
+  T3                  Catalog::basic()
+Part B (the crate, against the released Part A)
+  T4 -> T5            scaffold, then policy and gates
+  T5 -> T6 -> T7      node table, then the conformance harness
+  T7 -> T8            host            (needs T2 for invoke_with, T1 for watcher_count)
+  T8 -> T9 -> T10     a11y checker, then NodeFrame and registry
+  T10 -> T11 -> T12   structure, then List
+  T10 -> T13 -> T14   text-like inputs, then choice-like inputs
+  T10 + T8 -> T15 -> T16   Button and actions, then Tabs and Modal   (T15 needs T2)
+  T10 -> T17          media and Icon
+  T13 -> T18          validation display (needs TextField)
+  all -> T19 -> T20   closing sweep, then docs
+```
 
 ## Review Focus
 
-- T0 to T2: schema closure and the typed accessibility field; gesture semantics; cyclic state.
-- T3: license and advisory policy diff, MSRV, CI and `just` wiring.
-- T4 to T5: no leak (signals and timers), keyed identity, one DOM pass per `ChangeSet`.
-- T6 to T10: renderers read `Prop`s only; every write and invoke goes through the host.
-- T11 to T12: ARIA correctness; honesty of the skip list.
+- T0 to T3: schema closure and rejected unknown keys; gesture semantics; SemVer notes.
+- T4 to T5: license exceptions and advisory policy diff, MSRV, CI and `just` wiring, driver pin.
+- T6 to T8: no leak (signals and timers), keyed identity, one DOM pass per `ChangeSet`, queued
+  re-entrancy, every `Outcome` part consumed.
+- T9 to T18: renderers read `Prop`s only; every write and invoke goes through the host; content
+  safety per sink; ARIA per component.
+- T19: honesty of the skip list and the drift gate.
 
 ## Conformance inventory
 
-`adapter_conformance.yaml` (22 cases in the vendored file; exact per-action counts confirmed in T13).
+`adapter_conformance.yaml` has 22 cases (one row each; the drift gate in T7 checks the count and
+the names mechanically against the vendored file). `accessibility.yaml` has 6, below.
+
+| # | Case | Task |
+|---|---|---|
+| 1 | tree_hierarchy_declared_order | T15 (uses Button) |
+| 2 | single_message_v10_surface_render | T11 |
+| 3 | progressive_arrival_placeholder_upgrade_in_place | T11 |
+| 4 | dynamic_repeater_list_insert_delete_reorder_and_index | T12 |
+| 5 | two_way_binding_control_write_updates_dependents | T13 |
+| 6 | action_execution_event_vs_local_function_call | T15 |
+| 7 | user_activation_gated_function_gesture_vs_programmatic | T15 (needs T2) |
+| 8 | multi_catalog_mixed_surface_rendering | T11 (registry with a test catalog) |
+| 9 | validation_results_error_disables_warning_allows | T18 |
+| 10 | accessibility_attributes_and_implicit_label_override | T15 (needs T0, T1) |
+| 11 | v10_theme_dropped_in_permissive_mode_renders_like_none | T11 |
+| 12 | fallback_states_unknown_type_and_cyclic_diagnostics | reasoned skip (T19); unknown type tested in T10 |
+| 13 | teardown_unmount_releases_subscriptions | T11 |
+| 14 | delete_surface_unmounts_view | T11 |
+| 15 | type_change_under_same_id_resets_view_state | T13 (uses TextField) |
+| 16 | removed_components_release_subscriptions | T11 |
+| 17 | two_way_binding_inputs_checkbox_choice_slider_datetime | T14 (with T13) |
+| 18 | media_components_bind_url_and_name | T17 |
+| 19 | tabs_switch_content | T16 |
+| 20 | modal_open_shows_content | T16 |
+| 21 | divider_and_slider_datetime_render | T13 (Slider, DateTimeInput) with Divider from T11 |
+| 22 | agent_function_action_failure_reports_expression_error | T15 |
+
+`accessibility.yaml` (6 `accessibility_check` cases, four axe rules: `button-name`,
+`aria-valid-attr-value`, `aria-allowed-attr`, `aria-hidden-focus`). Each case is turned on by the
+task that renders its components, and T19 confirms all six:
 
 | Case | Task |
 |---|---|
-| tree_hierarchy_declared_order | T5 |
-| single_message_v10_surface_render | T5 |
-| progressive_arrival_placeholder_upgrade_in_place | T5 |
-| dynamic_repeater_list_insert_delete_reorder_and_index | T6 |
-| two_way_binding_control_write_updates_dependents | T7 |
-| two_way_binding_inputs_checkbox_choice_slider_datetime | T7 |
-| action_execution_event_vs_local_function_call | T8 |
-| user_activation_gated_function_gesture_vs_programmatic | T1, T8 |
-| agent_function_action_failure_reports_expression_error | T8 |
-| tabs_switch_content, modal_open_shows_content | T8 |
-| media_components_bind_url_and_name, divider_and_slider_datetime_render | T9 |
-| validation_results_error_disables_warning_allows | T10 |
-| accessibility_attributes_and_implicit_label_override | T0, T11 |
-| multi_catalog_mixed_surface_rendering | T13 (or reasoned skip, no second catalog shipped) |
-| v10_theme_dropped_in_permissive_mode_renders_like_none | T5 |
-| fallback_states_unknown_type_and_cyclic_diagnostics | T2, T5 |
-| teardown_unmount_releases_subscriptions | T4 |
-| delete_surface_unmounts_view | T4 |
-| type_change_under_same_id_resets_view_state | T5 |
-| removed_components_release_subscriptions | T4 |
-
-`accessibility.yaml`: 6 `accessibility_check` cases, T12.
+| test_accessibility_attributes_plumbing | T15 |
+| test_accessibility_live_region_assertive | T11 |
+| test_accessibility_hidden_subtree | T11 |
+| test_accessibility_implicit_label_inference | T15 |
+| test_accessibility_interactive_roles_and_states | T14 (CheckBox, ChoicePicker, text input, Button needs T15, so T15 completes it) |
+| test_accessibility_dynamic_label_and_hidden_binding | T15 |
 
 ## File Structure
 
 ```text
 crates/a2ui-leptos/
-  Cargo.toml  ARCHITECTURE.md  README.md
-  src/lib.rs  error.rs  host.rs  table.rs  timers.rs  frame.rs  registry.rs  a11y.rs
-  src/components/{text,layout,media,input,button,tabs,modal,fallback}.rs   (+ _tests.rs each)
-  src/a11y_check.rs  structural.css
-  tests/{adapter.rs,accessibility.rs,support/}
+  Cargo.toml  ARCHITECTURE.md  README.md  structural.css
+  src/lib.rs  error.rs  host.rs  queue.rs  table.rs  view.rs  clock.rs  timers.rs  frame.rs
+      registry.rs  url_policy.rs  a11y.rs  icons.rs  markdown.rs  opener.rs
+  src/components/{text,layout,list,media,input,choice,button,tabs,modal,fallback}.rs  (+ _tests.rs each)
+  tests/{adapter.rs,accessibility.rs,sinks.rs}
+  tests/support/{mod.rs,snapshot.rs,a11y_check.rs,view_tree.rs,runner.rs,skips.toml,drift.rs}
 ```
 
-## Tasks
+`a11y_check`, the snapshot, the view-tree comparator and the runner live in `tests/support`, so the
+published crate does not carry them.
 
-### T0. Runtime: accept `accessibility` and resolve it into `Node.accessibility`
+## Tasks (Part A: runtime PR)
 
-Files: `crates/a2ui-runtime/src/{schema.rs,node/*,processor/*}`, tests side by side.
+### T0. Runtime: accept `accessibility` as an envelope key, typed
 
-1. RED: a probe test that creates a surface whose Button has
-   `accessibility: {label: {"@path": "/l"}, live: "polite"}` and asserts no `SchemaViolation`,
-   then that `node.accessibility.label` follows `/l` through a `write`.
-2. GREEN: treat `accessibility` as an envelope key beside `metadata` (open to the catalog schema's
-   closed component), resolve `label`/`description` as `DynamicString`, `live` as an enum,
-   `hidden` as `DynamicBoolean`; add `Node.accessibility: Accessibility` and include it in
-   `NodeChange::Updated`.
-3. RED/GREEN: invalid `live` value yields a typed error with the pointer.
-4. Mutation check: remove the envelope-key allowance and see step 1 fail.
+Files: `crates/a2ui-runtime/src/{catalog/validate.rs,node/*}`, `crates/a2ui-runtime/ARCHITECTURE.md`,
+tests side by side; `fuzz/` seeds for `fuzz_nodes`.
+
+1. RED: a surface whose Button carries `accessibility: {label: "x", live: "polite"}` is accepted
+   (no `SchemaViolation`); the same key on a component that is not from a catalog stays rejected;
+   an unknown key inside `accessibility` is rejected with a typed error and its JSON pointer; an
+   invalid `live` value is rejected with the pointer.
+2. GREEN: add `accessibility` to `ENVELOPE` in `catalog/validate.rs` (beside `metadata`), validate
+   its value against `common_types.json#/$defs/AccessibilityAttributes` (the closed sub-schema),
+   and add a typed `Accessibility` (label, description, live, hidden) on `Node`, holding literals
+   for now.
+3. Round trip: add a fuzz seed with an `accessibility` object to `fuzz_nodes`; run the Plan 5
+   topology and refresh incremental tests unchanged.
+4. Mutation check: remove `accessibility` from `ENVELOPE` and see step 1 fail; remove the
+   sub-schema validation and see the unknown-key test fail; restore.
 5. Commit: `feat(runtime): accept accessibility on components (t-2027)`.
 
-### T1. Runtime: programmatic invoke gesture
+### T1. Runtime: resolve `accessibility` reactively
 
-1. RED: `invoke_with(surface, node, Gesture::programmatic())` on a user-activation-gated function
-   call yields the documented refusal; `invoke` still passes with the user gesture.
-2. GREEN: add `invoke_with`; `invoke` delegates with `Gesture::user()`.
-3. Commit: `feat(runtime): invoke with an explicit gesture (t-2027)`.
+Files: `crates/a2ui-runtime/src/{node/*,processor/*}`, ARCHITECTURE.md, tests.
 
-### T2. Runtime: cyclic node state (only if Q11 is accepted)
+1. RED: `accessibility.label` bound to `{"@path": "/l"}` follows a `write` to `/l`: the node gets
+   `NodeChange::Updated` naming `accessibility`; `description` and `hidden` likewise; a path
+   outside the component's scope is not readable (a relative path resolves in the node's scope as
+   every other prop).
+2. GREEN: resolve `label`/`description` as `DynamicString`, `hidden` as `DynamicBoolean`, `live`
+   as an enum; include `accessibility` in the `Updated` prop names and the refresh delta. Add
+   `MessageProcessor::watcher_count()` (the runtime's own watcher count, used by
+   `expectActiveSubscriptions`).
+3. Mutation check: skip the accessibility refresh and see the dependents test fail.
+4. SemVer: `just semver-checks` on a release-branch dry run; add the CHANGELOG note.
+5. Commit: `feat(runtime): resolve accessibility reactively and count watchers (t-2027)`.
 
-1. RED: a surface whose `Card.child` points back to `root` yields `NodeState::Cyclic` on the
-   revisited node and one `CYCLIC_REFERENCE` outbound error.
-2. GREEN: implement in the node builder; amend decision 120 in the Plan 5 design note.
-3. If Q11 is declined: add one reasoned skip for that case and drop this task.
-4. Commit: `feat(runtime): cyclic node state and diagnostic (t-2027)`.
+### T2. Runtime: invoke with an explicit user-activation flag
 
-### T3. Scaffold the crate, dependencies and policy
+1. RED: `invoke_with(surface, node, "action", None, false)` on a Button whose action is a
+   user-activation-gated function call (`openUrl`) yields `EXPRESSION_ERROR`; `invoke` on the same
+   node succeeds; `options` extensions still report under `metadata.extensions` for both; an
+   `@index` scope inside a template still resolves (the node's own index is used).
+2. GREEN: add `invoke_with(surface, node, property, options, user_activation: bool)`; `invoke`
+   delegates with `true` (the existing `Gesture::user()` path); the extensions compose through
+   `Gesture::with_extensions` as before.
+3. Mutation check: delegate `invoke_with` ignoring the flag and see RED.
+4. Commit: `feat(runtime): invoke with an explicit user activation (t-2027)`.
 
-1. Add `crates/a2ui-leptos` (`leptos =0.8.23`, feature `csr`; dev-dependency
-   `wasm-bindgen-test 0.3.80`), license Apache-2.0, `rust-version = 1.88`.
-2. Extend `deny.toml`: allow `BSL-1.0` and `CC0-1.0` (Q5), ignore RUSTSEC-2024-0436 (Q6), duplicate
-   handling for `thiserror` and `getrandom`. Run full `cargo deny check` and `cargo audit` on
-   the workspace; record the results in the commit body.
-3. Wire `just wasm`, `just msrv`, `minimal-versions`, `scripts/fuzz_lock.py`, the CI jobs and
-   `release-plz.toml` for the new crate; keep the `just deps` runtime rule.
-4. Document the browser-test driver install (`chromedriver`) in AGENTS.md and CI.
-5. RED/GREEN: one `wasm_bindgen_test` that mounts an empty div and passes.
-6. Commit: `build(leptos): scaffold a2ui-leptos and its dependency policy (t-2027)`.
+### T3. Catalog: `Catalog::basic()`
 
-### T4. Host, `NodeTable`, timers, teardown
+`Catalog` is not `Clone`, so each host would re-parse `CATALOG_JSON`.
 
-1. RED: `apply_changes` unit tests (native, no DOM): Created inserts, Updated sets, Destroyed
-   removes and never resurrects an id.
-2. GREEN: `NodeTable`, `Host` with `StoredValue<MessageProcessor>`, `handle`, `write`, `invoke`,
-   batch application, `dispose_surface`.
-3. RED/GREEN: timer test with `FixedClock`: one `set_timeout` follows `next_deadline_ms()`;
-   dropping the handle cancels it.
-4. Teardown cases: `teardown_unmount_releases_subscriptions`, `delete_surface_unmounts_view`,
-   `removed_components_release_subscriptions` (active-subscription count is 0).
-5. Commit: `feat(leptos): host, node table and timers (t-2027)`.
+1. RED: `Catalog::basic()` (or the crate's free function of that shape) returns a fresh parsed
+   basic catalog; two calls give two independent catalogs.
+2. GREEN: implement in `a2ui-catalog-basic`. 3. Commit:
+   `feat(catalog-basic): a constructor for a fresh basic catalog (t-2027)`.
 
-### T5. `NodeFrame`, keyed children, fallbacks
+Part A ends with the runtime PR merged, released and the workspace versions bumped; Part B starts
+from that release.
 
-1. RED: browser tests for declared order, progressive arrival (placeholder upgraded in place),
-   type change resets state, theme dropped, unknown type.
-2. GREEN: `NodeFrame` returning `AnyView`, keyed `<For>` over child ids, `mount_to` with
-   `UnmountHandle`, fallback element with `data-state`.
-3. Commit: `feat(leptos): node frames, keyed children and fallbacks (t-2027)`.
+## Tasks (Part B: the crate)
 
-### T6. Registry and structure components
+### T4. Scaffold the crate
 
-Text, Row, Column, List (template repeaters: insert, delete, reorder, index), Card, Divider,
-`RendererRegistry`, `structural.css`.
+1. Add `crates/a2ui-leptos`: workspace dependencies (`leptos`, `wasm-bindgen-test`) in the root,
+   `.workspace = true` in the crate, `[lints] workspace = true`, `license.workspace = true`,
+   `rust-version = 1.88`, an `include` list, `ARCHITECTURE.md` (module map, under 50 lines) and a
+   README stub. Wasm-only code gated on `cfg(target_arch = "wasm32")`.
+2. Update `scripts/package_include_test.py` (`test_published_crates_are_the_two_libraries` becomes
+   the three crates) and `release-plz.toml` for the new crate.
+3. RED/GREEN: one `wasm_bindgen_test` that mounts an empty div and one native test.
+4. Acceptance: native `cargo nextest run --workspace` still builds and passes; `just wasm` builds
+   the crate.
+5. Commit: `build(leptos): scaffold a2ui-leptos (t-2027)`.
 
-1. RED: per-component DOM tests; repeater reorder keeps element identity.
-2. GREEN: renderers over resolved props; registry override test.
-3. Commit: `feat(leptos): structure components and registry (t-2027)`.
+### T5. Dependency policy, gates and measurements
 
-### T7. Input components and two-way binding
+1. `deny.toml`: `[licenses] exceptions` for `xxhash-rust` (BSL-1.0) and `base16` (CC0-1.0), with a
+   comment naming each crate and why; no global allow (Open question 4). Run full
+   `cargo deny check licenses sources` and `cargo audit --deny yanked` on the workspace; the
+   failure criterion is a non-zero exit. Record the audit's `paste` warning and the measured
+   package count in the commit body; re-run `just deps` under feature unification.
+2. Confirm with `cargo tree -e normal -i xxhash-rust` and `-i getrandom` what
+   `default-features = false` removes; set the `getrandom` wasm backend flag the lock requires.
+3. Wire `just msrv`, `just msrv-resolved`, `just minimal-versions`, `scripts/fuzz_lock.py` and the
+   CI jobs for the new crate.
+4. Add `just browser-test-tool` (the runner version equals the locked `wasm-bindgen`) and
+   `just browser-test` (decision 143: runner env, `CHROMEDRIVER`, timeout, driver check that fails
+   with an install hint, executed-count check); put it in `just ci`; add the pinned
+   `chromedriver` install to `ci.yml`; document the local install in AGENTS.md.
+5. Measure the test bundle and a release wasm of an empty mount (uncompressed and gzip) and record
+   them in the commit body; add the size check to `just wasm` once Open question 7 gives the
+   budget (until then it prints and does not fail).
+6. Acceptance (AGENTS.md dependency rule): `gh workflow run ci.yml --ref <branch>` and its result
+   (all jobs, including `msrv-resolved` and `minimal-versions`) in the commit body or a PR note.
+7. Commit: `build(leptos): dependency policy, driver and browser-test gate (t-2027)`.
 
-TextField, CheckBox, ChoicePicker, Slider, DateTimeInput.
+### T6. `NodeTable`, `SignalStore`, `apply_changes`
 
-1. RED: dispatch an `input` event, assert a `write` happened and dependents updated; the input's
-   own value comes from its signal.
-2. GREEN: bindings through `Host::write`.
-3. Commit: `feat(leptos): input components and two-way binding (t-2027)`.
+1. RED (native, no DOM, a map-backed `SignalStore`): Created inserts, Updated sets only the named
+   props, Destroyed removes and never resurrects an id; an Updated for an unknown id is a typed
+   error.
+2. GREEN: `NodeView`, `SignalStore`, `NodeTable` and `apply_changes`; the Leptos store is a thin
+   wrapper; one `batch` per `ChangeSet` (browser test: a counted effect runs once for a
+   multi-node change).
+3. Commit: `feat(leptos): node table and change application (t-2027)`.
 
-### T8. Button, actions, Tabs, Modal
+### T7. Conformance harness skeleton and drift gate
 
-1. RED: click raises the outbound action with the resolved context; local function-call action;
-   failed agent function reports an expression error; gated function refuses a programmatic call
-   (needs T1); tabs switch content; modal open shows content.
-2. GREEN: `Host::invoke`, `on_outbound` callback, Tabs, Modal (`dialog`).
-3. Commit: `feat(leptos): button, actions, tabs and modal (t-2027)`.
+1. RED: native tests for the loader (`a2ui-conformance` gains `parse_str`, since wasm cannot read the
+   filesystem; the vendored YAML is read with `include_str!`), the `expectViewTree` comparator
+   (ids, `type`, `state`, `occupiesLayout`, `text`), the op enum
+   (`process_messages`, `user_input`, `user_gesture`, `programmatic_invoke`, `unmount_surface`),
+   and the drift gate: every one of the 22 case names and 6 accessibility case names is either
+   registered as run or listed in `tests/support/skips.toml` with a reason, every entry names a
+   real case, the YAML names no axe rule other than the four, and the counts equal 22 and 6.
+2. GREEN: `tests/support/{runner,view_tree,skips,drift}`; the browser runner executes the ops and
+   assertions listed in the design, each case initially a skip entry that a later task deletes.
+3. Commit: `test(leptos): conformance harness and drift gate (t-2027)`.
 
-### T9. Media and Icon
+### T8. Host, outcome routing, timers, clock, teardown
 
-Image, Video, AudioPlayer, Icon bind URL and name; slider and datetime render cases.
+1. RED (native where possible): the `VecDeque` queue runs a re-entrant op once and in order, and a
+   failed `try_update_value` is a typed error; `Outcome` routing sends `outbound`, `errors` (as
+   error messages) and `settled`, and `Host::new` without `on_outbound` is a typed error; the
+   timer arithmetic (clamp to `2^31 - 1`, `MIN_EXPIRE_INTERVAL_MS`, a past deadline with a
+   `FixedClock` does not loop) is a pure function with native tests.
+2. RED (browser): one `set_timeout` follows `next_deadline_ms()`; dropping the `Host` cancels it
+   and calls `dispose`; `visibilitychange` runs `expire`; an agent function response through
+   `handle` settles and applies the refreshed changes; a timed-out call is not re-asked inside the
+   back-off window.
+3. GREEN: `Host` (`StoredValue<MessageProcessor>`, `handle`, `write`, `invoke_with`, `expire`,
+   `mount_surface`, `dispose_surface` plus `cancel_surface_calls`, `live_watchers`),
+   `BrowserClock`, `BrowserUrlOpener`, `Host::new` taking `Catalog` and `BasicOptions` (opener
+   defaulted to the browser's, locale overridable).
+4. Browser: `delete_surface_unmounts_view` style teardown at the host level: unmounting a surface
+   drops its table entries, and `live_watchers()` falls to zero; a stale signal set after unmount
+   runs no effect.
+5. Commit: `feat(leptos): host, outcome routing, timers and teardown (t-2027)`.
 
-1. RED/GREEN as T6. 2. Commit: `feat(leptos): media components and icon (t-2027)`.
+### T9. DOM snapshot and the Rust accessibility checker
 
-### T10. Validation display
+1. RED (native): `a11y_check` over a hand-built `DomSnapshot` implements `button-name`,
+   `aria-valid-attr-value`, `aria-allowed-attr`, `aria-hidden-focus`; for each rule a known-bad
+   snapshot fails and a known-good passes (positive control); an unknown rule id is an error.
+2. GREEN: the snapshot type, a DOM-to-snapshot serializer (browser), the checker. Document in the
+   crate README what it does not verify (contrast, landmarks, heading order).
+3. Mutation check: weaken each rule (skip one attribute test) and see its positive control fail.
+4. Commit: `test(leptos): DOM snapshot and the accessibility checker (t-2027)`.
 
-1. RED: an error check marks `aria-invalid` and disables the action control; a warning does not;
-   messages are linked by `aria-describedby`.
-2. GREEN: map `Node.validation`. 3. Commit: `feat(leptos): checks and validation display (t-2027)`.
+### T10. `NodeFrame`, keyed children, registry, fallbacks
 
-### T11. Accessibility mapping and focus
+1. RED (browser, with a test renderer registered through the registry): declared child order;
+   keyed identity across an unrelated `Updated` (element identity and focus kept); `Pending`
+   renders `span.a2ui-pending` and upgrades in place under the same `NodeId`; an unknown type
+   renders the hidden fallback with `data-state="unknown-type"` and the outbound error; a renderer
+   returning `Err` renders `data-state="render-error"` and reports through `on_error`.
+2. GREEN: `NodeFrame` returning `AnyView`, a keyed `<For>` over child ids, the public
+   `RendererRegistry` keyed by component name (override and second-catalog tests), `mount_surface`
+   and `UnmountHandle`, `fallback.rs`, `inject_structural_css(nonce)`.
+3. Commit: `feat(leptos): node frames, registry and fallbacks (t-2027)`.
 
-1. RED: label, description, live, hidden attributes; implicit Button label from child Text;
-   explicit label overrides; Tabs roving tabindex; Modal focus trap and return.
-2. GREEN: `a11y.rs` maps `Node.accessibility` (needs T0) to attributes; focus handling.
-3. Commit: `feat(leptos): accessibility attributes and focus (t-2027)`.
+### T11. Structure components: Text, Row, Column, Card, Divider
 
-### T12. Rust accessibility checker and `accessibility.yaml`
+1. RED: per-component DOM tests with `a11y_check`; Text variant is a closed enum (a hostile
+   `variant` renders as `body`); content-safety sink tests (`<script>`, `<img onerror>` in Text
+   leave no node and set no flag); `accessibility` mapping (label, description via a
+   visually-hidden element, live region present before its text changes, `hidden` with `inert`
+   descendants); the structural CSS (focus-visible, forced-colors, reduced motion) is present.
+2. Markdown (Open question 5, per the recommendation): the inline subset emits `strong`, `em`,
+   `code`, `p`; no HTML, links or images.
+3. Cases: 2, 3, 8, 11, 13, 14, 16, 21 (Divider part) and accessibility cases
+   `test_accessibility_live_region_assertive` and `test_accessibility_hidden_subtree` turn on.
+4. Commit: `feat(leptos): structure components (t-2027)`.
 
-1. RED: the six cases through `a11y_check` (accessible name, valid aria values, no
-   hidden-but-focusable, label association).
-2. GREEN: implement the checker; record each unimplemented axe rule as a reasoned skip.
-3. Commit: `test(leptos): accessibility conformance with a Rust checker (t-2027)`.
+### T12. List and template repeaters
 
-### T13. Adapter conformance runner
+1. RED: list items insert, delete and reorder keeping element identity; `@index` reads through a
+   prop; `ul/li` carry explicit `role="list"` and `role="listitem"`.
+2. GREEN: `list.rs`. Case 4 turns on. 3. Commit: `feat(leptos): list and repeaters (t-2027)`.
 
-1. Read `expectViewTree`, `expectErrors`, `expectOutbound`, `expectThemeAbsent`,
-   `expectActiveSubscriptions` and the ops (`process_messages`, `unmount_surface`, and the rest
-   the file uses) and run all 22 cases in the browser.
-2. Remove the `[actions]` skip in `crates/a2ui-conformance/skips.toml` for passing cases; keep a
-   specific reason for any other (multi-catalog if no second catalog ships).
-3. Commit: `test(leptos): adapter conformance in the browser (t-2027)`.
+### T13. Text-like inputs: TextField, Slider, DateTimeInput
 
-### T14. Docs and release
+1. RED: an `input` event calls `Host::write` and dependents update; the control shows its signal's
+   value; typing keeps focus and caret across the echo; IME composition defers the write; a coerced
+   echo sets `value` only when it differs; Slider and DateTimeInput carry `aria-valuetext`; each
+   control is named by its `<label for>`; markup in a value or label is inert.
+2. GREEN: bindings through `Host::write`. Cases 5, 15, 21 turn on.
+3. Commit: `feat(leptos): text-like inputs and two-way binding (t-2027)`.
 
-`ARCHITECTURE.md` (under 50 lines), README section, AGENTS.md crate table, ADR-style note for
-decisions 131 to 137, and a final dependency review. Commit:
-`docs(leptos): architecture and usage (t-2027)`.
+### T14. Choice-like inputs: CheckBox, ChoicePicker
+
+1. RED: checkbox boolean semantics; ChoicePicker single versus multiple (radio versus checkbox
+   inputs inside a `fieldset` with a `legend`, or a `select`); writes go through the host.
+2. GREEN: `input.rs`, `choice.rs`. Case 17 turns on.
+3. Commit: `feat(leptos): checkbox and choice picker (t-2027)`.
+
+### T15. Button, actions, `openUrl`
+
+1. RED: a click raises the outbound action with its resolved context; a local function-call action
+   runs; a failed agent function reports `EXPRESSION_ERROR`; a gated function refuses a
+   programmatic call (needs T2); `openUrl` on a click reaches the opener with the user's
+   activation and a refused scheme never navigates; Button naming (visible child text through
+   `aria-labelledby`, explicit label wins, needs T0 and T1); the click, `Enter` and `Space` all
+   activate.
+2. GREEN: `button.rs`, `Host::invoke_with`, `on_outbound`. Cases 1, 6, 7, 10, 22 and the
+   accessibility cases `attributes_plumbing`, `implicit_label_inference`,
+   `dynamic_label_and_hidden_binding` and `interactive_roles_and_states` turn on.
+3. Commit: `feat(leptos): button and actions (t-2027)`.
+
+### T16. Tabs and Modal
+
+1. RED: tab switching with `aria-selected`, `aria-controls`, `aria-labelledby` on the panel, roving
+   `tabindex`, ArrowLeft/ArrowRight wrap, Home and End; Modal opens with `show_modal`, Escape and
+   `cancel` write the close back through the runtime and queue (no double borrow), focus returns
+   to the opener, a Destroyed-while-open closes first; a hostile dialog title is inert.
+2. GREEN: `tabs.rs`, `modal.rs`. Cases 19, 20 turn on.
+3. Commit: `feat(leptos): tabs and modal (t-2027)`.
+
+### T17. Media and Icon
+
+1. RED: `UrlPolicy` native tests (the allowed and refused schemes, case and whitespace tricks,
+   scheme-relative); browser tests: `javascript:` and `data:text/html` in `Image.url`,
+   `Video.url` and `AudioPlayer.url` omit `src`, render `span.a2ui-blocked` and make no request;
+   `referrerpolicy`, `loading`, `controls` set and `autoplay` never; Icon from the closed table,
+   an unknown name and a hostile name render the fallback, `svgPath` grammar accepted and a
+   malformed one rendered as the fallback; Icon has `role="img"` with a label or `aria-hidden`.
+2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 turns on. The caption and track
+   non-support is recorded in the README.
+3. Commit: `feat(leptos): media components and icon (t-2027)`.
+
+### T18. Validation display
+
+1. RED: an error check sets `aria-invalid` and `aria-disabled` on the action control and the click
+   does not invoke; a warning does neither; the message sits in a live region that exists before
+   its text, referenced by `aria-describedby` and `aria-errormessage`.
+2. GREEN: map `Node.validation`. Case 9 turns on.
+3. Commit: `feat(leptos): checks and validation display (t-2027)`.
+
+### T19. Closing sweep of the conformance suites
+
+1. Run all 22 adapter cases and 6 accessibility cases; the only skip entry left in
+   `tests/support/skips.toml` is case 12 with the Decision 71 reason; the drift gate passes.
+2. Update only the reason text of the `[actions]` `render_surface` and `accessibility_check`
+   entries in `crates/a2ui-conformance/skips.toml` to name the leptos suites, and pin it in
+   `skips_tests.rs` (`actions_table_has_only_the_plan_5_and_6_entries`).
+3. Add the end-to-end mount of the whole basic surface (every component) as the smoke test that
+   replaces a gallery (decision 149).
+4. Commit: `test(leptos): adapter and accessibility conformance complete (t-2027)`.
+
+### T20. Docs and release
+
+`ARCHITECTURE.md` brought current, README (usage, `Host` construction, URL policy, CSP, the
+unverified a11y rules, the caption note), the AGENTS.md crate table, an ADR-style note for
+decisions 131 to 150, the 2026-11-10 design banner (Plan 5 Task 13), the Plan 5 design note that
+Cyclic stays absent, and a final dependency review that restates the measured numbers from T5.
+Commit: `docs(leptos): architecture and usage (t-2027)`.
 
 ## Self-review
 
-- Every Plan 5 output Plan 6 consumes is used: `with_nodes`, `Outcome.changes`, `take_changes`,
-  `write`, `invoke`, `dispose_surface`, `expire`, `next_deadline_ms`, validation.
-- No task re-implements resolution. T0 to T2 are the only runtime edits and each has a RED test.
-- The risk list: Leptos 0.9 final may change APIs (Q1); `chromedriver` availability in CI;
-  `Catalog` not `Clone` (Q12); the probe dependency numbers must be re-measured in T3.
+- Every Plan 5 output Plan 6 consumes is used and mapped to the real API in the design: `with_nodes`,
+  `root`, `node`, `Node::prop`, `Outcome.{changes,outbound,settled,errors}`, `handle` (including
+  agent function responses), `write`, `invoke_with`, `dispose_surface`, `cancel_surface_calls`,
+  `dispose`, `expire` with the back-off, `next_deadline_ms`, validation. `take_changes` is not used.
+- No task re-implements resolution. T0 to T3 are the only runtime and catalog edits and each has a
+  RED test and a mutation check.
+- The risk list: Leptos 0.9 final may change APIs (Q1); `chromedriver` availability in CI (Q6);
+  the wasm size of the Leptos tree (Q7); the probe dependency numbers are re-measured in T5.
 
 ## Amendments
 
-(none yet; add per task during execution, as in Plan 5)
+### Amendment 1: docs review (2026-12-07)
+
+- Plan 5 decision 120 is amended by nothing: T2 (cyclic) is dropped after verifying that Decision 71
+  refuses a cycle before storage; case 12 is a reasoned skip.
+- Plan 5's "What Plan 6 calls" names `settle`, `dispose` and `gesture`; the real names are mapped in
+  the design (`handle`, `dispose_surface` plus `dispose`, `invoke_with`).
+- `[actions]` skips are not cleared (they are action-wide and the native runner has no handler);
+  the leptos suites own a per-case list with a drift gate (T19).
 
 ## Decisions
 
-See the design document, decisions 131 to 137.
+See the design document, decisions 131 to 150.
