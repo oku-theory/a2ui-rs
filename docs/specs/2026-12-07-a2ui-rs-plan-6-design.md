@@ -510,9 +510,19 @@ the driver and gate made explicit (143); re-entrancy, timers, clock and teardown
 (139, 141, 142); `openUrl` supported by `BrowserUrlOpener`; questions that the design already
 decided removed from the owner list.
 
-## Open questions for the owner
+## Owner decisions (2026-12-07)
 
-Each has a recommendation first, then alternatives. Only choices that are the owner's remain.
+The owner accepted every recommendation below as written: Leptos `=0.8.23`; Leptos over a thin
+`web-sys` renderer; T0 to T3 land as a separate runtime PR and a published release first (the
+owner gave the go to publish it); per-crate license exceptions; the in-crate inline Markdown
+subset; `chromedriver` pinned and mandatory in `just ci`; a gzip size budget set in T5 with 15
+percent headroom (the measured number goes back to the owner); `inject_structural_css(nonce)`
+plus the exported constant; `http`, `https` and relative media by default, narrowed by
+`UrlPolicy`. Tickets: T0 to T20 are t-2101 to t-2121.
+
+## Questions the owner answered
+
+Each had a recommendation first, then alternatives; the recommendation was taken in every case.
 
 1. Leptos version. Recommend `=0.8.23` stable (MIT, MSRV 1.88, no bump). Alternatives: 0.9.0-rc2
    (release candidate, same MSRV; adopt after 0.9 is final); a range (`0.8`), rejected because it
