@@ -80,6 +80,8 @@ does so: its "Superseded by Plan 6" banner plus the rows below replace the old s
 
 ## Constraints found while probing the runtime
 
+> Constraint 1 was resolved by T0: `accessibility` is now an envelope key (plan Amendment 2).
+
 1. **`accessibility` is refused.** A component carrying `accessibility` is rejected with
    `SchemaViolation: Unevaluated properties are not allowed ('accessibility' was unexpected)`, while
    `metadata` is accepted. The vendored `common_types.json` already defines

@@ -74,7 +74,9 @@ pub use message::{
     ActionMessage, AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface,
     DeleteSurface, MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
 };
-pub use node::{CheckResult, Node, NodeId, NodeState, Prop, Severity, Validation};
+pub use node::{
+    Accessibility, CheckResult, Live, Node, NodeId, NodeState, Prop, Severity, Validation,
+};
 pub use pointer::{MAX_LIST_INDEX, Pointer};
 pub use processor::{
     ChangeSet, MessageProcessor, NodeChange, Outcome, Pass, Resolved, Settled, StateLimits,

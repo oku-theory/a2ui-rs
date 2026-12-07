@@ -5,6 +5,7 @@
 //! surface when its `createSurface` is applied. A [`Node`] keeps the definition id and the type
 //! of its component, a [`NodeState`], and one [`Prop`] per property the catalog types.
 
+mod accessibility;
 mod delta;
 mod id;
 mod refresh;
@@ -17,6 +18,7 @@ use serde_json::Value;
 
 use crate::pointer::Pointer;
 
+pub use accessibility::{Accessibility, Live};
 pub(crate) use delta::Delta;
 pub use id::NodeId;
 pub(crate) use id::NodeIds;
@@ -104,6 +106,15 @@ pub struct Node {
     /// The component's `metadata` key, kept as sent (the schema validator refuses a message
     /// whose metadata is not an object). It is not a prop; an update omitting it clears it.
     pub metadata: Option<Value>,
+    /// The component's `accessibility` key, with its literal values; `None` without the key.
+    ///
+    /// A path or a call in `label`, `description` or `hidden` reads as absent here, so `None`
+    /// there does not mean "not hidden", and rebinding one path to another is not reported as a
+    /// change until Plan 6 T1 resolves them.
+    ///
+    /// It is not a prop; an update omitting it clears it, and a change to it is named
+    /// `accessibility` among the props of the node's `Updated` change.
+    pub accessibility: Option<Accessibility>,
     /// The result of its checks, when it has any.
     pub validation: Option<Validation>,
     /// The positions of the template items around it, outermost first; empty outside templates.

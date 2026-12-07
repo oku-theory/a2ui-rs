@@ -15,6 +15,7 @@ fn node(ids: &mut NodeIds) -> Node {
         data_path: Pointer::root(),
         props: Vec::new(),
         metadata: None,
+        accessibility: None,
         validation: None,
         items: Vec::new(),
     }

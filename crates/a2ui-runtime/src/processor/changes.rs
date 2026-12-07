@@ -70,7 +70,8 @@ pub enum NodeChange {
         surface: String,
         /// The node.
         node: NodeId,
-        /// The names of the props added, removed or changed.
+        /// The names of the props added, removed or changed, and `accessibility` when the
+        /// node's accessibility attributes changed.
         props: Vec<String>,
         /// Whether the node's metadata changed.
         metadata: bool,

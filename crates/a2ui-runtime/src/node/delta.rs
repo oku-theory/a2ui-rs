@@ -20,7 +20,8 @@ pub(crate) struct Reads {
 #[derive(Debug)]
 pub(crate) struct Updated {
     pub(crate) node: NodeId,
-    /// The props added, removed or changed, in the node's order, removed ones last.
+    /// The props added, removed or changed, in the node's order, removed ones last, then
+    /// `accessibility` when it changed and no prop of that name did.
     pub(crate) props: Vec<String>,
     pub(crate) metadata: bool,
     pub(crate) validation: bool,
@@ -46,6 +47,13 @@ impl Updated {
                 .filter(|(name, _)| after.prop(name).is_none())
                 .map(|(name, _)| name.clone()),
         );
+        // Literals only: a rebound path or call is invisible here until Plan 6 T1.
+        // Named like a prop, though it is not one: a component may or may not declare it.
+        if before.accessibility != after.accessibility
+            && !props.iter().any(|p| p == "accessibility")
+        {
+            props.push("accessibility".to_owned());
+        }
         let metadata = before.metadata != after.metadata;
         let validation = before.validation != after.validation;
         (!props.is_empty() || metadata || validation).then_some(Self {

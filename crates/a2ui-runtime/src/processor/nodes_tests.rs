@@ -420,6 +420,9 @@ mod checks;
 #[path = "metadata_tests.rs"]
 mod metadata;
 
+#[path = "accessibility_tests.rs"]
+mod accessibility;
+
 #[path = "invoke_tests.rs"]
 mod invoke;
 

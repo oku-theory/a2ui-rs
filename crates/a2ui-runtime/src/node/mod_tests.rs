@@ -13,6 +13,7 @@ fn node(props: Vec<(String, Prop)>) -> Node {
         data_path: Pointer::root(),
         props,
         metadata: None,
+        accessibility: None,
         validation: None,
         items: Vec::new(),
     }

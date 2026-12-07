@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use super::delta::{Delta, Reads};
-use super::{CheckResult, Node, NodeId, NodeIds, NodeState, NodeTree, Prop, Validation};
+use super::{
+    Accessibility, CheckResult, Node, NodeId, NodeIds, NodeState, NodeTree, Prop, Validation,
+};
 use crate::catalog::{CatalogSet, DynType, PropKind, PropSpec, SlotStep};
 use crate::coerce;
 use crate::context::resolve_path;
@@ -98,6 +100,7 @@ where
             data_path: data_path.clone(),
             props: Vec::new(),
             metadata: None,
+            accessibility: None,
             validation: None,
             items: items.to_vec(),
         };
@@ -145,6 +148,7 @@ where
         let kind = component.get("component").and_then(Value::as_str);
         node.kind = kind.map(str::to_owned);
         node.metadata = component.get("metadata").cloned();
+        node.accessibility = Accessibility::of(component.get("accessibility"));
         let Some(def) = kind.and_then(|kind| catalog.component(kind)) else {
             node.state = NodeState::UnknownType;
             if self.first_unknown(&node.component_id, kind) {
