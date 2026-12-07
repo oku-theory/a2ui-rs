@@ -77,7 +77,7 @@ pub struct MessageProcessor {
     node_ids: NodeIds,
     /// What changed since the host last took the changes.
     changes: ChangeSet,
-    /// What the applied messages of a failed batch produced, for the next outcome to deliver.
+    /// What the applied messages of a failed batch produced, for the next `Ok` call to deliver.
     unsent: Outcome,
 }
 
@@ -239,10 +239,19 @@ impl MessageProcessor {
         Ok(self.deliver(outcome))
     }
 
-    /// `outcome` after what a failed batch left unsent, with the queued changes drained into it.
-    fn deliver(&mut self, outcome: Outcome) -> Outcome {
+    /// `outcome` after what a failed batch left unsent, which this call delivers.
+    ///
+    /// Every public call that returns an [`Outcome`] ends with it, so the first call that
+    /// succeeds delivers what a failed batch carried, whatever its kind.
+    pub(super) fn carried(&mut self, outcome: Outcome) -> Outcome {
         let mut delivered = std::mem::take(&mut self.unsent);
         delivered.merge(outcome);
+        delivered
+    }
+
+    /// `outcome` after what a failed batch left unsent, with the queued changes drained into it.
+    fn deliver(&mut self, outcome: Outcome) -> Outcome {
+        let mut delivered = self.carried(outcome);
         delivered.changes = self.take_changes();
         delivered
     }
@@ -284,7 +293,7 @@ impl MessageProcessor {
         }
         self.drop_tree(id);
         self.disposed.remove(id);
-        let outcome = self.cancel_surface_calls(id);
+        let outcome = self.cancel_calls(id);
         self.calls.forget_surface(id);
         outcome
     }
@@ -301,7 +310,8 @@ impl MessageProcessor {
     /// its [`Error::message_index`]. Earlier messages stay applied; later ones are never read.
     /// An `Err` carries no [`Outcome`]: what the earlier messages produced stays with the
     /// processor, their changes queued for [`MessageProcessor::take_changes`], their calls to the
-    /// agent, settled calls and errors for the next `Ok` outcome of a `handle` or `handle_batch`.
+    /// agent, settled calls and errors for the next call that returns an `Ok` outcome, of any
+    /// kind: a write, an invoke, a dispose or an expire deliver them as `handle` does.
     pub fn handle_batch(&mut self, batch: &Value) -> Result<Outcome, Error> {
         self.handle_batch_with(batch, self.rules)
     }

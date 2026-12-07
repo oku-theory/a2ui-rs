@@ -51,6 +51,9 @@ impl MessageProcessor {
     /// `STATE_LIMIT`. A function that runs in a step waiting for the agent runs again when the
     /// step resumes.
     ///
+    /// A call that succeeds also delivers what a failed batch carried
+    /// ([`MessageProcessor::handle_batch`]).
+    ///
     /// # Errors
     ///
     /// An `IntegrityError` when the processor holds no surface `surface_id`; a validation error
@@ -96,7 +99,7 @@ impl MessageProcessor {
             }
             Err(error) => outcome.errors.push(error.with_surface(surface_id)),
         }
-        Ok(outcome)
+        Ok(self.carried(outcome))
     }
 
     /// Fires `action` as [`MessageProcessor::dispatch_action`] does, for a user gesture.

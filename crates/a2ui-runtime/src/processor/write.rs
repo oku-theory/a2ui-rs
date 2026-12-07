@@ -22,7 +22,8 @@ impl MessageProcessor {
     /// The path is the binding's own, resolved in the node's data scope when the node was
     /// resolved, so a template item writes below its own item. Every node reading the path
     /// emits, the written node included. A `null` deletes the value. The outcome drains the
-    /// queued changes, as [`MessageProcessor::handle`] does, and the path joins
+    /// queued changes, and delivers what a failed batch carried, as
+    /// [`MessageProcessor::handle`] does; the path joins
     /// [`ChangeSet::paths`](crate::ChangeSet::paths).
     ///
     /// # Errors
@@ -44,7 +45,7 @@ impl MessageProcessor {
             .write_through(surface, node, property, &value)
             .map_err(|error| error.with_surface(surface))?;
         outcome.changes = self.take_changes();
-        Ok(outcome)
+        Ok(self.carried(outcome))
     }
 
     fn write_through(

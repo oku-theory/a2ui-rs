@@ -88,6 +88,18 @@ The owner accepted every recommendation of the seven open questions.
    scoped sibling that nodes use.
 7. **One plan of 14 tasks**; Tasks 0-3 land first on the same branch, in order.
 
+## Owner decisions (2026-12-07)
+
+The owner answered the four final-review questions.
+
+1. **`View::Resolved` strictness** in `a2ui-conformance` is a follow-up, t-2093, before 0.5.0; not in this PR.
+2. **A uniform validator failure shape with catalog messages** is a follow-up, t-2094, before 0.5.0; not in
+   this PR.
+3. **A write that changes nothing reports no path** in `ChangeSet.paths`. The current behaviour stays.
+4. **The carried outcome of a failed batch** (`MessageProcessor::unsent`) is delivered by the next call of
+   any kind that returns an `Outcome`, `write`, `invoke`, dispose and expire included, not only
+   `handle*`. A call that fails leaves it carried. There is no `take_unsent` API.
+
 ## Review amendments (second docs review, 2026-12-06)
 
 These bind the tasks and override any earlier line of this design that disagrees.

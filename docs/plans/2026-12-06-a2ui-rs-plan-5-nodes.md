@@ -651,3 +651,13 @@ Task 13 is done in one slice.
   entries; `skips_tests.rs` no longer lists `t-1689` as an accepted mark. The leptos design's
   lines 93, 103 and 112 describe the node tree and `ChangeSet` as they are. Both `ARCHITECTURE.md`
   files of the crates already described Plan 5; the fuzz one names the new target.
+
+## Amendments from the final review (owner decisions, 2026-12-07)
+
+See the design's "Owner decisions (2026-12-07)". `View::Resolved` strictness (t-2093) and the uniform
+validator failure shape (t-2094) move to follow-up tickets before 0.5.0. A write that changes nothing keeps
+reporting no path. Every public `MessageProcessor` method that returns an `Outcome` (`handle`,
+`handle_batch`, `write`, `invoke`, `dispatch_action`, `gesture`, `call_agent`, `remove_component`,
+`cancel_surface_calls`, `expire`, `dispose`, `dispose_surface`) merges and clears the carried outcome of a
+failed batch on `Ok`; on `Err` it stays carried. Within a message (`deleteSurface`) it is not delivered
+midway.

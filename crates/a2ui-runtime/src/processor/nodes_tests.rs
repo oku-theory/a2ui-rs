@@ -429,6 +429,9 @@ mod settled;
 #[path = "review_tests.rs"]
 mod review;
 
+#[path = "carried_tests.rs"]
+mod carried;
+
 #[path = "props_tests.rs"]
 mod props;
 

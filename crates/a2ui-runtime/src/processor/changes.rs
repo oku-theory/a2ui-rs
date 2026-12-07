@@ -92,15 +92,16 @@ impl MessageProcessor {
     ///
     /// Each node is destroyed once: a surface with no tree, or one already disposed, changes
     /// nothing. The outcome holds every change queued so far, not only this surface's
-    /// `Destroyed` entries: it also delivers what an earlier failed batch left queued. Pending
+    /// `Destroyed` entries: it also delivers what an earlier failed batch left queued and carried. Pending
     /// calls of the surface are not cancelled; that stays with the caller.
     pub fn dispose_surface(&mut self, surface: &str) -> Outcome {
         self.drop_tree(surface);
         self.disposed.insert(surface.to_owned());
-        Outcome {
+        let outcome = Outcome {
             changes: self.take_changes(),
             ..Outcome::default()
-        }
+        };
+        self.carried(outcome)
     }
 
     /// Drops the tree of `surface`, if it has one, and queues the destruction of its nodes.

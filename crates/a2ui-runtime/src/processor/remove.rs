@@ -15,7 +15,8 @@ impl MessageProcessor {
     /// (removing the last component is accepted), and relaxed rules accept it. A removal adds no
     /// edge, so the composition check has nothing to refuse today. A parent that listed the
     /// component keeps a placeholder node for it; removing `root` leaves no root node. The
-    /// outcome drains the queued changes, as [`MessageProcessor::handle`] does.
+    /// outcome drains the queued changes and delivers what a failed batch carried, as
+    /// [`MessageProcessor::handle`] does.
     ///
     /// # Errors
     ///
@@ -27,7 +28,7 @@ impl MessageProcessor {
             .remove(surface, id)
             .map_err(|error| error.with_surface(surface))?;
         outcome.changes = self.take_changes();
-        Ok(outcome)
+        Ok(self.carried(outcome))
     }
 
     fn remove(&mut self, surface_id: &str, id: &str) -> Result<Outcome, Error> {

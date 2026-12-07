@@ -16,6 +16,8 @@ impl MessageProcessor {
     /// The call times out `timeout_ms` after now, else after the default of
     /// [`MessageProcessor::with_default_timeout_ms`]. A call that cannot be sent is not an error:
     /// the outcome settles it with `NO_LISTENER` (routing is off) or `DISPOSED`.
+    /// A call that succeeds also delivers what a failed batch carried
+    /// ([`MessageProcessor::handle_batch`]).
     ///
     /// # Errors
     ///
@@ -25,6 +27,17 @@ impl MessageProcessor {
     /// when [`StateLimits::max_pending_calls`](crate::StateLimits::max_pending_calls) calls
     /// already wait for the agent.
     pub fn call_agent(
+        &mut self,
+        surface_id: &str,
+        id: &str,
+        call: &Map<String, Value>,
+        timeout_ms: Option<u64>,
+    ) -> Result<Outcome, Error> {
+        let outcome = self.send_call(surface_id, id, call, timeout_ms)?;
+        Ok(self.carried(outcome))
+    }
+
+    fn send_call(
         &mut self,
         surface_id: &str,
         id: &str,
@@ -64,8 +77,16 @@ impl MessageProcessor {
 
     /// Ends every call in flight for `surface_id` with `CANCELLED`, reporting no error.
     ///
-    /// Runs waiting on those calls are dropped without an answer.
+    /// Runs waiting on those calls are dropped without an answer. The outcome also delivers what
+    /// a failed batch carried ([`MessageProcessor::handle_batch`]).
     pub fn cancel_surface_calls(&mut self, surface_id: &str) -> Outcome {
+        let outcome = self.cancel_calls(surface_id);
+        self.carried(outcome)
+    }
+
+    /// Ends the calls of `surface_id` as [`MessageProcessor::cancel_surface_calls`] does, within
+    /// a message: what a failed batch carried is not delivered.
+    pub(super) fn cancel_calls(&mut self, surface_id: &str) -> Outcome {
         let mut outcome = Outcome::default();
         for id in self.calls.on_surface(surface_id) {
             self.end(
@@ -80,6 +101,8 @@ impl MessageProcessor {
     }
 
     /// Ends every call in flight with `CANCELLED` and refuses every later one with `DISPOSED`.
+    ///
+    /// The outcome also delivers what a failed batch carried ([`MessageProcessor::handle_batch`]).
     pub fn dispose(&mut self) -> Outcome {
         let mut outcome = Outcome::default();
         for (id, _) in self.calls.all() {
@@ -87,12 +110,13 @@ impl MessageProcessor {
         }
         self.calls.dispose();
         self.drop_runs(None);
-        outcome
+        self.carried(outcome)
     }
 
     /// Ends every call whose deadline has come with `TIMEOUT`, reporting no error.
     ///
-    /// A run waiting on such a call is answered with `EXECUTION_ERROR`.
+    /// A run waiting on such a call is answered with `EXECUTION_ERROR`. The outcome also delivers
+    /// what a failed batch carried ([`MessageProcessor::handle_batch`]).
     ///
     /// A timed out call is not cached: a binding that asks for it again, on any
     /// [`Pass`](super::Pass), sends a new call. The host calls this when
@@ -105,7 +129,7 @@ impl MessageProcessor {
                 CallFailure::new(CallFailure::TIMEOUT, "The agent did not answer in time");
             self.end(&id, (failure, Ended::Failed), &mut outcome);
         }
-        outcome
+        self.carried(outcome)
     }
 
     /// The earliest time, in milliseconds, a call in flight expires.
