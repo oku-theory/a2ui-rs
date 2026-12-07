@@ -2,12 +2,12 @@
 
 use serde_json::Value;
 
+use super::ChangeSet;
 use crate::error::Error;
 use crate::message::RendererMessage;
 use crate::rpc::CallFailure;
 
 /// What handling a message produced; later versions add fields.
-// MVP: t-1689 (ChangeSet)
 #[non_exhaustive]
 #[derive(Debug, Default)]
 pub struct Outcome {
@@ -17,6 +17,8 @@ pub struct Outcome {
     pub settled: Vec<Settled>,
     /// The errors the host reports to the agent, as `RendererMessage::error`.
     pub errors: Vec<Error>,
+    /// What changed since the host last took the changes: nodes, data paths and surfaces.
+    pub changes: ChangeSet,
 }
 
 /// A call to the agent that ended, with its value or why it failed.
@@ -37,6 +39,7 @@ impl Outcome {
         self.outbound.extend(other.outbound);
         self.settled.extend(other.settled);
         self.errors.extend(other.errors);
+        self.changes.merge(other.changes);
     }
 }
 

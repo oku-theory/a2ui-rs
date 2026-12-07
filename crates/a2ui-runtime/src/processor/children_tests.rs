@@ -8,14 +8,15 @@ use crate::processor::test_support::{column, slot_catalogs, staged, surface, tex
 fn edges_of(components: &[Value]) -> Vec<(String, String, String)> {
     let surface = surface();
     let staged = staged(components);
-    let view = surface.merged(&staged);
     let set = slot_catalogs();
-    edges(&view, &set)
-        .unwrap()
-        .into_iter()
-        .map(|(parent, child)| {
-            let id = view.components()[parent].0.to_owned();
-            (id, child.id.to_owned(), child.field())
+    staged
+        .components
+        .iter()
+        .flat_map(|(id, map)| {
+            component_children(&surface, id, map, &set)
+                .unwrap()
+                .into_iter()
+                .map(|child| (id.clone(), child.id.to_owned(), child.field()))
         })
         .collect()
 }

@@ -133,38 +133,36 @@ fn real_skips_run_the_implemented_actions_and_explain_each_case() {
         "dispatch_action",
         "handle_rpc",
         "route_agent_function",
+        "resolve_nodes",
     ];
     for action in implemented {
         assert_that!(skips.actions.contains_key(action))
             .named(action)
             .is_false();
     }
-    let explained = [
-        "t-1689",
-        "Decision 72",
-        "v0.9",
-        "no JSON form",
-        "nested defaults",
-    ];
+    let explained = ["Decision 72", "v0.9", "no JSON form"];
     for (name, reason) in &skips.cases {
         let named = explained.iter().any(|mark| reason.contains(mark));
         assert_that!(named).named(name).is_true();
     }
 }
 
+/// Each `[actions]` entry and the delimited mark of the task or plan that removes it.
+const ACTIONS_UNTIL: [(&str, &str); 2] = [
+    ("accessibility_check", "(Plan 6)"),
+    ("render_surface", "(Plan 6)"),
+];
+
 #[test]
-fn actions_table_has_only_the_plan_5_and_6_entries() {
+fn actions_table_pins_the_mark_of_what_removes_each_entry() {
     let skips = Skips::parse(include_str!("../skips.toml")).unwrap();
     let mut names: Vec<&str> = skips.actions.keys().map(String::as_str).collect();
     names.sort_unstable();
-    assert_that!(names).is_equal_to(vec![
-        "accessibility_check",
-        "measure_growth",
-        "render_surface",
-        "resolve_nodes",
-    ]);
-    for (name, reason) in &skips.actions {
-        let planned = reason.contains("Plan 5") || reason.contains("Plan 6");
-        assert_that!(planned).named(name).is_true();
+    let expected: Vec<&str> = ACTIONS_UNTIL.iter().map(|(name, _)| *name).collect();
+    assert_that!(names).is_equal_to(expected);
+    for (name, until) in ACTIONS_UNTIL {
+        assert_that!(skips.actions[name].contains(until))
+            .named(name)
+            .is_true();
     }
 }

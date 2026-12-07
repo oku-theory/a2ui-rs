@@ -80,8 +80,24 @@ fn numeric_non_numeric_bound_is_an_error_whatever_the_value() {
 #[case::label_starts_with_hyphen("a@-b.de", false)]
 #[case::label_ends_with_hyphen("a@b-.de", false)]
 fn email_rows_give_validity(#[case] value: &str, #[case] expected: bool) {
-    let result = call("email", json!({ "value": value }));
-    assert_that!(result.unwrap()).is_equal_to(valid(expected));
+    let result = call("email", json!({ "value": value })).unwrap();
+    assert_that!(result["valid"].as_bool()).is_equal_to(Some(expected));
+}
+
+#[test]
+fn email_failure_names_its_code_and_message() {
+    let result = call("email", json!({ "value": "invalid-email" })).unwrap();
+    assert_that!(result).is_equal_to(json!({
+        "valid": false,
+        "code": "INVALID_EMAIL",
+        "message": "Please enter a valid email address (e.g. user@example.com).",
+    }));
+}
+
+#[test]
+fn email_success_is_a_bare_valid_result() {
+    let result = call("email", json!({ "value": "user@example.com" })).unwrap();
+    assert_that!(result).is_equal_to(valid(true));
 }
 
 #[rstest]

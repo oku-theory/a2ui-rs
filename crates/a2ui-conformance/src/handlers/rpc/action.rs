@@ -153,7 +153,7 @@ fn bind_local(
 }
 
 /// Compares the message the action sent with `expect.outboundCall`; the call's id, if one was sent.
-fn check_sent(
+pub(super) fn check_sent(
     fired: &Outcome,
     expect: &Map<String, Value>,
     at: &str,
@@ -184,7 +184,7 @@ fn check_sent(
 }
 
 /// Answers call `id` as the scenario says, and returns what the answer produced.
-fn answer(
+pub(super) fn answer(
     processor: &mut MessageProcessor,
     scenario: &Map<String, Value>,
     id: &str,
@@ -212,7 +212,7 @@ fn answer(
 }
 
 /// Compares the call's settlement and the error it reported with the case.
-fn check_answer(
+pub(super) fn check_answer(
     answered: &Outcome,
     expect: &Map<String, Value>,
     call_id: &str,

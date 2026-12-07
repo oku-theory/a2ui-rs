@@ -50,7 +50,10 @@ pub(crate) fn check(
             .map_err(|error| error.prefix_path(&format!("/components/{index}")))?;
         staged.push(map);
     }
-    Ok(Staged { components: staged })
+    Ok(Staged {
+        components: staged,
+        removed: Vec::new(),
+    })
 }
 
 /// Checks one component and returns its id and entries; error paths are relative to it.

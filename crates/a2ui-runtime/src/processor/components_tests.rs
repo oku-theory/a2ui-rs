@@ -4,6 +4,7 @@ use speculoos::prelude::*;
 
 use super::*;
 use crate::catalog::test_support::catalog_set;
+use crate::surface::GraphDelta;
 use crate::{AgentMessage, Category, DetailCode, ErrorCode, MessageLimits};
 
 /// A surface `s1` whose default catalog is `catalog`.
@@ -248,7 +249,7 @@ fn check_component_count_past_the_surface_limit_is_refused() {
     let limits = StateLimits::default().with_max_components_per_surface(2);
     let mut target = surface(Some("a"));
     let first = [json!({"id": "t1", "component": "Text", "text": "x"})];
-    target.commit(check_on(&target, &first).unwrap());
+    target.commit(check_on(&target, &first).unwrap(), GraphDelta::default());
     let components = [
         json!({"id": "t1", "component": "Text", "text": "replaced"}),
         json!({"id": "t2", "component": "Text", "text": "y"}),
@@ -283,7 +284,10 @@ fn unescaped_component_unescapes_one_level(#[case] extra: Value, #[case] expecte
     }
     let mut target = surface(Some("a"));
 
-    target.commit(check_on(&target, &[component.clone()]).unwrap());
+    target.commit(
+        check_on(&target, &[component.clone()]).unwrap(),
+        GraphDelta::default(),
+    );
 
     let stored: Option<&Map<String, Value>> = target.component("a1");
     assert_that!(stored).is_equal_to(component.as_object());

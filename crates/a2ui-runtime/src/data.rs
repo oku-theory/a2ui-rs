@@ -148,7 +148,7 @@ impl DataModel {
         &mut self,
         path: &Pointer,
         value: Value,
-    ) -> Result<Option<Undo>, Error> {
+    ) -> Result<Option<(Undo, Write)>, Error> {
         let mut point = None;
         self.walk_writable(path, |depth, parent| point = Some((depth, parent)))?;
         let undo = match point {
@@ -170,7 +170,7 @@ impl DataModel {
                     .map_or(Previous::Length(items.len()), Previous::Value),
             },
         };
-        Ok(self.set(path, value)?.map(|_| undo))
+        Ok(self.set(path, value)?.map(|write| (undo, write)))
     }
 
     /// Puts back what the write `undo` came from changed.
@@ -245,6 +245,22 @@ impl Write {
     /// The pointer that was written.
     pub fn path(&self) -> &Pointer {
         &self.path
+    }
+
+    /// The value the written path held before, `None` when it held none.
+    pub(crate) fn before(&self) -> Option<&Value> {
+        self.before.as_ref()
+    }
+
+    /// Whether this write can change the length of the array at `array`, or replace it.
+    ///
+    /// A write deeper than an item of the array (`/rows/3/name` for `/rows`) cannot: the items
+    /// keep their positions. A write at an item, at the array or above it can, and is judged as
+    /// [`Write::changes`] judges it.
+    pub fn changes_shape(&self, array: &Pointer, model: &DataModel) -> bool {
+        let depth = self.path.segments().len();
+        let beyond_items = self.path.starts_with(array) && depth > array.segments().len() + 1;
+        !beyond_items && self.changes(array, model)
     }
 
     /// Whether the value at `watched` differs before and after this write.

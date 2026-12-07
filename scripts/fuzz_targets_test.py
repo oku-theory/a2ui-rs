@@ -127,6 +127,15 @@ class SeedsTest(unittest.TestCase):
             json.loads(value)
             self.assertTrue(script)
 
+    def test_seeds_fuzz_nodes_messages_joined_by_nul(self):
+        found = seeds("fuzz_nodes")
+        self.assertGreater(len(found), 1)
+        for seed in found:
+            self.assertLessEqual(len(seed), 1100000)
+            for message in seed.split(b"\0"):
+                self.assertIn("version", json.loads(message))
+        self.assertGreater(max(len(seed.split(b"\0")) for seed in found), 2)
+
     def test_seeds_regex_match_pattern_then_value(self):
         for seed in seeds("regex_match"):
             with self.subTest(seed=seed[:40]):

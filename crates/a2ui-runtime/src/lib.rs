@@ -21,7 +21,10 @@
 //! [`Clock`] (the time a processor reads, with [`FixedClock`] for tests), and
 //! [`MessageProcessor`] (applies messages to each [`Surface`], checked against a [`CatalogSet`]
 //! under [`ValidationRules`] within [`StateLimits`], returning an [`Outcome`] and reporting the
-//! renderer's capabilities and data models).
+//! renderer's capabilities and data models), and, when built with nodes, the tree of [`Node`]s
+//! each surface resolves to: a [`NodeId`], a [`NodeState`] and one [`Prop`] per property, with
+//! [`Validation`] (its [`CheckResult`]s and their [`Severity`]); a [`ChangeSet`] lists the
+//! [`NodeChange`]s, data paths and surfaces a processor changed.
 
 mod action;
 mod bundle;
@@ -39,6 +42,7 @@ mod ident;
 mod keys;
 mod limits;
 mod message;
+mod node;
 mod pointer;
 mod processor;
 mod quoted;
@@ -70,9 +74,11 @@ pub use message::{
     ActionMessage, AgentFunctionResponse, AgentMessage, Batch, CallRendererFunction, CreateSurface,
     DeleteSurface, MessageLimits, RendererMessage, UpdateComponents, UpdateDataModel,
 };
+pub use node::{CheckResult, Node, NodeId, NodeState, Prop, Severity, Validation};
 pub use pointer::{MAX_LIST_INDEX, Pointer};
 pub use processor::{
-    MessageProcessor, Outcome, Pass, Resolved, Settled, StateLimits, ValidationRules,
+    ChangeSet, MessageProcessor, NodeChange, Outcome, Pass, Resolved, Settled, StateLimits,
+    ValidationRules,
 };
 pub use regex::{DialectRegex, MAX_PATTERN_CHARS, MAX_PROGRAM, MAX_VALUE_CHARS};
 pub use rpc::CallFailure;

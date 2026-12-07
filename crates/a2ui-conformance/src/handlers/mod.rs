@@ -10,7 +10,9 @@ mod derive;
 mod expression;
 mod from_json;
 pub mod functions;
+pub mod growth;
 mod harness;
+pub mod nodes;
 mod processing;
 mod reports;
 mod resolve_path;
@@ -18,6 +20,7 @@ mod round_trip;
 mod routing;
 mod rpc;
 mod schema_doc;
+mod snapshot;
 mod surfaces;
 mod to_json;
 mod validation_schema;
@@ -50,6 +53,8 @@ pub fn handler(action: &str) -> Option<Handler> {
         "dispatch_action" => Some(actions::run),
         "handle_rpc" => Some(rpc::run),
         "route_agent_function" => Some(routing::run),
+        "measure_growth" => Some(growth::run),
+        "resolve_nodes" => Some(nodes::run),
         _ => None,
     }
 }

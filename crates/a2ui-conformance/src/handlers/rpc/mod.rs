@@ -1,6 +1,7 @@
 //! The `handle_rpc` action: the calls the agent makes of the renderer, and the renderer of the agent.
 
 mod action;
+mod binding;
 mod calls;
 mod echo;
 mod inbound;
@@ -57,8 +58,8 @@ pub(super) const CLOCK_MS: u64 = 1_000;
 /// `message` hands the agent's message to the processor (`callRendererFunction` answered from
 /// `functionMetadata`, an `agentFunctionResponse` ignored when no call waits); `outboundCall`
 /// sends the agent a call, then answers, times out, cancels or disposes it;
-/// `uiActionFallbackScenario` fires an action that falls back to the agent. `uiBindingScenario`
-/// needs node resolution and is skipped in `skips.toml`: it fails here. Every message the
+/// `uiActionFallbackScenario` fires an action that falls back to the agent; `uiBindingScenario`
+/// mounts a binding or check that asks the agent and reads the node it resolves to. Every message the
 /// processor sends validates against upstream's `renderer_to_agent.json`.
 pub fn run(case: &Case) -> Result<(), String> {
     assert_case_keys(case, &RUN_KEYS)?;
@@ -85,9 +86,7 @@ pub fn run(case: &Case) -> Result<(), String> {
             assert_known_keys(args, &ACTION_KEYS, &at)?;
             action::run(case, args, &at)
         }
-        ["uiBindingScenario"] => Err(format!(
-            "{at}: `uiBindingScenario` needs node resolution (t-1689): skip it in skips.toml"
-        )),
+        ["uiBindingScenario"] => binding::run(case, args, &at),
         _ => Err(format!(
             "{at}: a case holds exactly one of {SCENARIOS:?}, got {named:?}"
         )),

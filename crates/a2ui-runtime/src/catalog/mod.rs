@@ -6,11 +6,13 @@
 //! catalogs a renderer has loaded.
 
 mod compile;
+mod defaults;
 mod derive;
 mod document;
 mod entries;
 mod flatten;
 mod load;
+mod props;
 mod set;
 mod shape;
 mod slots;
@@ -19,6 +21,7 @@ pub(crate) mod test_support;
 mod validate;
 mod validate_args;
 mod validation_schema;
+mod walk;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -27,6 +30,7 @@ use jsonschema::Validator;
 use serde_json::{Map, Value};
 
 pub use derive::{Derivation, DeriveEntry};
+pub(crate) use props::{DynType, PropKind, PropSpec};
 pub use set::CatalogSet;
 pub use shape::ComponentShape;
 pub(crate) use slots::{ChildSlot, SlotKind, SlotStep};
@@ -76,6 +80,7 @@ pub struct ComponentDef {
     metadata: Option<Value>,
     shape: ComponentShape,
     child_slots: Vec<ChildSlot>,
+    props: Vec<PropSpec>,
     validator: Arc<Validator>,
 }
 
@@ -113,6 +118,11 @@ impl ComponentDef {
     /// Where the schema holds child component ids, in schema order.
     pub(crate) fn child_slots(&self) -> &[ChildSlot] {
         &self.child_slots
+    }
+
+    /// The kind of each property position, in walk (key) order, then the plain properties by name.
+    pub(crate) fn props(&self) -> &[PropSpec] {
+        &self.props
     }
 
     /// The compiled schema, with function calls checked only as envelopes.

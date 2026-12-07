@@ -278,6 +278,11 @@ fn raised(code: ErrorCode) -> Error {
             reason: "Action has no name".into(),
         }
         .into(),
+        ErrorCode::UnknownComponentType => ProcessFailure::UnknownComponentType {
+            id: "w".into(),
+            kind: "Widget".into(),
+        }
+        .into(),
         other => panic!("no error to raise for {other:?}"),
     }
 }
@@ -285,6 +290,7 @@ fn raised(code: ErrorCode) -> Error {
 #[rstest]
 #[case::execution(ErrorCode::ExecutionError)]
 #[case::invalid_action(ErrorCode::InvalidAction)]
+#[case::unknown_component_type(ErrorCode::UnknownComponentType)]
 fn error_message_for_generic_codes_names_surface_else_call(#[case] code: ErrorCode) {
     let with_surface = raised(code).with_surface("main");
     let with_call = raised(code).with_function_call("c9");

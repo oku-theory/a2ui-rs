@@ -2,11 +2,13 @@
 
 use serde_json::{Map, Value};
 
+use super::nodes::Source;
 use super::rpc::Ended;
-use super::{MessageProcessor, Outcome, Settled};
+use super::{MessageProcessor, Outcome, Pass, Settled};
 use crate::error::{Error, ProcessFailure};
 use crate::message::AgentFunctionResponse;
-use crate::rpc::CallFailure;
+use crate::node::Touched;
+use crate::rpc::{CallFailure, CallKey};
 
 impl MessageProcessor {
     /// Sends the agent an imperative call under `id`, outside any action.
@@ -14,6 +16,8 @@ impl MessageProcessor {
     /// The call times out `timeout_ms` after now, else after the default of
     /// [`MessageProcessor::with_default_timeout_ms`]. A call that cannot be sent is not an error:
     /// the outcome settles it with `NO_LISTENER` (routing is off) or `DISPOSED`.
+    /// A call that succeeds also delivers what a failed batch carried
+    /// ([`MessageProcessor::handle_batch`]).
     ///
     /// # Errors
     ///
@@ -23,6 +27,17 @@ impl MessageProcessor {
     /// when [`StateLimits::max_pending_calls`](crate::StateLimits::max_pending_calls) calls
     /// already wait for the agent.
     pub fn call_agent(
+        &mut self,
+        surface_id: &str,
+        id: &str,
+        call: &Map<String, Value>,
+        timeout_ms: Option<u64>,
+    ) -> Result<Outcome, Error> {
+        let outcome = self.send_call(surface_id, id, call, timeout_ms)?;
+        Ok(self.carried(outcome))
+    }
+
+    fn send_call(
         &mut self,
         surface_id: &str,
         id: &str,
@@ -62,8 +77,16 @@ impl MessageProcessor {
 
     /// Ends every call in flight for `surface_id` with `CANCELLED`, reporting no error.
     ///
-    /// Runs waiting on those calls are dropped without an answer.
+    /// Runs waiting on those calls are dropped without an answer. The outcome also delivers what
+    /// a failed batch carried ([`MessageProcessor::handle_batch`]).
     pub fn cancel_surface_calls(&mut self, surface_id: &str) -> Outcome {
+        let outcome = self.cancel_calls(surface_id);
+        self.carried(outcome)
+    }
+
+    /// Ends the calls of `surface_id` as [`MessageProcessor::cancel_surface_calls`] does, within
+    /// a message: what a failed batch carried is not delivered.
+    pub(super) fn cancel_calls(&mut self, surface_id: &str) -> Outcome {
         let mut outcome = Outcome::default();
         for id in self.calls.on_surface(surface_id) {
             self.end(
@@ -78,6 +101,8 @@ impl MessageProcessor {
     }
 
     /// Ends every call in flight with `CANCELLED` and refuses every later one with `DISPOSED`.
+    ///
+    /// The outcome also delivers what a failed batch carried ([`MessageProcessor::handle_batch`]).
     pub fn dispose(&mut self) -> Outcome {
         let mut outcome = Outcome::default();
         for (id, _) in self.calls.all() {
@@ -85,12 +110,13 @@ impl MessageProcessor {
         }
         self.calls.dispose();
         self.drop_runs(None);
-        outcome
+        self.carried(outcome)
     }
 
     /// Ends every call whose deadline has come with `TIMEOUT`, reporting no error.
     ///
-    /// A run waiting on such a call is answered with `EXECUTION_ERROR`.
+    /// A run waiting on such a call is answered with `EXECUTION_ERROR`. The outcome also delivers
+    /// what a failed batch carried ([`MessageProcessor::handle_batch`]).
     ///
     /// A timed out call is not cached: a binding that asks for it again, on any
     /// [`Pass`](super::Pass), sends a new call. The host calls this when
@@ -103,7 +129,7 @@ impl MessageProcessor {
                 CallFailure::new(CallFailure::TIMEOUT, "The agent did not answer in time");
             self.end(&id, (failure, Ended::Failed), &mut outcome);
         }
-        outcome
+        self.carried(outcome)
     }
 
     /// The earliest time, in milliseconds, a call in flight expires.
@@ -126,6 +152,7 @@ impl MessageProcessor {
         } else {
             Ended::Failed
         };
+        let key = self.calls.key_of(id);
         let Some(surface) = self.calls.settle(id, result.clone()) else {
             return outcome;
         };
@@ -138,8 +165,37 @@ impl MessageProcessor {
             );
         }
         outcome.settled.push(settled(id, &surface, result));
+        if let Some(key) = key {
+            self.refresh_settled(&surface, &key, &mut outcome);
+        }
         self.wake_runs(id, ended, &mut outcome);
         outcome
+    }
+
+    /// Reads again the nodes of `surface` that hold the call `key`, which has just settled.
+    ///
+    /// A failed answer is read as it is cached and reported once already, so it sends no call
+    /// again. The answer is final, so a refresh the tree refuses (a template the answer makes
+    /// unparsable, the node limit) cannot undo it: the error joins the outcome and the nodes keep
+    /// their last props. A call that ends without an answer (timeout, cancellation) caches
+    /// nothing and refreshes no node: reading it again would send it anew at once, so the nodes
+    /// stay pending and the change set holds no `Updated` for them until another write reads them.
+    fn refresh_settled(&mut self, surface: &str, key: &CallKey, outcome: &mut Outcome) {
+        let nodes = match self.trees.get(surface) {
+            Some(tree) if self.with_nodes => tree.waiting_on(key),
+            _ => return,
+        };
+        if nodes.is_empty() {
+            return;
+        }
+        let touched = Touched {
+            components: Vec::new(),
+            nodes,
+        };
+        match self.prepare_nodes(Source::Stored(surface), None, &touched, Pass::Again) {
+            Ok(prepared) => outcome.merge(self.commit_nodes(surface, prepared)),
+            Err(error) => outcome.errors.push(error.with_surface(surface)),
+        }
     }
 
     /// Ends call `id` with `failure`, caching nothing, and wakes the runs waiting on it.

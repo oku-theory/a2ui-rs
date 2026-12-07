@@ -11,6 +11,7 @@ mod manifest;
 mod outbound;
 mod paths;
 mod skips;
+mod upgrades;
 
 pub use case::{Case, UPSTREAM_DEFAULT_VERSION, VersionError, load_suite, parse_suite};
 pub use compare::{expect_error, json_eq, schema_eq};
@@ -19,3 +20,4 @@ pub use manifest::{Manifest, Status};
 pub use outbound::{check_renderer_error, validate_renderer_message};
 pub use paths::{read_json, upstream_root};
 pub use skips::Skips;
+pub use upgrades::Upgrades;

@@ -1,12 +1,16 @@
 //! The state a processor keeps per surface.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+pub(crate) mod graph;
+mod view;
+
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value};
 
 use crate::data::DataModel;
 use crate::message::CreateSurface;
+pub(crate) use graph::{Graph, GraphDelta};
+pub(crate) use view::View;
 
 /// One surface a processor holds: its settings, components and data model.
 ///
@@ -20,48 +24,29 @@ pub struct Surface {
     sends_data_model: bool,
     metadata: Option<Map<String, Value>>,
     data_model: DataModel,
-    components: Vec<Map<String, Value>>,
-    /// The position in `components` of each component id.
-    index: HashMap<String, usize>,
+    /// Each component by arrival sequence; a removed component's sequence is released.
+    components: BTreeMap<u64, Entry>,
+    /// The sequence of each component id.
+    index: HashMap<String, u64>,
+    /// The sequence the next new component takes.
+    next_seq: u64,
+    graph: Graph,
+}
+
+/// One stored component: its id and its entries as sent.
+#[derive(Debug)]
+struct Entry {
+    id: String,
+    component: Map<String, Value>,
 }
 
 /// Components checked for a surface, stored by [`Surface::commit`].
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Staged {
     /// Each component's id and entries, in message order; ids are distinct.
     pub(crate) components: Vec<(String, Map<String, Value>)>,
-}
-
-/// A surface's components with staged ones applied, as [`Surface::commit`] would store them.
-#[derive(Debug)]
-pub(crate) struct Merged<'a> {
-    surface: &'a Surface,
-    /// Each component's id and entries, in arrival order.
-    components: Vec<(&'a str, &'a Map<String, Value>)>,
-    /// The position in `components` of each component id.
-    index: HashMap<&'a str, usize>,
-}
-
-impl<'a> Merged<'a> {
-    /// The surface the staged components were sent to.
-    pub(crate) fn surface(&self) -> &'a Surface {
-        self.surface
-    }
-
-    /// Each component's id and entries, in arrival order.
-    pub(crate) fn components(&self) -> &[(&'a str, &'a Map<String, Value>)] {
-        &self.components
-    }
-
-    /// The arrival position of the component whose id is `id`.
-    pub(crate) fn position(&self, id: &str) -> Option<usize> {
-        self.index.get(id).copied()
-    }
-
-    /// Whether a component has the id `id`.
-    pub(crate) fn contains(&self, id: &str) -> bool {
-        self.index.contains_key(id)
-    }
+    /// The ids of stored components to remove, distinct from the ids above.
+    pub(crate) removed: Vec<String>,
 }
 
 impl Surface {
@@ -74,8 +59,10 @@ impl Surface {
             sends_data_model: create.send_data_model,
             metadata: create.metadata.clone(),
             data_model: data_model.map_or_else(DataModel::default, DataModel::new),
-            components: Vec::new(),
+            components: BTreeMap::new(),
             index: HashMap::new(),
+            next_seq: 0,
+            graph: Graph::default(),
         }
     }
 
@@ -106,90 +93,82 @@ impl Surface {
 
     /// The components, as sent, in arrival order.
     pub fn components(&self) -> impl ExactSizeIterator<Item = &Map<String, Value>> {
-        self.components.iter()
+        self.components.values().map(|entry| &entry.component)
     }
 
     /// The component whose id is `id`, as sent.
     pub fn component(&self, id: &str) -> Option<&Map<String, Value>> {
-        self.index.get(id).and_then(|&at| self.components.get(at))
+        let seq = self.index.get(id)?;
+        self.components.get(seq).map(|entry| &entry.component)
     }
 
     /// The component `id`, with one `@` stripped from each key starting `@@`.
     ///
     /// Keys at every depth are unescaped; values are untouched.
     pub fn unescaped_component(&self, id: &str) -> Option<Map<String, Value>> {
-        let mut component = self.component(id)?.clone();
-        unescape_keys(&mut component);
-        let mut pending: Vec<&mut Value> = component.values_mut().collect();
-        while let Some(node) = pending.pop() {
-            match node {
-                Value::Object(map) => {
-                    unescape_keys(map);
-                    pending.extend(map.values_mut());
-                }
-                Value::Array(items) => pending.extend(items.iter_mut()),
-                _ => {}
-            }
+        let mut component = Value::Object(self.component(id)?.clone());
+        unescape_deep(&mut component);
+        match component {
+            Value::Object(map) => Some(map),
+            _ => None,
         }
-        Some(component)
     }
 
-    /// Stores `staged`: a component with a known id replaces it in place, others are appended.
-    pub(crate) fn commit(&mut self, staged: Staged) {
+    /// The component graph the stored components make.
+    pub(crate) fn graph(&self) -> &Graph {
+        &self.graph
+    }
+
+    /// The surface as `commit(staged)` would leave it, without storing anything.
+    pub(crate) fn view<'a>(&'a self, staged: &'a Staged) -> View<'a> {
+        View::new(self, staged)
+    }
+
+    /// Stores `staged` and applies the graph changes `delta` describes.
+    ///
+    /// A component with a known id replaces it in place, others are appended, and removed ones
+    /// release their position. `delta` is the one the surface's graph staged for `staged`.
+    pub(crate) fn commit(&mut self, staged: Staged, delta: GraphDelta) {
+        for id in &staged.removed {
+            if let Some(seq) = self.index.remove(id) {
+                self.components.remove(&seq);
+            }
+        }
         for (id, component) in staged.components {
-            match self.index.entry(id) {
-                // Only this match writes `index` and `components`, and a vacant id gets the
-                // position its push fills, so every indexed position exists.
-                Entry::Occupied(entry) => self.components[*entry.get()] = component,
-                Entry::Vacant(entry) => {
-                    entry.insert(self.components.len());
-                    self.components.push(component);
-                }
-            }
-        }
-    }
-
-    /// The components `commit(staged)` would leave, without storing them.
-    pub(crate) fn merged<'a>(&'a self, staged: &'a Staged) -> Merged<'a> {
-        // `commit` keeps the positions in `index` exactly those of `components`, so sorting
-        // the entries by position pairs each id with its component in arrival order.
-        let mut entries: Vec<(&str, usize)> = self
-            .index
-            .iter()
-            .map(|(id, &at)| (id.as_str(), at))
-            .collect();
-        entries.sort_unstable_by_key(|&(_, at)| at);
-        let mut components: Vec<(&str, &Map<String, Value>)> = entries
-            .into_iter()
-            .map(|(id, at)| (id, &self.components[at]))
-            .collect();
-        let mut index: HashMap<&str, usize> = self
-            .index
-            .iter()
-            .map(|(id, &at)| (id.as_str(), at))
-            .collect();
-        for (id, component) in &staged.components {
-            match index.entry(id) {
-                Entry::Occupied(entry) => {
-                    if let Some(entry) = components.get_mut(*entry.get()) {
-                        entry.1 = component;
+            match self.index.get(&id) {
+                Some(seq) => {
+                    if let Some(entry) = self.components.get_mut(seq) {
+                        entry.component = component;
                     }
                 }
-                Entry::Vacant(entry) => {
-                    entry.insert(components.len());
-                    components.push((id, component));
+                None => {
+                    let seq = self.next_seq;
+                    self.next_seq += 1;
+                    self.index.insert(id.clone(), seq);
+                    self.components.insert(seq, Entry { id, component });
                 }
             }
         }
-        Merged {
-            surface: self,
-            components,
-            index,
-        }
+        self.graph.commit(delta);
     }
 
     pub(crate) fn data_model_mut(&mut self) -> &mut DataModel {
         &mut self.data_model
+    }
+}
+
+/// Strips one `@` from each key starting `@@`, at every depth of `root`; values are untouched.
+pub(crate) fn unescape_deep(root: &mut Value) {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        match node {
+            Value::Object(map) => {
+                unescape_keys(map);
+                pending.extend(map.values_mut());
+            }
+            Value::Array(items) => pending.extend(items.iter_mut()),
+            _ => {}
+        }
     }
 }
 

@@ -61,7 +61,8 @@ impl RendererMessage {
             | ErrorCode::IntegrityError
             | ErrorCode::CatalogNotFound
             | ErrorCode::ExecutionError
-            | ErrorCode::InvalidAction => {
+            | ErrorCode::InvalidAction
+            | ErrorCode::UnknownComponentType => {
                 match (error.surface_id(), error.function_call_id()) {
                     (Some(surface), _) => body.insert("surfaceId".to_owned(), json!(surface)),
                     (None, Some(call)) => body.insert("functionCallId".to_owned(), json!(call)),

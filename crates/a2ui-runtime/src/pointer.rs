@@ -14,7 +14,7 @@ pub const MAX_LIST_INDEX: usize = 10_000;
 const FORBIDDEN_SEGMENTS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
 /// An absolute JSON Pointer with its empty segments removed.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Pointer {
     segments: Vec<String>,
 }
@@ -78,6 +78,14 @@ impl Pointer {
     /// Whether `prefix` equals this pointer or is one of its ancestors.
     pub fn starts_with(&self, prefix: &Pointer) -> bool {
         self.segments.starts_with(&prefix.segments)
+    }
+
+    /// The ancestor made of the first `depth` segments; the whole pointer when `depth` reaches its length.
+    pub(crate) fn prefix(&self, depth: usize) -> Pointer {
+        let depth = depth.min(self.segments.len());
+        Pointer {
+            segments: self.segments[..depth].to_vec(),
+        }
     }
 
     /// This pointer followed by the segments of `tail`.

@@ -1,18 +1,44 @@
 //! Expectations on the surfaces a `MessageProcessor` holds (`expect.surfaces`).
 
-use a2ui_runtime::{MessageProcessor, Pointer, Surface};
+use std::collections::BTreeMap;
+
+use a2ui_runtime::{MessageProcessor, Node, Pointer, Surface};
 use serde_json::{Map, Value};
 
+use super::snapshot;
 use crate::compare::json_eq;
 use crate::keys::assert_known_keys;
 
-const SURFACE_KEYS: [&str; 5] = [
+const SURFACE_KEYS: [&str; 9] = [
     "exists",
     "sendDataModel",
     "metadata",
     "dataModel",
     "components",
+    "isValid",
+    "validationErrors",
+    "validationResults",
+    "validationResult",
 ];
+
+/// The checks of a component, by component id, as a surface expectation names them.
+const VALIDATION_KEYS: [&str; 4] = [
+    "isValid",
+    "validationErrors",
+    "validationResults",
+    "validationResult",
+];
+
+/// What a surface's components are read as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    /// As the agent sent them, bindings unevaluated.
+    Raw,
+    /// As the processor's node tree resolved them: bindings evaluated, children by id.
+    ///
+    /// A component no node holds (one `root` does not reach) reads as sent.
+    Resolved,
+}
 
 /// Checks `expected`, an `expect` mapping holding `surfaces`, against `processor`.
 ///
@@ -20,8 +46,15 @@ const SURFACE_KEYS: [&str; 5] = [
 /// Per surface: `exists`, `sendDataModel`, `metadata`, `dataModel` (the whole root) and
 /// `components`, a list (the same count, each matched by `id`) or a map by id (the listed ids
 /// only). A listed component key compares whole; an expected `null` matches an absent key.
-/// Any other key fails. `context` names the step in failure text.
-pub fn check(processor: &MessageProcessor, expected: &Value, context: &str) -> Result<(), String> {
+/// `isValid`, `validationErrors`, `validationResults` and `validationResult` map a component id
+/// to what its checks gave; a component without checks is valid and holds none. Any other key
+/// fails. `context` names the step in failure text; `view` says how components are read.
+pub fn check(
+    processor: &MessageProcessor,
+    expected: &Value,
+    context: &str,
+    view: View,
+) -> Result<(), String> {
     let expected = expected
         .as_object()
         .ok_or_else(|| format!("{context}: `expect` must be a mapping"))?;
@@ -37,12 +70,25 @@ pub fn check(processor: &MessageProcessor, expected: &Value, context: &str) -> R
             .as_object()
             .ok_or_else(|| format!("{here}: the expectation must be a mapping"))?;
         assert_known_keys(want, &SURFACE_KEYS, &here)?;
-        surface(processor.surface(id), want, &here)?;
+        let resolved = match view {
+            View::Resolved if want.contains_key("components") => {
+                snapshot::components(processor, id)
+            }
+            View::Raw | View::Resolved => BTreeMap::new(),
+        };
+        surface(processor, id, &resolved, want, &here)?;
     }
     Ok(())
 }
 
-fn surface(actual: Option<&Surface>, want: &Map<String, Value>, here: &str) -> Result<(), String> {
+fn surface(
+    processor: &MessageProcessor,
+    id: &str,
+    resolved: &BTreeMap<String, Value>,
+    want: &Map<String, Value>,
+    here: &str,
+) -> Result<(), String> {
+    let actual = processor.surface(id);
     let exists = match want.get("exists") {
         None => true,
         Some(Value::Bool(exists)) => *exists,
@@ -75,20 +121,49 @@ fn surface(actual: Option<&Surface>, want: &Map<String, Value>, here: &str) -> R
     }
     match want.get("components") {
         None => Ok(()),
-        Some(Value::Array(list)) => component_list(actual, list, here),
+        Some(Value::Array(list)) => component_list(actual, resolved, list, here),
         Some(Value::Object(by_id)) => {
             for (id, fields) in by_id {
-                component(actual, id, fields, here)?;
+                component(actual, resolved, id, fields, here)?;
             }
             Ok(())
         }
         Some(other) => Err(format!(
             "{here}: `components` is a list or a map, got {other}"
         )),
+    }?;
+    if VALIDATION_KEYS.iter().any(|key| want.contains_key(*key)) {
+        let nodes = snapshot::reachable(processor, id);
+        for key in VALIDATION_KEYS {
+            if let Some(expected) = want.get(key) {
+                validation(&nodes, key, expected, here)?;
+            }
+        }
     }
+    Ok(())
 }
 
-fn component_list(actual: &Surface, list: &[Value], here: &str) -> Result<(), String> {
+/// Checks `key`, a map from component id to what its checks gave, against the nodes.
+fn validation(nodes: &[&Node], key: &str, expected: &Value, here: &str) -> Result<(), String> {
+    let by_id = expected
+        .as_object()
+        .ok_or_else(|| format!("{here}: `{key}` is a map by component id, got {expected}"))?;
+    for (id, want) in by_id {
+        let have = snapshot::validation(nodes, id, key)
+            .ok_or_else(|| format!("{here}: `{key}` of '{id}': no such node"))?;
+        if !snapshot::validation_matches(key, &have, want) {
+            return Err(format!("{here}: `{key}[{id}]` is {have}, expected {want}"));
+        }
+    }
+    Ok(())
+}
+
+fn component_list(
+    actual: &Surface,
+    resolved: &BTreeMap<String, Value>,
+    list: &[Value],
+    here: &str,
+) -> Result<(), String> {
     let count = actual.components().len();
     if count != list.len() {
         return Err(format!(
@@ -101,18 +176,27 @@ fn component_list(actual: &Surface, list: &[Value], here: &str) -> Result<(), St
             .get("id")
             .and_then(Value::as_str)
             .ok_or_else(|| format!("{here}: components[{index}] needs a string `id`"))?;
-        component(actual, id, fields, here)?;
+        component(actual, resolved, id, fields, here)?;
     }
     Ok(())
 }
 
-fn component(actual: &Surface, id: &str, fields: &Value, here: &str) -> Result<(), String> {
+fn component(
+    actual: &Surface,
+    resolved: &BTreeMap<String, Value>,
+    id: &str,
+    fields: &Value,
+    here: &str,
+) -> Result<(), String> {
     let fields = fields
         .as_object()
         .ok_or_else(|| format!("{here}: component '{id}' expectation must be a mapping"))?;
-    let have = actual
-        .unescaped_component(id)
-        .ok_or_else(|| format!("{here}: no component '{id}'"))?;
+    let have = match resolved.get(id) {
+        Some(Value::Object(node)) => node.clone(),
+        _ => actual
+            .unescaped_component(id)
+            .ok_or_else(|| format!("{here}: no component '{id}'"))?,
+    };
     for (key, want) in fields {
         let matches = match have.get(key) {
             None => want.is_null(),

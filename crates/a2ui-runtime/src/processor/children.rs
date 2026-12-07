@@ -9,7 +9,7 @@ use super::resolve::component_catalog;
 use crate::catalog::{CatalogSet, ChildSlot, SlotKind, SlotStep};
 use crate::error::Error;
 use crate::pointer::escape_token;
-use crate::surface::Merged;
+use crate::surface::Surface;
 
 /// The key of a list template naming its child.
 const TEMPLATE_CHILD: &str = "componentId";
@@ -62,32 +62,25 @@ impl ChildRef<'_> {
     }
 }
 
-/// Every edge of `view`: the parent's arrival position and the child it holds.
+/// The children the component `id`, stored as `component`, holds on `surface`.
 ///
-/// Edges come in parent arrival order, then slot order; a parent holding a child twice gives
-/// one edge. A component whose type its catalog lacks holds no children.
+/// They come in slot order, each once. A component whose type its catalog lacks holds none.
 ///
 /// # Errors
 ///
 /// The error of a component whose catalog does not resolve.
-pub(crate) fn edges<'a>(
-    view: &Merged<'a>,
+pub(crate) fn component_children<'a>(
+    surface: &Surface,
+    id: &str,
+    component: &'a Map<String, Value>,
     set: &'a CatalogSet,
-) -> Result<Vec<(usize, ChildRef<'a>)>, Error> {
-    let surface = view.surface();
-    let mut edges = Vec::new();
-    for (at, &(id, component)) in view.components().iter().enumerate() {
-        let catalog = component_catalog(component, id, surface.id(), surface.catalog_id(), set)?;
-        let def = component
-            .get("component")
-            .and_then(Value::as_str)
-            .and_then(|kind| catalog.component(kind));
-        if let Some(def) = def {
-            let children = slot_children(component, def.child_slots());
-            edges.extend(children.into_iter().map(|child| (at, child)));
-        }
-    }
-    Ok(edges)
+) -> Result<Vec<ChildRef<'a>>, Error> {
+    let catalog = component_catalog(component, id, surface.id(), surface.catalog_id(), set)?;
+    let def = component
+        .get("component")
+        .and_then(Value::as_str)
+        .and_then(|kind| catalog.component(kind));
+    Ok(def.map_or_else(Vec::new, |def| slot_children(component, def.child_slots())))
 }
 
 /// The children `component` holds in `slots`, each once, in slot order.

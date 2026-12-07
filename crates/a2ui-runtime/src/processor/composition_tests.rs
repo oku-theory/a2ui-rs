@@ -4,7 +4,7 @@ use speculoos::prelude::*;
 use super::*;
 use crate::catalog::test_support::load;
 use crate::message::{AgentMessage, MessageLimits};
-use crate::processor::test_support::{staged, surface};
+use crate::processor::test_support::{apply, staged, store, surface};
 use crate::processor::{MessageProcessor, ValidationRules};
 use crate::surface::Surface;
 use crate::{Category, DetailCode, ErrorCode};
@@ -68,9 +68,14 @@ fn leaf(id: &str, kind: &str) -> Value {
 /// Checks `message` sent to a surface already holding `stored`.
 fn run_on(stored: &[Value], message: &[Value]) -> Result<(), Error> {
     let mut surface: Surface = surface();
-    surface.commit(staged(stored));
-    let staged = staged(message);
-    check(&surface.merged(&staged), &staged, &catalogs())
+    let set = catalogs();
+    store(&mut surface, &set, stored, ValidationRules::permissive());
+    apply(
+        &mut surface,
+        &set,
+        staged(message),
+        ValidationRules::permissive(),
+    )
 }
 
 /// Checks `message` sent to an empty surface.

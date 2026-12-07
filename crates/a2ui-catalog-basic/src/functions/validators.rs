@@ -1,6 +1,7 @@
 //! The validators `required`, `length`, `numeric`, `email` and `regex`.
 //!
-//! Each returns `{"valid": bool}`. A value that cannot be checked (an unparseable number, say)
+//! Each returns `{"valid": bool}`; `email` also names a `code` and a `message` when it fails
+//! (`validation_result.yaml` expects them). A value that cannot be checked (an unparseable number, say)
 //! is invalid, not an error; a malformed bound or pattern is an error.
 
 use a2ui_runtime::{Args, CallContext, DialectRegex, Error, coerce};
@@ -71,7 +72,14 @@ pub(super) fn numeric(args: &Args, _context: &mut CallContext<'_>) -> Result<Val
 /// `email(value)`: one `@`, a printable ASCII local part, and a domain whose last label has at
 /// least two letters.
 pub(super) fn email(args: &Args, _context: &mut CallContext<'_>) -> Result<Value, Error> {
-    Ok(result(is_email(&coerce::text(arg(args, "value")))))
+    if is_email(&coerce::text(arg(args, "value"))) {
+        return Ok(result(true));
+    }
+    Ok(json!({
+        "valid": false,
+        "code": "INVALID_EMAIL",
+        "message": "Please enter a valid email address (e.g. user@example.com).",
+    }))
 }
 
 /// Whether `text` is `local@domain` as [`email`] reads it.

@@ -107,10 +107,157 @@ fn validate_args_keeps_an_explicit_value_over_its_default() {
 }
 
 #[test]
-fn validate_args_does_not_apply_nested_default() {
+fn validate_args_applies_nested_default() {
     let result = validated("quote", json!({"symbol": "GOOG", "options": {}})).unwrap();
 
-    assert_that!(result.get("options")).is_equal_to(Some(&json!({})));
+    assert_that!(result.get("options")).is_equal_to(Some(&json!({"extendedHours": false})));
+}
+
+#[test]
+fn validate_args_does_not_invent_a_parent_without_a_default() {
+    let result = validated("quote", json!({"symbol": "GOOG"})).unwrap();
+
+    assert_that!(result.get("options")).is_none();
+}
+
+fn nested(property: Value, defs: Value) -> Catalog {
+    load(v10(json!({"$defs": defs, "functions": {"f": {
+        "type": "object",
+        "returnType": "string",
+        "properties": {
+            "@call": {"const": "f"},
+            "args": {"type": "object", "properties": {"p": property}}
+        }
+    }}})))
+    .unwrap()
+}
+
+#[rstest]
+#[case::properties(
+    json!({"type": "object", "properties": {"a": {"default": 1}}}),
+    json!({}), json!({"p": {}}), json!({"p": {"a": 1}}))]
+#[case::items(
+    json!({"type": "array", "items": {"type": "object", "properties": {"a": {"default": 1}}}}),
+    json!({}), json!({"p": [{}, {"a": 2}]}), json!({"p": [{"a": 1}, {"a": 2}]}))]
+#[case::prefix_items(
+    json!({"type": "array", "prefixItems": [
+        {"type": "object", "properties": {"a": {"default": 1}}},
+        {"type": "object", "properties": {"b": {"default": 2}}}]}),
+    json!({}), json!({"p": [{}, {}, {}]}), json!({"p": [{"a": 1}, {"b": 2}, {}]}))]
+#[case::all_of(
+    json!({"allOf": [
+        {"type": "object", "properties": {"a": {"default": 1}}},
+        {"properties": {"b": {"default": 2}}}]}),
+    json!({}), json!({"p": {}}), json!({"p": {"a": 1, "b": 2}}))]
+#[case::reference(
+    json!({"$ref": "#/$defs/Opts"}),
+    json!({"Opts": {"type": "object", "properties": {"a": {"default": 1}}}}),
+    json!({"p": {}}), json!({"p": {"a": 1}}))]
+#[case::reference_to_a_default(
+    json!({"type": "object", "properties": {"a": {"$ref": "#/$defs/One"}}}),
+    json!({"One": {"type": "number", "default": 1}}),
+    json!({"p": {}}), json!({"p": {"a": 1}}))]
+#[case::items_through_a_reference(
+    json!({"$ref": "#/$defs/List"}),
+    json!({"List": {"type": "array", "items": {"type": "object", "properties": {"a": {"default": 1}}}}}),
+    json!({"p": [{}]}), json!({"p": [{"a": 1}]}))]
+#[case::items_through_all_of(
+    json!({"allOf": [{"type": "array"},
+        {"items": {"type": "object", "properties": {"a": {"default": 1}}}},
+        {"items": {"type": "object", "properties": {"b": {"default": 2}}}}]}),
+    json!({}), json!({"p": [{}]}), json!({"p": [{"a": 1, "b": 2}]}))]
+#[case::prefix_falls_through_to_items(
+    json!({"type": "array",
+        "prefixItems": [{"type": "object", "properties": {"a": {"default": 1}}}],
+        "items": {"type": "object", "properties": {"b": {"default": 2}}}}),
+    json!({}), json!({"p": [{}, {}]}), json!({"p": [{"a": 1}, {"b": 2}]}))]
+#[case::array_of_arrays_of_objects(
+    json!({"type": "array", "items": {"type": "array", "items": {
+        "type": "object", "properties": {"a": {"default": 1}}}}}),
+    json!({}), json!({"p": [[{}], [{}, {"a": 3}]]}), json!({"p": [[{"a": 1}], [{"a": 1}, {"a": 3}]]}))]
+#[case::array_inside_an_object_inside_an_array(
+    json!({"type": "array", "items": {"type": "object", "properties": {
+        "q": {"type": "array", "items": {"type": "object", "properties": {"a": {"default": 1}}}}}}}),
+    json!({}), json!({"p": [{"q": [{}]}]}), json!({"p": [{"q": [{"a": 1}]}]}))]
+#[case::boolean_items_ignored(
+    json!({"type": "array", "items": false}),
+    json!({}), json!({"p": []}), json!({"p": []}))]
+#[case::all_of_with_a_reference_to_a_nested_reference(
+    json!({"allOf": [{"$ref": "#/$defs/Opts"}]}),
+    json!({"Opts": {"type": "object", "properties": {"a": {"$ref": "#/$defs/One"}}}, "One": {"default": 1}}),
+    json!({"p": {}}), json!({"p": {"a": 1}}))]
+#[case::explicit_null_kept(
+    json!({"type": "object", "properties": {"a": {"default": 1}}}),
+    json!({}), json!({"p": {"a": null}}), json!({"p": {"a": null}}))]
+#[case::first_all_of_default_wins(
+    json!({"allOf": [
+        {"properties": {"a": {"default": 1}}},
+        {"properties": {"a": {"default": 2}}}]}),
+    json!({}), json!({"p": {}}), json!({"p": {"a": 1}}))]
+#[case::default_object_is_filled_in_turn(
+    json!({"type": "object", "default": {}, "properties": {"a": {"default": 1}}}),
+    json!({}), json!({}), json!({"p": {"a": 1}}))]
+#[case::no_invented_parent(
+    json!({"type": "object", "properties": {"a": {"default": 1}}}),
+    json!({}), json!({}), json!({}))]
+#[case::explicit_value_kept(
+    json!({"type": "object", "properties": {"a": {"default": 1}}}),
+    json!({}), json!({"p": {"a": 5}}), json!({"p": {"a": 5}}))]
+#[case::non_object_left_to_the_schema_check(
+    json!({"properties": {"a": {"default": 1}}}),
+    json!({}), json!({"p": 3}), json!({"p": 3}))]
+fn validate_args_applies_defaults_at_every_depth(
+    #[case] property: Value,
+    #[case] defs: Value,
+    #[case] input: Value,
+    #[case] expected: Value,
+) {
+    let catalog = nested(property, defs);
+
+    let result = catalog.function("f").unwrap().validate_args(&args(input));
+
+    assert_that!(result.unwrap()).is_equal_to(args(expected));
+}
+
+#[test]
+fn validate_args_rejects_an_invalid_nested_default() {
+    let catalog = nested(
+        json!({"type": "object", "properties": {"a": {"type": "string", "default": 1}}}),
+        json!({}),
+    );
+
+    let result = catalog
+        .function("f")
+        .unwrap()
+        .validate_args(&args(json!({"p": {}})));
+
+    assert_that!(result).is_err();
+}
+
+#[rstest]
+#[case::reference_default(json!({"a": {"$ref": "#/$defs/One"}}), json!({"One": {"default": 1}}), None)]
+#[case::no_default(json!({"a": {"type": "number"}}), json!({}), Some("a"))]
+fn missing_argument_counts_a_default_behind_a_reference(
+    #[case] properties: Value,
+    #[case] defs: Value,
+    #[case] expected: Option<&str>,
+) {
+    let catalog = load(v10(json!({"$defs": defs, "functions": {"f": {
+        "type": "object",
+        "returnType": "string",
+        "properties": {
+            "@call": {"const": "f"},
+            "args": {"type": "object", "properties": properties, "required": ["a"]}
+        }
+    }}})))
+    .unwrap();
+
+    let missing = catalog
+        .function("f")
+        .unwrap()
+        .missing_argument(&args(json!({})));
+
+    assert_that!(missing).is_equal_to(expected);
 }
 
 #[rstest]

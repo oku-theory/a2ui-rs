@@ -74,6 +74,7 @@ fn error_debug_large_field_is_capped() {
 #[case::unallowed_child(ErrorCode::UnallowedChild, "UNALLOWED_CHILD")]
 #[case::execution(ErrorCode::ExecutionError, "EXECUTION_ERROR")]
 #[case::invalid_action(ErrorCode::InvalidAction, "INVALID_ACTION")]
+#[case::unknown_component_type(ErrorCode::UnknownComponentType, "UNKNOWN_COMPONENT_TYPE")]
 fn error_code_as_str_spells_upstream_code(#[case] code: ErrorCode, #[case] expected: &str) {
     assert_that!(code.as_str()).is_equal_to(expected);
 }

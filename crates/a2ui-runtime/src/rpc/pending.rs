@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::{CallFailure, CallKey};
+use super::{CallFailure, CallKey, Recorder};
 use crate::error::{Error, ProcessFailure};
 use crate::evaluate::{AgentRequest, Mode, Routed, Router};
 use crate::message::RendererMessage;
@@ -28,7 +28,7 @@ struct Flight {
 /// settled answer; imperative calls (actions) never do.
 #[derive(Debug)]
 pub(crate) struct PendingCalls {
-    max_pending: usize,
+    pub(super) max_pending: usize,
     prefix: String,
     routing: bool,
     disposed: bool,
@@ -36,9 +36,9 @@ pub(crate) struct PendingCalls {
     now_ms: u64,
     counter: u64,
     in_flight: BTreeMap<String, Flight>,
-    shared: BTreeMap<(String, CallKey), String>,
+    pub(super) shared: BTreeMap<(String, CallKey), String>,
     /// Settled answers, each with the order it settled in.
-    cache: BTreeMap<(String, CallKey), (u64, Result<Value, CallFailure>)>,
+    pub(super) cache: BTreeMap<(String, CallKey), (u64, Result<Value, CallFailure>)>,
     settled: u64,
 }
 
@@ -158,6 +158,41 @@ impl PendingCalls {
         }
     }
 
+    /// A router that only records the calls `surface` wants, changing nothing.
+    ///
+    /// It answers as [`PendingCalls::router`] would, `Pending` for a call it records, and does
+    /// not touch the cache or the calls in flight; [`PendingCalls::send`] sends what it recorded.
+    pub(crate) fn recorder<'a>(&'a self, surface: &'a str) -> Recorder<'a> {
+        Recorder::new(self, surface)
+    }
+
+    /// The key of the shared call in flight under `id`; `None` for an imperative call or an id no
+    /// call holds.
+    pub(crate) fn key_of(&self, id: &str) -> Option<CallKey> {
+        self.in_flight.get(id)?.key.clone()
+    }
+
+    /// Sends each of `wanted`, as the router that recorded them would have, its messages into `out`.
+    ///
+    /// A call another recorded call or a call in flight already shares is joined, and a cached
+    /// failure is dropped so the call goes out again: these are bindings read for the first time.
+    pub(crate) fn send(
+        &mut self,
+        surface: &str,
+        wanted: Vec<(CallKey, AgentRequest)>,
+        out: &mut Vec<RendererMessage>,
+    ) {
+        let mut router = self.router(surface, out).forgetting_failures();
+        for (_, request) in wanted {
+            let routed = router.agent_call(request, Mode::Reactive);
+            // The recorder applied the gates the router applies, so a call it recorded goes out.
+            debug_assert!(
+                !matches!(routed, Routed::Failed { .. }),
+                "a recorded call failed when sent: the recorder and the router disagree"
+            );
+        }
+    }
+
     /// Whether a call in flight holds `id`.
     pub(crate) fn holds(&self, id: &str) -> bool {
         self.in_flight.contains_key(id)
@@ -274,6 +309,11 @@ impl PendingCalls {
             self.in_flight.remove(id);
         }
         ended
+    }
+
+    /// Whether `recorded` more calls would not fit past the calls in flight.
+    pub(super) fn is_full(&self, recorded: usize) -> bool {
+        self.in_flight.len() + recorded >= self.max_pending
     }
 
     /// How many calls wait for an answer.

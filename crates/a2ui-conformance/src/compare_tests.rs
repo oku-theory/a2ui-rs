@@ -249,3 +249,17 @@ fn expect_error_renderer_error_is_checked() {
     let bad = json!({"rendererError": {"version": "1.0", "error": {"code": "DATA_ERROR"}}});
     assert_that!(expect_error(&err, &bad, "here").unwrap_err()).contains("rendererError");
 }
+
+#[rstest]
+#[case::extra_key(json!({"valid": false, "severity": "error"}), json!({"valid": false}), true)]
+#[case::missing_key(json!({"valid": false}), json!({"valid": false, "severity": "error"}), false)]
+#[case::different_value(json!({"valid": true}), json!({"valid": false}), false)]
+#[case::nested_extra_key(json!({"a": {"b": 1, "c": 2}}), json!({"a": {"b": 1}}), false)]
+#[case::not_objects(json!(null), json!(null), true)]
+fn json_covers_names_only_the_wanted_keys(
+    #[case] have: Value,
+    #[case] want: Value,
+    #[case] covers: bool,
+) {
+    assert_that!(json_covers(&have, &want)).is_equal_to(covers);
+}

@@ -2,6 +2,7 @@ use serde_json::json;
 use speculoos::prelude::*;
 
 use super::*;
+use crate::Pointer;
 use crate::rpc::CallFailure;
 
 /// An outcome with one message, one settled call and one error, all carrying `tag`.
@@ -17,6 +18,7 @@ fn outcome(tag: &str) -> Outcome {
             result: Err(CallFailure::new("TIMEOUT", tag)),
         }],
         errors: vec![Error::function("f", tag)],
+        changes: ChangeSet::default(),
     }
 }
 
@@ -95,4 +97,28 @@ fn outcome_merge_into_an_empty_outcome_takes_everything() {
     assert_that!(sent(&first)).is_equal_to(vec![json!("b")]);
     assert_that!(settled(&first)).is_equal_to(vec![("b".to_owned(), "b".to_owned())]);
     assert_that!(errors(&first)).is_equal_to(vec!["Function 'f': b".to_owned()]);
+}
+
+#[test]
+fn outcome_merge_appends_the_changes_in_order() {
+    let full = |name: &str| ChangeSet {
+        nodes: Vec::new(),
+        paths: vec![(name.to_owned(), Pointer::parse("/p").unwrap())],
+        created_surfaces: vec![name.to_owned()],
+        deleted_surfaces: vec![name.to_owned()],
+    };
+    let mut first = Outcome {
+        changes: full("a"),
+        ..Outcome::default()
+    };
+    let second = Outcome {
+        changes: full("b"),
+        ..Outcome::default()
+    };
+
+    first.merge(second);
+
+    let mut expected = full("a");
+    expected.merge(full("b"));
+    assert_that!(first.changes).is_equal_to(expected);
 }

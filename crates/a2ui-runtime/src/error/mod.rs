@@ -89,6 +89,8 @@ pub enum ErrorCode {
     ExecutionError,
     /// An action that is malformed, such as an event with no name.
     InvalidAction,
+    /// A component whose type its catalog does not define, resolved to a placeholder node.
+    UnknownComponentType,
 }
 
 impl ErrorCode {
@@ -107,6 +109,7 @@ impl ErrorCode {
             Self::UnallowedChild => "UNALLOWED_CHILD",
             Self::ExecutionError => "EXECUTION_ERROR",
             Self::InvalidAction => "INVALID_ACTION",
+            Self::UnknownComponentType => "UNKNOWN_COMPONENT_TYPE",
         }
     }
 }
@@ -196,6 +199,11 @@ impl Error {
             &self.inner,
             Inner::Evaluate { failure, .. } if matches!(**failure, EvalFailure::IndexOutsideTemplate)
         )
+    }
+
+    /// Whether this error is a template that does not parse.
+    pub(crate) fn is_expression_syntax(&self) -> bool {
+        matches!(&self.inner, Inner::ExpressionSyntax { .. })
     }
 
     /// Whether this error is a call sent under an id a call in flight holds.

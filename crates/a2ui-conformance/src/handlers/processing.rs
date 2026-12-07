@@ -5,7 +5,8 @@ use serde_json::{Map, Value};
 
 use crate::case::Case;
 use crate::compare::expect_error;
-use crate::handlers::{catalogs, surfaces};
+use crate::handlers::surfaces::{self, View};
+use crate::handlers::{catalogs, harness};
 use crate::keys::{assert_case_keys, assert_known_keys};
 use crate::manifest::record_aliased;
 
@@ -56,17 +57,19 @@ struct Step<'a> {
 /// ends the run and is matched against the case's `expectError`; the case's `expect` is checked
 /// last. A case where nothing is expected fails.
 pub fn run(case: &Case) -> Result<(), String> {
-    run_checked(case, true)
+    run_checked(case, true, View::Raw)
 }
 
-/// Runs a `validate` case: [`run`], where a case expecting nothing must have every step
-/// accepted, since its acceptance is what the case checks.
+/// Runs a `validate` case: [`run`] on a processor that resolves nodes, so a component expectation
+/// reads the resolved snapshot, not the components as sent. A case expecting nothing must have
+/// every step accepted, since its acceptance is what the case checks.
 pub fn validate(case: &Case) -> Result<(), String> {
-    run_checked(case, false)
+    run_checked(case, false, View::Resolved)
 }
 
-/// [`run`]; a case where nothing is expected fails only when `expectations_needed`.
-fn run_checked(case: &Case, expectations_needed: bool) -> Result<(), String> {
+/// [`run`] reading components as `view`; a case where nothing is expected fails only when
+/// `expectations_needed`.
+fn run_checked(case: &Case, expectations_needed: bool, view: View) -> Result<(), String> {
     assert_case_keys(case, &CASE_KEYS)?;
     let at = case.at();
     let steps = steps(case, &at)?;
@@ -82,14 +85,14 @@ fn run_checked(case: &Case, expectations_needed: bool) -> Result<(), String> {
             "{at}: a case needs an `expect` or an `expectError`"
         ));
     }
-    let (processor, unexpected) = drive(case, &steps, case_error.is_some())?;
+    let (processor, unexpected) = drive(case, &steps, case_error.is_some(), view)?;
     match (case_error, unexpected) {
         (Some(expected), Some(err)) => expect_error(&err, expected, &at)?,
         (Some(_), None) => return Err(format!("{at}: every step processed, expected an error")),
         (None, _) => {}
     }
     match case_expect {
-        Some(expected) => surfaces::check(&processor, expected, &at),
+        Some(expected) => surfaces::check(&processor, expected, &at, view),
         None => Ok(()),
     }
 }
@@ -100,26 +103,35 @@ fn run_checked(case: &Case, expectations_needed: bool) -> Result<(), String> {
 /// not expect fails.
 pub fn replay(case: &Case) -> Result<MessageProcessor, String> {
     let steps = steps(case, &case.at())?;
-    drive(case, &steps, false).map(|(processor, _)| processor)
+    drive(case, &steps, false, View::Raw).map(|(processor, _)| processor)
 }
 
 /// Runs `steps` on a processor built from the case's catalogs and rules.
 ///
-/// A step's refusal is matched against its `expectError` and its `expect` checked. A refusal
-/// no step expects fails, unless `tolerated`: then it ends the run and is returned.
+/// The processor resolves nodes when `view` is [`View::Resolved`]. A step's refusal is matched
+/// against its `expectError` and its `expect` checked.
+///
+/// A refusal no step expects fails, unless `tolerated`: then it ends the run and is returned.
 fn drive(
     case: &Case,
     steps: &[Step<'_>],
     tolerated: bool,
+    view: View,
 ) -> Result<(MessageProcessor, Option<Error>), String> {
     let at = case.at();
     let loaded = catalogs::load(case)?;
     record_aliased(case, &loaded.aliased)?;
+    let mut registry = harness::basic_registry(&at)?;
+    for catalog in loaded.set.iter() {
+        harness::bind_basic(&mut registry, catalog, &at)?;
+    }
     let mut processor = MessageProcessor::new(
         loaded.set,
         std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
     )
-    .with_rules(case_rules(case, &at)?);
+    .with_functions(registry)
+    .with_rules(case_rules(case, &at)?)
+    .with_nodes(view == View::Resolved);
     for (index, step) in steps.iter().enumerate() {
         let context = format!("{at} step {index}");
         let result = match step.rules {
@@ -134,7 +146,7 @@ fn drive(
             (Ok(_), None) => {}
         }
         if let Some(expected) = step.expect {
-            surfaces::check(&processor, expected, &context)?;
+            surfaces::check(&processor, expected, &context, view)?;
         }
     }
     Ok((processor, None))

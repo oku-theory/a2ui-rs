@@ -8,6 +8,7 @@ mod budget;
 mod call;
 mod call_route;
 mod entry;
+mod reads;
 mod route;
 mod scope;
 mod select;
@@ -25,8 +26,10 @@ use crate::error::{Error, EvalFailure, ProcessFailure};
 use crate::function::FunctionRegistry;
 use crate::keys::{CALL_KEY, PATH_KEY};
 use crate::pointer::Pointer;
+use crate::rpc::CallKey;
 
 use budget::Budget;
+use reads::Seen;
 use route::NoRoute;
 
 pub(crate) use entry::{Called, Request};
@@ -63,8 +66,23 @@ pub struct Evaluation {
     pub errors: Vec<Error>,
     /// Whether a call waits for the agent: its value, and every value it feeds, is `null`.
     pub pending: bool,
+    /// Whether a call ended on a failure reported before; any other error is in `errors` only.
+    ///
+    /// The failed binding is `null` in `value`, as a waiting one is.
+    pub failed: bool,
     /// The data model writes functions asked for, in order; only an imperative scope allows any.
     pub writes: Vec<(Pointer, Value)>,
+    /// The absolute data paths the evaluation read, sorted, once each; a path with no value counts.
+    ///
+    /// Complete for what the value depends on: path bindings, template interpolations, call
+    /// arguments and the item `@index` answers for (read as that item's path, so a write under
+    /// the item also refreshes it). A malformed path is not listed: no write can match it.
+    pub reads: Vec<Pointer>,
+    /// The agent calls the router was asked for, sorted, once each, however it answered.
+    ///
+    /// A call whose arguments are pending, halted, errored or fail their schema is never asked
+    /// for, so it is absent; the reads of those arguments are listed.
+    pub(crate) calls: Vec<CallKey>,
 }
 
 /// Evaluates dynamic values against loaded catalogs and bound implementations.
@@ -129,6 +147,7 @@ impl<'a> Evaluator<'a> {
         let router = RefCell::new(router);
         let writes = RefCell::new(Vec::new());
         let recovered = RefCell::new(Vec::new());
+        let seen = RefCell::new(Seen::default());
         let mut walk = Walk {
             frame: Frame {
                 evaluator: *self,
@@ -137,6 +156,7 @@ impl<'a> Evaluator<'a> {
                 router: &router,
                 writes: &writes,
                 recovered: &recovered,
+                seen: &seen,
             },
             errors: Vec::new(),
             pending: 0,
@@ -144,15 +164,20 @@ impl<'a> Evaluator<'a> {
         };
         let value = walk.value(value, 0);
         let pending = walk.pending > 0;
+        let halted = walk.halted > 0;
         let mut errors = walk.errors;
         if budget.exhausted() {
             errors.push(budget::over_budget());
         }
+        let (reads, calls) = seen.into_inner().into_parts();
         Evaluation {
             value,
+            failed: halted,
             errors,
             pending,
             writes: writes.into_inner(),
+            reads,
+            calls,
         }
     }
 }
@@ -170,6 +195,8 @@ struct Frame<'w> {
     writes: &'w RefCell<Vec<(Pointer, Value)>>,
     /// Errors of template parts that rendered empty, for the enclosing local call to report.
     recovered: &'w RefCell<Vec<Error>>,
+    /// The paths read and the calls asked for, for the evaluation to report.
+    seen: &'w RefCell<Seen>,
 }
 
 /// One evaluation in progress, collecting the errors of failed bindings.
@@ -263,6 +290,7 @@ impl Walk<'_> {
     fn path(&self, path: &str) -> Result<Value, Error> {
         let scope = self.frame.scope;
         let pointer = resolve_path(path, scope.base())?;
+        self.frame.seen.borrow_mut().read(&pointer);
         Ok(scope.data().get(&pointer).cloned().unwrap_or(Value::Null))
     }
 

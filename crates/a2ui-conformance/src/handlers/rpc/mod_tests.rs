@@ -62,12 +62,6 @@ fn run_catalog_of_another_protocol_version_fails() {
     fails_with(&old, "protocolVersion");
 }
 
-#[test]
-fn run_ui_binding_scenario_fails_as_unsupported() {
-    let binding = rpc("  args:\n    uiBindingScenario: {surfaceId: s}\n  expect: {}\n");
-    fails_with(&binding, "uiBindingScenario");
-}
-
 #[rstest]
 #[case::plain("  expect: {}\n", false)]
 #[case::string("  expect: x\n", true)]

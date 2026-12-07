@@ -16,6 +16,16 @@ pub(crate) enum ProcessFailure {
     SurfaceExists { id: Quoted },
     /// An update for a surface that does not exist.
     SurfaceNotFound { id: Quoted },
+    /// A removal naming a component the surface does not hold.
+    ComponentNotFound { id: Quoted },
+    /// A binding whose template does not parse, met by a node build or refresh.
+    TemplateSyntax { reason: Quoted },
+    /// A write naming a node the surface's tree does not hold.
+    NodeNotFound { id: u64 },
+    /// A write to a property that is not a bare path binding.
+    NotWritable { property: Quoted },
+    /// An invoke of a property that does not hold an action.
+    NotAnAction { property: Quoted },
     /// An action that cannot be read, such as an event with no name.
     InvalidAction { reason: Quoted },
     /// A call id prefix that is empty, too long or uses characters outside `[A-Za-z0-9_.-]`.
@@ -53,6 +63,10 @@ pub(crate) enum ProcessFailure {
     },
     /// Components reaching themselves; `ids` is the loop, cut short when `more` holds.
     CircularReference { ids: Vec<Quoted>, more: bool },
+    /// A node whose component type its catalog does not define.
+    UnknownComponentType { id: Quoted, kind: Quoted },
+    /// A binding calling `@index` outside a template item.
+    IndexOutsideTemplate,
     /// A surface with components but no `root`.
     MissingRoot,
     /// A component `root` does not reach.
@@ -125,9 +139,12 @@ impl ProcessFailure {
         match self {
             Self::DuplicateCatalog { .. }
             | Self::CatalogNotFound { .. }
+            | Self::UnknownComponentType { .. }
             | Self::NoDefaultCatalog { .. } => Category::Catalog,
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
+            | Self::ComponentNotFound { .. }
+            | Self::NodeNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => Category::Integrity,
@@ -139,6 +156,10 @@ impl ProcessFailure {
             | Self::SchemaViolations { .. }
             | Self::EscapedKeyCollision { .. }
             | Self::MissingRoot
+            | Self::IndexOutsideTemplate
+            | Self::NotWritable { .. }
+            | Self::NotAnAction { .. }
+            | Self::TemplateSyntax { .. }
             | Self::UnallowedParent { .. }
             | Self::UnallowedChild { .. } => Category::Validation,
             Self::SelfReference { .. }
@@ -156,6 +177,8 @@ impl ProcessFailure {
             }
             Self::SurfaceExists { .. }
             | Self::SurfaceNotFound { .. }
+            | Self::ComponentNotFound { .. }
+            | Self::NodeNotFound { .. }
             | Self::DuplicateComponent { .. }
             | Self::DanglingReference { .. }
             | Self::Unreachable { .. } => ErrorCode::IntegrityError,
@@ -165,8 +188,13 @@ impl ProcessFailure {
             | Self::EscapedKeyCollision { .. }
             | Self::InvalidCallIdPrefix
             | Self::DuplicateCallId { .. }
+            | Self::IndexOutsideTemplate
+            | Self::NotWritable { .. }
+            | Self::NotAnAction { .. }
+            | Self::TemplateSyntax { .. }
             | Self::MissingRoot => ErrorCode::ValidationFailed,
             Self::InvalidAction { .. } => ErrorCode::InvalidAction,
+            Self::UnknownComponentType { .. } => ErrorCode::UnknownComponentType,
             Self::UnallowedParent { .. } => ErrorCode::UnallowedParent,
             Self::UnallowedChild { .. } => ErrorCode::UnallowedChild,
             Self::SelfReference { .. }
@@ -184,6 +212,17 @@ impl fmt::Display for ProcessFailure {
             Self::CatalogNotFound { id } => write!(f, "Catalog not found: {id}"),
             Self::SurfaceExists { id } => write!(f, "Surface '{id}' already exists"),
             Self::SurfaceNotFound { id } => write!(f, "Surface not found for message: {id}"),
+            Self::ComponentNotFound { id } => {
+                write!(f, "Component '{id}' not found on the surface")
+            }
+            Self::NodeNotFound { id } => write!(f, "Node {id} not found on the surface"),
+            Self::TemplateSyntax { reason } => write!(f, "Invalid template: {reason}"),
+            Self::NotWritable { property } => {
+                write!(f, "Property '{property}' is not a bare path binding")
+            }
+            Self::NotAnAction { property } => {
+                write!(f, "Property '{property}' is not an action")
+            }
             Self::InvalidAction { reason } => write!(f, "Invalid action: {reason}"),
             Self::InvalidCallIdPrefix => f.write_str(
                 "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
@@ -252,6 +291,13 @@ impl fmt::Display for ProcessFailure {
                     None => Ok(()),
                 }
             }
+            Self::UnknownComponentType { id, kind } => {
+                write!(f, "Component '{id}' has unknown type '{kind}'")
+            }
+            Self::IndexOutsideTemplate => f.write_str(
+                "@index function can only be evaluated inside a collection template iteration \
+                 scope.",
+            ),
             Self::MissingRoot => write!(f, "Missing root component 'root'"),
             Self::Unreachable { id } => write!(f, "Component '{id}' is not reachable from 'root'"),
             Self::ComponentDepth { id, depth } => write!(

@@ -24,6 +24,31 @@ use super::*;
     "Surface not found for message: s",
     (Category::Integrity, ErrorCode::IntegrityError)
 )]
+#[case::component_not_found(
+    ProcessFailure::ComponentNotFound { id: "c".into() },
+    "Component 'c' not found on the surface",
+    (Category::Integrity, ErrorCode::IntegrityError)
+)]
+#[case::node_not_found(
+    ProcessFailure::NodeNotFound { id: 7 },
+    "Node 7 not found on the surface",
+    (Category::Integrity, ErrorCode::IntegrityError)
+)]
+#[case::not_writable(
+    ProcessFailure::NotWritable { property: "text".into() },
+    "Property 'text' is not a bare path binding",
+    (Category::Validation, ErrorCode::ValidationFailed)
+)]
+#[case::not_an_action(
+    ProcessFailure::NotAnAction { property: "text".into() },
+    "Property 'text' is not an action",
+    (Category::Validation, ErrorCode::ValidationFailed)
+)]
+#[case::template_syntax(
+    ProcessFailure::TemplateSyntax { reason: "Unclosed interpolation at offset 6".into() },
+    "Invalid template: Unclosed interpolation at offset 6",
+    (Category::Validation, ErrorCode::ValidationFailed)
+)]
 #[case::invalid_call_id_prefix(
     ProcessFailure::InvalidCallIdPrefix,
     "A call id prefix has 1 to 32 characters, each of A-Z, a-z, 0-9, '_', '.' or '-'",
@@ -114,6 +139,11 @@ use super::*;
     },
     "Component 'm1' (Many) has more than 16 schema violations; first: x",
     (Category::Validation, ErrorCode::ValidationFailed)
+)]
+#[case::unknown_component_type(
+    ProcessFailure::UnknownComponentType { id: "w".into(), kind: "Widget".into() },
+    "Component 'w' has unknown type 'Widget'",
+    (Category::Catalog, ErrorCode::UnknownComponentType)
 )]
 #[case::escaped_key_collision(
     ProcessFailure::EscapedKeyCollision { escaped: "@@path".into(), plain: "@path".into() },

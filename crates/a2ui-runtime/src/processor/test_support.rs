@@ -2,8 +2,10 @@
 
 use serde_json::{Map, Value, json};
 
+use super::{ValidationRules, composition, topology};
 use crate::catalog::CatalogSet;
 use crate::catalog::test_support::load;
+use crate::error::Error;
 use crate::message::{AgentMessage, MessageLimits};
 use crate::surface::{Staged, Surface};
 
@@ -55,7 +57,44 @@ pub(crate) fn staged(components: &[Value]) -> Staged {
             (component["id"].as_str().unwrap().to_owned(), map)
         })
         .collect();
-    Staged { components }
+    Staged {
+        components,
+        removed: Vec::new(),
+    }
+}
+
+/// Stores `components` on `surface` as one message would, but without the composition checks.
+///
+/// # Panics
+///
+/// When the components fail the topology checks under `rules`.
+pub(crate) fn store(
+    surface: &mut Surface,
+    set: &CatalogSet,
+    components: &[Value],
+    rules: ValidationRules,
+) {
+    let staged = staged(components);
+    let delta = topology::stage(&surface.view(&staged), set, rules).unwrap();
+    surface.commit(staged, delta);
+}
+
+/// Applies `staged` to `surface` through the topology and composition stages.
+///
+/// # Errors
+///
+/// The first failed check.
+pub(crate) fn apply(
+    surface: &mut Surface,
+    set: &CatalogSet,
+    staged: Staged,
+    rules: ValidationRules,
+) -> Result<(), Error> {
+    let view = surface.view(&staged);
+    let delta = topology::stage(&view, set, rules)?;
+    composition::check(&view, &delta, set)?;
+    surface.commit(staged, delta);
+    Ok(())
 }
 
 /// A `Column` `id` listing `children`.

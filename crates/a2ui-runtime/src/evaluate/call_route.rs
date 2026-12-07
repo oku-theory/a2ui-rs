@@ -50,6 +50,7 @@ impl Walk<'_> {
             name: name.to_owned(),
             args,
         };
+        self.frame.seen.borrow_mut().call(&request);
         let mode = if self.frame.scope.is_imperative() {
             Mode::Imperative
         } else {

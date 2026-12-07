@@ -24,6 +24,11 @@ impl Skips {
         toml::from_str(text).map_err(|err| format!("skips.toml: {err}"))
     }
 
+    /// The reason the case called `name` is skipped by name, if it is.
+    pub fn named(&self, name: &str) -> Option<&str> {
+        self.cases.get(name).map(String::as_str)
+    }
+
     /// Why `case` is skipped under `version`, its effective version, or `None` when it runs.
     ///
     /// A version absent from `[versions]` runs, so an unexpected one fails loudly.

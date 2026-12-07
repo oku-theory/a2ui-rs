@@ -90,18 +90,19 @@ One concept per module:
   accepts `theme`, catalog-level `metadata` and vendor keys; restricted `$ref` targets never
   fetched; reserved `Surface` name; size and depth caps; parent/child rules); a surface's
   `CatalogSet`.
-- `surface`: `Surface` = id → component map (JSON objects until Plan 5's `ComponentNode`), catalog
-  id (no default), `sendDataModel`, metadata, `DataModel`; buffering until `root` exists only under
-  `allow_missing_root`.
+- `surface`: `Surface` = id → component map (JSON objects; the resolved `Node` tree is Plan 5's,
+  read through `MessageProcessor::root` and `node`), catalog id (no default), `sendDataModel`,
+  metadata, `DataModel`; buffering until `root` exists only under `allow_missing_root`.
 - `processor`: `MessageProcessor::new(CatalogSet, Arc<dyn Clock>)` (the clock is required),
   `handle(&msg) -> Result<Outcome, Error>`, `handle_with_activation(&msg, bool)` (the user
   activation an inbound `callRendererFunction` runs under) and `handle_batch` (stops at the first
   error, stamped with its `message_index`); a refused message changes nothing, an oversized data
   model write is undone. `StateLimits` cap surfaces (64), components (10 000 per surface and per
   message), data model nodes (100 000) and calls waiting for the agent. `Outcome { outbound,
-  settled, errors }` (`merge`) carries every effect as data; `changes: ChangeSet` joins it with
-  t-1689. No I/O, no async: transport belongs to the application. Agent calls: `call_agent(surface,
-  id, &call, timeout_ms)`, `cancel_surface_calls`, `dispose`, `expire()` and `next_deadline_ms()`
+  settled, errors }` (`merge`) carries every effect as data; `changes: ChangeSet` (nodes, data paths,
+  surfaces) joins it. No I/O, no async: transport belongs to the application. Agent calls:
+  `call_agent(surface, id, &call, timeout_ms)`, `cancel_surface_calls`, `dispose`, `expire()` and
+  `next_deadline_ms()`
   (the host calls `expire` when the deadline comes), and `evaluate_reactive(surface, value, Pass)`
   resolving a binding, sending the calls no catalog implements to the agent and sharing them.
   User input goes through `dispatch_action(surface, component, action, ActionScope, Gesture)`;
@@ -109,8 +110,8 @@ One concept per module:
 - `action`: `Action::parse` (event or function call), `ActionScope`, `Gesture` (`user_activation`,
   `extensions`). A run goes one step at a time, stopping at the first failing step; an event's
   `context` entries run in document order, one call to the agent at a time (Plan 4b).
-- `subscribe`: `ChangeSet` (t-1689: surfaces created/deleted, components changed, paths changed) and
-  `Watchers` mapping paths/components to subscriber ids; a path change notifies ancestors and
+- `subscribe`: `ChangeSet` (surfaces created and deleted, nodes created, updated and destroyed, data
+  paths changed) and `Watchers` mapping paths/components to subscriber ids; a path change notifies ancestors and
   descendants.
 
 Errors: opaque Snafu `Error` with a backtrace in every variant, exposing `code() -> ErrorCode` (the
