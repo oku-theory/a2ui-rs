@@ -33,6 +33,8 @@ fn catalogs() -> CatalogSet {
         "Column": {"type": "object", "properties": {"children": common("ChildList")}},
         "Tabs": {"type": "object", "properties": {"tabs": tabs}},
         "Button": {"type": "object", "properties": {"action": common("Action")}},
+        "Common": {"allOf": [{"$ref": "common_types.json#/$defs/ComponentCommon"}],
+            "properties": {"text": common("DynamicString")}},
         "Field": {"allOf": [{"$ref": "common_types.json#/$defs/Checkable"}],
             "properties": {"value": common("DynamicString")}},
     }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"},

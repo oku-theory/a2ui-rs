@@ -81,6 +81,11 @@ impl NodeTree {
         found
     }
 
+    /// How many paths and array shapes the nodes read, one per read: a path two fields of a node read counts twice.
+    pub(crate) fn watcher_count(&self) -> usize {
+        self.reads.count() + self.shapes.count()
+    }
+
     /// The nodes that asked for `call`.
     pub(crate) fn waiting_on(&self, call: &CallKey) -> Vec<NodeId> {
         self.calls

@@ -1,6 +1,13 @@
 //! The accessibility attributes of a node, as its component sent them.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+use super::Node;
+use super::delta::Reads;
+use super::resolve::Builder;
+use crate::coerce;
+use crate::error::Error;
+use crate::processor::{Resolved, ScopeSpec};
 
 /// How a screen reader announces updates to a node (`aria-live`).
 #[non_exhaustive]
@@ -15,39 +22,79 @@ pub enum Live {
     Assertive,
 }
 
-/// The `accessibility` attributes of a component, as literals.
+/// The `accessibility` attributes of a component, as read in the node's scope.
 ///
-/// A `label`, `description` or `hidden` that is a path or a call holds no value yet: Plan 6 T1
-/// resolves them reactively. The schema has already refused anything else, so the other values
-/// cannot come from a message. A catalog that declares `accessibility` with another shape still
-/// reaches this reader; a value of the wrong type reads as absent, never as an error.
+/// A `label`, `description` or `hidden` that is a path or a call holds what it reads now, and
+/// follows its dependencies: a write to a path it reads, or the answer of a call it waits for,
+/// refreshes the node and names `accessibility` in its `Updated` change. While a call waits or
+/// after it failed, the field is `None`, so `None` there does not mean "not hidden". A key the
+/// component omits, and a path that reads `null` (unset), are `None` too, never an empty label.
+/// A value of another type is coerced like a prop's (`5` reads as `"5"`), never an error.
 #[non_exhaustive]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Accessibility {
-    /// A short name for assistive technologies, when a literal.
+    /// A short name for assistive technologies.
     pub label: Option<String>,
-    /// Additional help for assistive technologies, when a literal.
+    /// Additional help for assistive technologies.
     pub description: Option<String>,
     /// How updates are announced.
     pub live: Live,
-    /// Whether assistive technologies skip the node and its children, when a literal.
+    /// Whether assistive technologies skip the node and its children.
     pub hidden: Option<bool>,
 }
 
-impl Accessibility {
-    /// The attributes of the component's `accessibility` value, `None` when it has none.
-    pub(crate) fn of(value: Option<&Value>) -> Option<Self> {
-        let map = value?.as_object()?;
-        let text = |key: &str| map.get(key).and_then(Value::as_str).map(str::to_owned);
-        Some(Self {
-            label: text("label"),
-            description: text("description"),
-            live: match map.get("live").and_then(Value::as_str) {
-                Some("polite") => Live::Polite,
-                Some("assertive") => Live::Assertive,
-                _ => Live::Off,
-            },
-            hidden: map.get("hidden").and_then(Value::as_bool),
-        })
+impl<E> Builder<'_, E>
+where
+    E: FnMut(&Value, ScopeSpec) -> Resolved,
+{
+    /// The attributes of `value`, a component's `accessibility` key, read in `node`'s scope.
+    ///
+    /// `None` when the component has none. What a binding read or asked for goes to `reads`.
+    pub(super) fn accessibility(
+        &mut self,
+        node: &Node,
+        value: Option<&Value>,
+        reads: &mut Reads,
+    ) -> Result<Option<Accessibility>, Error> {
+        let Some(map) = value.and_then(Value::as_object) else {
+            return Ok(None);
+        };
+        let label = self
+            .read_field(node, map, "label", reads)?
+            .map(|v| coerce::text(&v));
+        let description = self
+            .read_field(node, map, "description", reads)?
+            .map(|v| coerce::text(&v));
+        let hidden = self
+            .read_field(node, map, "hidden", reads)?
+            .map(|v| coerce::boolean(&v));
+        let live = match map.get("live").and_then(Value::as_str) {
+            Some("polite") => Live::Polite,
+            Some("assertive") => Live::Assertive,
+            _ => Live::Off,
+        };
+        Ok(Some(Accessibility {
+            label,
+            description,
+            live,
+            hidden,
+        }))
+    }
+
+    /// What the binding at `key` of `map` reads now, or `None` without a value: the key is
+    /// omitted, it reads `null` (an unset path), or a call waits or failed.
+    fn read_field(
+        &mut self,
+        node: &Node,
+        map: &Map<String, Value>,
+        key: &str,
+        reads: &mut Reads,
+    ) -> Result<Option<Value>, Error> {
+        let Some(binding) = map.get(key) else {
+            return Ok(None);
+        };
+        let resolved = self.evaluate(node, binding, reads)?;
+        let unset = resolved.pending || resolved.failed || resolved.value.is_null();
+        Ok((!unset).then_some(resolved.value))
     }
 }

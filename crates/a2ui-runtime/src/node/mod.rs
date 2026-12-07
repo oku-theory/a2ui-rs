@@ -106,14 +106,15 @@ pub struct Node {
     /// The component's `metadata` key, kept as sent (the schema validator refuses a message
     /// whose metadata is not an object). It is not a prop; an update omitting it clears it.
     pub metadata: Option<Value>,
-    /// The component's `accessibility` key, with its literal values; `None` without the key.
+    /// The component's `accessibility` key, read in the node's scope; `None` without the key.
     ///
-    /// A path or a call in `label`, `description` or `hidden` reads as absent here, so `None`
-    /// there does not mean "not hidden", and rebinding one path to another is not reported as a
-    /// change until Plan 6 T1 resolves them.
+    /// A path or a call in `label`, `description` or `hidden` gives what it reads, and `None`
+    /// while a call waits or after it failed or a path is unset, so `None` there does not mean
+    /// "not hidden". A
+    /// change to it, whether the component or what it reads changed, is named `accessibility`
+    /// among the props of the node's `Updated` change.
     ///
-    /// It is not a prop; an update omitting it clears it, and a change to it is named
-    /// `accessibility` among the props of the node's `Updated` change.
+    /// It is not a prop; an update omitting it clears it.
     pub accessibility: Option<Accessibility>,
     /// The result of its checks, when it has any.
     pub validation: Option<Validation>,
