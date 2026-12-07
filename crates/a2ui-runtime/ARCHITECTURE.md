@@ -37,7 +37,7 @@ Renderer-side A2UI v1.0 runtime: state and evaluation; no rendering, I/O or asyn
   (`outbound`, `settled`, `errors`; `merge`); `rpc`: inbound `callRendererFunction` (routed args park a `Run`); `settle`:
   `call_agent`, responses (an answer refreshes the nodes holding its call key with `Pass::Again`; a
   timeout, cancellation or disposal refreshes none), `expire`, `dispose`; `actions`: `dispatch_action`,
-  `gesture`, calling `rpc` back (`wake_runs`,
+  `gesture`, `invoke`/`invoke_with` (a node's action, user activation a flag), calling `rpc` back (`wake_runs`,
   `wake_actions`), one cap `check_room`; `reactive`: `evaluate_reactive(.., Pass)` = `evaluate_scoped(.., ScopeSpec::root(), Pass)`;
   `nodes`: with `with_nodes(true)`, a message computes a `Delta` (a fresh build is a refresh from an empty tree) before committing, and a refusal past `max_nodes` leaves everything untouched; `Recorder` records wanted calls, sent at commit.
   `changes`: `ChangeSet` (nodes created, updated and destroyed, data paths, surfaces), queued by every message and drained into `Outcome.changes` when a call returns `Ok` (a failed batch leaves its earlier changes queued for `take_changes`); `dispose_surface` destroys a surface's tree. `remove`: `remove_component` stages a removal through `topology` and `composition` under the processor's rules, then refreshes.

@@ -154,7 +154,7 @@ Files: `crates/a2ui-runtime/src/{node/*,processor/*}`, ARCHITECTURE.md, tests.
 ### T2. Runtime: invoke with an explicit user-activation flag
 
 1. RED: `invoke_with(surface, node, "action", None, false)` on a Button whose action is a
-   user-activation-gated function call (`openUrl`) yields `EXPRESSION_ERROR`; `invoke` on the same
+   user-activation-gated function call (`open` in the test catalog, `openUrl` in the host) yields `EXECUTION_ERROR`; `invoke` on the same
    node succeeds; `options` extensions still report under `metadata.extensions` for both; an
    `@index` scope inside a template still resolves (the node's own index is used).
 2. GREEN: add `invoke_with(surface, node, property, options, user_activation: bool)`; `invoke`
@@ -316,7 +316,7 @@ from that release.
 
 1. RED: a click raises the outbound action with its resolved context; a local function-call action
    runs; a failed agent function reports `EXPRESSION_ERROR`; a gated function refuses a
-   programmatic call (needs T2); `openUrl` on a click reaches the opener with the user's
+   programmatic call with `EXECUTION_ERROR` (needs T2); `openUrl` on a click reaches the opener with the user's
    activation and a refused scheme never navigates; Button naming (visible child text through
    `aria-labelledby`, explicit label wins, needs T0 and T1); the click, `Enter` and `Space` all
    activate.
@@ -447,6 +447,19 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
 - Mutation checks run: dropping the path reads of accessibility fails 4 tests, dropping its call
   reads fails 1, dropping the shape count from `watcher_count` fails 1. Not run: skipping the
   accessibility refresh.
+
+### Amendment 4: T2 as built (2026-12-07)
+
+- `MessageProcessor::invoke_with(surface, node, property, options, user_activation)` holds the
+  body of `invoke`; `invoke` delegates with `true`. A `false` activation builds
+  `Gesture::default()`, so a function with `requiresUserActivation` fails with an
+  `EXECUTION_ERROR` (`ErrorCode::ExecutionError`) naming it; `options` extensions and the node's `@index` scope are unchanged
+  by the flag.
+- The test catalog `t` of `nodes_tests.rs` gains a gated `open` function (a no-op) for the RED
+  test.
+- Mutation checks run: making `invoke_with` ignore the flag (`Gesture::user()` always) fails the
+  gated-function test; delegating with `false` from `invoke` fails the same test's `clicked` step.
+- SemVer: `invoke_with` is a public addition; the Part A release runs `just semver-checks`.
 
 ## Decisions
 
