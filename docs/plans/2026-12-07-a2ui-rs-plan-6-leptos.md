@@ -445,8 +445,9 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
   in the commit message. Whoever cuts the Part A release runs `just semver-checks` first; the
   resolved meaning of `Node.accessibility` is a behaviour change for T0 consumers.
 - Mutation checks run: dropping the path reads of accessibility fails 4 tests, dropping its call
-  reads fails 1, dropping the shape count from `watcher_count` fails 1. Not run: skipping the
-  accessibility refresh.
+  reads fails 1, dropping the shape count from `watcher_count` fails 1. Run later (2026-12-08):
+  skipping the accessibility comparison in `node/delta.rs` (so no refresh names it) fails 6 tests
+  before fail-fast stops the run; restored.
 
 ### Amendment 4: T2 as built (2026-12-07)
 
