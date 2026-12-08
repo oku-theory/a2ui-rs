@@ -379,3 +379,20 @@ fn watcher_count_does_not_count_a_waiting_call() {
         .unwrap();
     assert_that!(processor.watcher_count()).is_equal_to(0);
 }
+
+#[test]
+fn watcher_count_falls_when_an_update_drops_an_accessibility_binding() {
+    let mut processor = built(
+        json!([with(Some(
+            json!({"label": {"@path": "/l"}, "description": {"@path": "/l"}})
+        ))]),
+        json!({"l": "a"}),
+    );
+    assert_that!(processor.watcher_count()).is_equal_to(2);
+    processor
+        .handle(&replace(with(Some(json!({"label": {"@path": "/l"}})))))
+        .unwrap();
+    assert_that!(processor.watcher_count()).is_equal_to(1);
+    processor.handle(&replace(with(None))).unwrap();
+    assert_that!(processor.watcher_count()).is_equal_to(0);
+}

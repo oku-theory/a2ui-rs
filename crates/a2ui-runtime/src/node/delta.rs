@@ -47,8 +47,8 @@ impl Updated {
                 .filter(|(name, _)| after.prop(name).is_none())
                 .map(|(name, _)| name.clone()),
         );
-        // The resolved attributes are compared, so a rebound path or call that reads differently shows.
-        // Named like a prop, though it is not one.
+        // The resolved attributes are compared, so a rebound path or call that reads
+        // differently shows. Named like a prop, though it is not one.
         if before.accessibility != after.accessibility {
             props.push("accessibility".to_owned());
         }

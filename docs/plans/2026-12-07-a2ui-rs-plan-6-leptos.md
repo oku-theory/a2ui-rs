@@ -447,7 +447,9 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
 - Mutation checks run: dropping the path reads of accessibility fails 4 tests, dropping its call
   reads fails 1, dropping the shape count from `watcher_count` fails 1. Run later (2026-12-08):
   skipping the accessibility comparison in `node/delta.rs` (so no refresh names it) fails 6 tests
-  before fail-fast stops the run; restored.
+  before fail-fast stops the run; restored. Not forgetting a node's old reads on
+  a refresh (`tree.rs` `commit`) fails the test that drops accessibility bindings on update (count
+  3, not 1); restored.
 
 ### Amendment 4: T2 as built (2026-12-07)
 

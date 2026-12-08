@@ -71,6 +71,7 @@ where
         let live = match map.get("live").and_then(Value::as_str) {
             Some("polite") => Live::Polite,
             Some("assertive") => Live::Assertive,
+            // A validated component has `off` or no `live`; anything else was never admitted.
             _ => Live::Off,
         };
         Ok(Some(Accessibility {

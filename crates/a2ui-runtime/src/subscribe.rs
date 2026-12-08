@@ -54,7 +54,9 @@ impl<K: Clone + Ord> Watchers<K> {
         }
     }
 
-    /// How many registrations the watchers hold, one per `watch` call, so a pointer watched twice counts twice.
+    /// How many registrations the watchers hold.
+    ///
+    /// One per `watch` call, so a pointer watched twice counts twice.
     pub(crate) fn count(&self) -> usize {
         self.by_key.values().map(Vec::len).sum()
     }
