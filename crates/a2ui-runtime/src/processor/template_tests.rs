@@ -184,6 +184,7 @@ fn appending_an_item_creates_a_node_and_keeps_the_others() {
             node: root,
             props: vec!["children".to_owned()],
             metadata: false,
+            accessibility: false,
             validation: false,
         },
     ]);
@@ -250,6 +251,7 @@ fn writing_one_item_updates_only_its_node() {
         node: kids[1],
         props: vec!["text".to_owned()],
         metadata: false,
+        accessibility: false,
         validation: false,
     }]);
 }

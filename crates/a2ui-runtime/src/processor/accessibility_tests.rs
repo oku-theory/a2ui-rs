@@ -16,16 +16,26 @@ fn replace(component: Value) -> AgentMessage {
     update(json!([component]))
 }
 
-fn named(outcome: &Outcome) -> Vec<Vec<String>> {
+/// The `(props, accessibility)` of each `Updated` change.
+fn named(outcome: &Outcome) -> Vec<(Vec<String>, bool)> {
     outcome
         .changes
         .nodes
         .iter()
         .filter_map(|change| match change {
-            NodeChange::Updated { props, .. } => Some(props.clone()),
+            NodeChange::Updated {
+                props,
+                accessibility,
+                ..
+            } => Some((props.clone(), *accessibility)),
             _ => None,
         })
         .collect()
+}
+
+/// What `named` reports for a change that touched nothing but the accessibility attributes.
+fn accessibility_only() -> Vec<(Vec<String>, bool)> {
+    vec![(Vec::new(), true)]
 }
 
 #[test]
@@ -65,7 +75,7 @@ fn handle_accessibility_change_names_accessibility_once() {
     let outcome = processor
         .handle(&replace(with(Some(json!({"label": "b"})))))
         .unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     let label = root_of(&processor).accessibility.clone().unwrap().label;
     assert_that!(label).is_equal_to(Some("b".to_owned()));
 }
@@ -74,7 +84,7 @@ fn handle_accessibility_change_names_accessibility_once() {
 fn handle_update_omitting_accessibility_clears_it() {
     let mut processor = built(json!([with(Some(json!({"label": "a"})))]), json!({}));
     let outcome = processor.handle(&replace(with(None))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(root_of(&processor).accessibility.clone()).is_none();
 }
 
@@ -105,7 +115,7 @@ fn handle_unknown_type_node_carries_accessibility() {
         .handle(&create(json!([widget("a")]), json!({})))
         .unwrap();
     let outcome = processor.handle(&replace(widget("b"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
 }
 
 #[test]
@@ -145,7 +155,7 @@ fn handle_write_to_a_bound_text_updates_the_node(
     );
     assert_that!(read(&processor)).is_equal_to(Some("a".to_owned()));
     let outcome = processor.handle(&set("/l", json!("b"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(read(&processor)).is_equal_to(Some("b".to_owned()));
 }
 
@@ -158,7 +168,7 @@ fn handle_write_to_a_bound_hidden_updates_the_node() {
     let hidden = |p: &MessageProcessor| root_of(p).accessibility.clone().unwrap().hidden;
     assert_that!(hidden(&processor)).is_equal_to(Some(false));
     let outcome = processor.handle(&set("/h", json!(true))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(hidden(&processor)).is_equal_to(Some(true));
 }
 
@@ -191,7 +201,7 @@ fn node_accessibility_call_waiting_for_the_agent_reads_as_absent_then_answers() 
         .to_owned();
     assert_that!(label_of(&processor)).is_none();
     let outcome = processor.handle(&answer(&id, json!("Answer"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(label_of(&processor)).is_equal_to(Some("Answer".to_owned()));
 }
 
@@ -225,7 +235,7 @@ fn node_accessibility_relative_path_resolves_in_the_item_scope() {
     };
     assert_that!(labels(&processor)).is_equal_to(vec![Some("x".to_owned()), Some("y".to_owned())]);
     let outcome = processor.handle(&set("/items/1/name", json!("z"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(labels(&processor)).is_equal_to(vec![Some("x".to_owned()), Some("z".to_owned())]);
     // The root-level `/name` is not what an item reads.
     let outcome = processor.handle(&set("/name", json!("other"))).unwrap();
@@ -289,7 +299,7 @@ fn node_accessibility_failed_call_reads_as_absent() {
     assert_that!(
         named(&outcome)
             .iter()
-            .all(|props| props != &["accessibility"])
+            .all(|(_, accessibility)| !accessibility)
     )
     .is_true();
 }
@@ -307,7 +317,7 @@ fn node_accessibility_hidden_call_waits_then_answers() {
     let hidden = |p: &MessageProcessor| root_of(p).accessibility.clone().unwrap().hidden;
     assert_that!(hidden(&processor)).is_none();
     let outcome = processor.handle(&answer(&id, json!(true))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(hidden(&processor)).is_equal_to(Some(true));
 }
 
@@ -320,7 +330,7 @@ fn handle_rebinding_a_label_to_another_path_names_accessibility() {
     let outcome = processor
         .handle(&replace(bound("label", json!({"@path": "/b"}))))
         .unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(label_of(&processor)).is_equal_to(Some("y".to_owned()));
     // The old path is no longer watched, the new one is.
     assert_that!(
@@ -333,7 +343,7 @@ fn handle_rebinding_a_label_to_another_path_names_accessibility() {
     )
     .is_true();
     let outcome = processor.handle(&set("/b", json!("w"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
 }
 
 #[test]
@@ -346,7 +356,7 @@ fn node_accessibility_of_an_unknown_type_follows_its_path() {
         .unwrap();
     assert_that!(label_of(&processor)).is_equal_to(Some("a".to_owned()));
     let outcome = processor.handle(&set("/l", json!("b"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
     assert_that!(label_of(&processor)).is_equal_to(Some("b".to_owned()));
 }
 
@@ -358,7 +368,55 @@ fn node_accessibility_of_a_declaring_catalog_is_not_also_a_prop() {
     assert_that!(root_of(&processor).prop("accessibility")).is_none();
     assert_that!(label_of(&processor)).is_equal_to(Some("a".to_owned()));
     let outcome = processor.handle(&set("/l", json!("b"))).unwrap();
-    assert_that!(named(&outcome)).is_equal_to(vec![vec!["accessibility".to_owned()]]);
+    assert_that!(named(&outcome)).is_equal_to(accessibility_only());
+    assert_that!(root_of(&processor).prop("accessibility")).is_none();
+}
+
+#[test]
+fn node_accessibility_only_change_sets_the_field_and_leaves_props_empty() {
+    let mut processor = built(
+        json!([bound("label", json!({"@path": "/l"}))]),
+        json!({"l": "a"}),
+    );
+    let outcome = processor.handle(&set("/l", json!("b"))).unwrap();
+    let [
+        NodeChange::Updated {
+            props,
+            accessibility,
+            metadata,
+            validation,
+            ..
+        },
+    ] = outcome.changes.nodes.as_slice()
+    else {
+        panic!("one Updated expected: {:?}", outcome.changes.nodes);
+    };
+    assert_that!(*accessibility).is_true();
+    assert_that!(props.iter().any(|name| name == "accessibility")).is_false();
+    assert_that!(props.is_empty()).is_true();
+    assert_that!(*metadata || *validation).is_false();
+}
+
+#[test]
+fn node_accessibility_failed_hidden_call_reads_as_not_hidden() {
+    let mut processor = processor(true);
+    let created = processor
+        .handle(&create(json!([bound("hidden", ask())]), json!({})))
+        .unwrap();
+    let id = sent(&created)[0]["callAgentFunction"]["functionCallId"]
+        .as_str()
+        .expect("a call id")
+        .to_owned();
+    let hidden = |p: &MessageProcessor| root_of(p).accessibility.clone().unwrap().hidden;
+    assert_that!(hidden(&processor)).is_none();
+    processor
+        .handle(&crate::processor::host_support::failure(
+            &id,
+            "UNAVAILABLE",
+            "down",
+        ))
+        .unwrap();
+    assert_that!(hidden(&processor)).is_none();
 }
 
 #[test]

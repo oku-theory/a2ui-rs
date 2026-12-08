@@ -406,10 +406,15 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
 - `Node.accessibility: Option<Accessibility>` (`label`, `description`, `live: Live`, `hidden`)
   holds the literals. A path or a call leaves its field `None` until T1 resolves it; that gap
   is T1's, not a fallback.
-- No `NodeChange::Updated` field is added: a change names `accessibility` among `props`, once,
-  also for a component that does not declare it. The basic catalog still lists `accessibility`
-  as a `Plain` prop, so a declared change is named by the prop walk; T1 must make the
-  resolved value one source (the prop or the node field), not both.
+- As built after the final review: `NodeChange::Updated` gains `accessibility: bool`, the
+  dedicated field the accepted plan called for. A change to the node's accessibility attributes
+  sets it; `props` holds prop names only, so `node.prop(name)` works for every name in it. An
+  earlier cut named `accessibility` among `props`; that is gone. A component declaring an
+  `accessibility` property (the basic catalog's `ComponentCommon`) gets no prop for it (T1,
+  Amendment 3): the node field is the one source and the flag the one signal.
+- Mutation check of the dedicated field: forcing the flag to `false` in `node/delta.rs` fails 13
+  accessibility tests, among them `node_accessibility_only_change_sets_the_field_and_leaves_props_empty`;
+  restored.
 - Mutation checks run: dropping `accessibility` from `ENVELOPE` fails 9 tests, neutering the
   sub-schema validation fails 6, dropping the `accessibility` naming in `node/delta.rs` fails 3.
 - The `Node.accessibility` field, `Accessibility` and `Live` are public API additions: T1's
@@ -425,7 +430,10 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
   item index), and adds what they read and the calls they ask for to the node's `Reads`, so the
   existing watch, refresh and settle paths refresh the node with no new mechanism. A call that
   waits or failed reads as `None`. `Updated` still compares `Node.accessibility` as a whole, so
-  the single `accessibility` name in `Updated.props` (Amendment 2) now covers a rebinding too.
+  its `accessibility` flag (Amendment 2) covers a rebinding too. A `hidden` that is pending or
+  failed reads `None`, which means not hidden: fail-open is deliberate (owner decision),
+  because wrongly hiding content from assistive technology is worse than exposing it; pinned by
+  `node_accessibility_failed_hidden_call_reads_as_not_hidden`.
   The resolved value has one source, the node field: `accessibility` is in the props walk's
   envelope (`catalog/props.rs`), so a catalog declaring it through `ComponentCommon` gets no
   raw `Plain` prop beside it. An unknown-type node resolves it too. A path that reads `null`

@@ -123,6 +123,7 @@ fn a_write_recovers_the_node_and_reports_the_validation_update() {
         node: root,
         props: Vec::new(),
         metadata: false,
+        accessibility: false,
         validation: true,
     }]);
 }

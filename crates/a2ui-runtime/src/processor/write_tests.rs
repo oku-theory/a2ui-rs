@@ -15,6 +15,7 @@ fn updated(node: NodeId, props: &[&str]) -> NodeChange {
         node,
         props: props.iter().map(|name| (*name).to_owned()).collect(),
         metadata: false,
+        accessibility: false,
         validation: false,
     }
 }

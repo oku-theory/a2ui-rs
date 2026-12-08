@@ -26,8 +26,10 @@ pub enum Live {
 ///
 /// A `label`, `description` or `hidden` that is a path or a call holds what it reads now, and
 /// follows its dependencies: a write to a path it reads, or the answer of a call it waits for,
-/// refreshes the node and names `accessibility` in its `Updated` change. While a call waits or
-/// after it failed, the field is `None`, so `None` there does not mean "not hidden". A key the
+/// refreshes the node and sets `accessibility` in its `Updated` change. While a call waits or
+/// after it failed, the field is `None`. For `hidden`, `None` reads as not hidden: a binding that
+/// is pending or failed fails open, because wrongly hiding content from assistive technology is
+/// worse than exposing it. A key the
 /// component omits, and a path that reads `null` (unset), are `None` too, never an empty label.
 /// A value of another type is coerced like a prop's (`5` reads as `"5"`), never an error.
 #[non_exhaustive]
@@ -39,7 +41,8 @@ pub struct Accessibility {
     pub description: Option<String>,
     /// How updates are announced.
     pub live: Live,
-    /// Whether assistive technologies skip the node and its children.
+    /// Whether assistive technologies skip the node and its children. `None` (no key, an unset
+    /// path, a pending or failed call) is not hidden: it fails open, deliberately.
     pub hidden: Option<bool>,
 }
 

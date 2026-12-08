@@ -109,10 +109,11 @@ pub struct Node {
     /// The component's `accessibility` key, read in the node's scope; `None` without the key.
     ///
     /// A path or a call in `label`, `description` or `hidden` gives what it reads, and `None`
-    /// while a call waits, after it failed or when a path is unset, so `None` there does not
-    /// mean "not hidden" (see [`Accessibility`]). A change to it, whether the
-    /// component or what it reads changed, is named `accessibility` among the props of the
-    /// node's `Updated` change.
+    /// while a call waits, after it failed or when a path is unset. For `hidden` that reads as
+    /// not hidden, deliberately: it fails open (see [`Accessibility`]). A change to it, whether
+    /// the component or what it reads changed, sets `accessibility` on the node's `Updated`
+    /// change; it is never named among the `props`, even when the catalog declares an
+    /// `accessibility` property.
     ///
     /// It is not a prop; an update omitting it clears it.
     pub accessibility: Option<Accessibility>,
