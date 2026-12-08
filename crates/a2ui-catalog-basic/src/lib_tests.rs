@@ -33,6 +33,18 @@ fn catalog_threads_racing_on_first_load_get_the_same_catalog() {
 }
 
 #[test]
+fn fresh_catalog_loads_the_published_document_with_its_id() {
+    assert_that!(fresh_catalog().unwrap().id()).is_equal_to(CATALOG_ID);
+}
+
+#[test]
+fn fresh_catalog_two_calls_load_the_same_document() {
+    // Independence is the owned return type; this pins that every call loads the same document.
+    let (first, second) = (fresh_catalog().unwrap(), fresh_catalog().unwrap());
+    assert_that!(first.to_json()).is_equal_to(second.to_json());
+}
+
+#[test]
 fn catalog_eighteen_basic_components_are_kept() {
     assert_that!(catalog().unwrap().components().count()).is_equal_to(18);
 }

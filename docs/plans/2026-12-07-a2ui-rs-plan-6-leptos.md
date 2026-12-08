@@ -32,7 +32,7 @@ non-cargo binary is the webdriver, decision 143).
 Part A (runtime PR, lands and releases first, decision 148)
   T0 -> T1            accessibility key, then its reactive resolution
   T2                  invoke_with
-  T3                  Catalog::basic()
+  T3                  fresh_catalog() (Amendment 5)
 Part B (the crate, against the released Part A)
   T4 -> T5            scaffold, then policy and gates
   T5 -> T6 -> T7      node table, then the conformance harness
@@ -163,7 +163,7 @@ Files: `crates/a2ui-runtime/src/{node/*,processor/*}`, ARCHITECTURE.md, tests.
 3. Mutation check: delegate `invoke_with` ignoring the flag and see RED.
 4. Commit: `feat(runtime): invoke with an explicit user activation (t-2027)`.
 
-### T3. Catalog: `Catalog::basic()`
+### T3. Catalog: `fresh_catalog()` (was `Catalog::basic()`, see Amendment 5)
 
 `Catalog` is not `Clone`, so each host would re-parse `CATALOG_JSON`.
 
@@ -460,6 +460,20 @@ Commit: `docs(leptos): architecture and usage (t-2027)`.
 - Mutation checks run: making `invoke_with` ignore the flag (`Gesture::user()` always) fails the
   gated-function test; delegating with `false` from `invoke` fails the same test's `clicked` step.
 - SemVer: `invoke_with` is a public addition; the Part A release runs `just semver-checks`.
+
+### Amendment 5: T3 as built (2026-12-08)
+
+- The constructor is a free function, `a2ui_catalog_basic::fresh_catalog() -> Result<Catalog, Error>`,
+  not `Catalog::basic()`: `Catalog` lives in `a2ui-runtime`, which must not depend on the basic
+  catalog. The plan allowed "the crate's free function of that shape"; the name `fresh_catalog`
+  keeps it apart from the shared `catalog()`.
+- Each call parses `CATALOG_JSON` again and shares nothing with `catalog()` or another call. The
+  conformance harness's `basic_set` (`handlers/functions.rs`) now uses it instead of parsing
+  `CATALOG_JSON` itself.
+- Mutation check: deliberately waived; the function is one call to `Catalog::parse`, and a
+  mutant parsing another document fails `fresh_catalog_loads_the_published_document_with_its_id`.
+- This closes Part A (T0 to T3). SemVer: `fresh_catalog` is a public addition; the release runs
+  `just semver-checks`.
 
 ## Decisions
 

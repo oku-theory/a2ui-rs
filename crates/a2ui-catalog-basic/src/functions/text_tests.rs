@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use a2ui_runtime::{
-    AgentMessage, Catalog, CatalogSet, ErrorCode, FunctionRegistry, MessageLimits, MessageProcessor,
+    AgentMessage, CatalogSet, ErrorCode, FunctionRegistry, MessageLimits, MessageProcessor,
 };
 use rstest::rstest;
 use serde_json::json;
 use speculoos::prelude::*;
 
 use super::super::test_support::{call, evaluate_in, evaluate_with, first_error};
-use crate::{BasicOptions, CATALOG_ID, CATALOG_JSON, UrlOpener, functions};
+use crate::{BasicOptions, CATALOG_ID, UrlOpener, functions};
 
 /// An opener that records every URL it is asked to open.
 #[derive(Debug, Default)]
@@ -31,9 +31,7 @@ fn opening_with(opener: &Arc<Recording>) -> BasicOptions {
 #[test]
 fn format_string_interpolates_through_context() {
     let mut catalogs = CatalogSet::new();
-    catalogs
-        .insert(Catalog::parse(CATALOG_JSON, None, None).unwrap())
-        .unwrap();
+    catalogs.insert(crate::fresh_catalog().unwrap()).unwrap();
     let mut registry = FunctionRegistry::new();
     functions(&mut registry, BasicOptions::default()).unwrap();
     let mut processor = MessageProcessor::new(

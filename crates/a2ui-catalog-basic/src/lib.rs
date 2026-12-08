@@ -2,7 +2,7 @@
 //!
 //! [`catalog`] returns the published `catalog.json` ([`CATALOG_JSON`], copied by
 //! `vendor/sync.sh`, Apache-2.0: see `LICENSE-A2UI`), whose id is [`CATALOG_ID`], loaded once and
-//! shared. [`functions`] binds the renderer-side implementations of its functions in a
+//! shared; [`fresh_catalog`] parses an owned one for hosts that need their own. [`functions`] binds the renderer-side implementations of its functions in a
 //! `FunctionRegistry`, following the host's [`BasicOptions`] ([`Locale`], [`UrlOpener`]).
 
 mod functions;
@@ -36,8 +36,17 @@ pub fn catalog() -> Result<&'static Catalog, Error> {
     if let Some(basic) = BASIC.get() {
         return Ok(basic);
     }
-    let loaded = Catalog::parse(CATALOG_JSON, None, None)?;
+    let loaded = fresh_catalog()?;
     Ok(BASIC.get_or_init(|| loaded))
+}
+
+/// A freshly parsed basic catalog, owned by the caller.
+///
+/// [`Catalog`] is not `Clone`, so a host that needs its own, such as one to put in a
+/// `CatalogSet`, calls this rather than parsing [`CATALOG_JSON`] itself. Each call parses and
+/// compiles again (about 20 ms) and shares nothing with [`catalog`] or with another call.
+pub fn fresh_catalog() -> Result<Catalog, Error> {
+    Catalog::parse(CATALOG_JSON, None, None)
 }
 
 #[cfg(test)]
