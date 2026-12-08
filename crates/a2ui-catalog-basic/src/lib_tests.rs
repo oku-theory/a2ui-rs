@@ -38,8 +38,8 @@ fn fresh_catalog_loads_the_published_document_with_its_id() {
 }
 
 #[test]
-fn fresh_catalog_two_calls_load_the_same_document() {
-    // Independence is the owned return type; this pins that every call loads the same document.
+fn fresh_catalog_every_call_loads_the_same_document() {
+    // Independence from `catalog()` is the owned return type; this pins only the document.
     let (first, second) = (fresh_catalog().unwrap(), fresh_catalog().unwrap());
     assert_that!(first.to_json()).is_equal_to(second.to_json());
 }
