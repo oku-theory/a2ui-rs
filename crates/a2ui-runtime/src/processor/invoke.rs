@@ -10,6 +10,28 @@ use crate::node::{NodeId, Prop};
 impl MessageProcessor {
     /// Fires the action held by property `property` of node `node`, as a user gesture.
     ///
+    /// This is [`MessageProcessor::invoke_with`] with a user activation.
+    ///
+    /// # Errors
+    ///
+    /// As [`MessageProcessor::invoke_with`].
+    pub fn invoke(
+        &mut self,
+        surface: &str,
+        node: NodeId,
+        property: &str,
+        options: Option<Value>,
+    ) -> Result<Outcome, Error> {
+        self.invoke_with(surface, node, property, options, true)
+    }
+
+    /// Fires the action held by property `property` of node `node`, with or without a user
+    /// activation.
+    ///
+    /// `user_activation` is whether a user gesture, such as a click, fired it: a function that
+    /// requires one fails with an execution error when it is `false`, as a programmatic call
+    /// would.
+    ///
     /// The action runs as [`MessageProcessor::dispatch_action`] runs it, for the node's
     /// component, in the scope the node was resolved in: its data path as the base, and the
     /// position of its template item as the index `@index` reads. `options` is the renderer's
@@ -27,12 +49,13 @@ impl MessageProcessor {
     /// `node`; a `ValidationError` when `property` does not hold an action, when `options` is
     /// not an object or its `extensions` are not, or else as
     /// [`MessageProcessor::dispatch_action`]. Nothing is sent then.
-    pub fn invoke(
+    pub fn invoke_with(
         &mut self,
         surface: &str,
         node: NodeId,
         property: &str,
         options: Option<Value>,
+        user_activation: bool,
     ) -> Result<Outcome, Error> {
         if !self.surfaces.contains_key(surface) {
             return Err(
@@ -52,7 +75,11 @@ impl MessageProcessor {
         let action = action.clone();
         let component = held.component_id.clone();
         let scope = ActionScope::new(held.data_path.clone(), held.items.last().copied());
-        let mut gesture = Gesture::user();
+        let mut gesture = if user_activation {
+            Gesture::user()
+        } else {
+            Gesture::default()
+        };
         if let Some(extensions) =
             extensions(options).map_err(|error| error.with_surface(surface))?
         {

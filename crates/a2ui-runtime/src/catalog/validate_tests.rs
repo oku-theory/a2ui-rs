@@ -143,6 +143,15 @@ fn validation_message(result: Result<(), Error>) -> String {
 #[case::closed_declared_key(json!({"id": "c1", "component": "Closed", "label": "x"}))]
 #[case::closed_undeclared_catalog_id(json!({"id": "c1", "component": "Closed", "catalogId": ID}))]
 #[case::closed_undeclared_id(json!({"id": "my-button", "component": "Closed"}))]
+#[case::closed_accessibility(json!({"id": "c1", "component": "Closed", "accessibility": {
+    "label": "Save", "description": {"@path": "/d"}, "live": "polite", "hidden": false
+}}))]
+#[case::closed_accessibility_call(json!({"id": "c1", "component": "Closed", "accessibility": {
+    "label": {"@call": "upper", "args": {"value": "hi"}}
+}}))]
+#[case::declared_accessibility(json!({
+    "id": "f1", "component": "Field", "value": "x", "accessibility": {"label": "Save", "live": "polite"}
+}))]
 #[case::declared_envelope(json!({
     "id": "f1",
     "component": "Field",
@@ -191,6 +200,34 @@ fn validate_component_valid_component_is_accepted(#[case] component: Value) {
 #[case::envelope_metadata_bad_key(
     json!({"id": "c1", "component": "Closed", "metadata": {"extensions": {"a.b": 1}}}),
     "Additional properties are not allowed ('a.b' was unexpected)"
+)]
+#[case::declared_accessibility_bad_live(
+    json!({"id": "f1", "component": "Field", "value": "x", "accessibility": {"live": "loud"}}),
+    "is not one of"
+)]
+#[case::declared_accessibility_unknown_function(
+    json!({"id": "f1", "component": "Field", "value": "x", "accessibility": {
+        "label": {"@call": "notAFunction", "args": {}}
+    }}),
+    "Unrecognized function 'notAFunction'"
+)]
+#[case::accessibility_unknown_key(
+    json!({"id": "c1", "component": "Closed", "accessibility": {"role": "button"}}),
+    "Additional properties are not allowed ('role' was unexpected)"
+)]
+#[case::accessibility_bad_live(
+    json!({"id": "c1", "component": "Closed", "accessibility": {"live": "loud"}}),
+    "is not one of"
+)]
+#[case::accessibility_not_an_object(
+    json!({"id": "c1", "component": "Closed", "accessibility": "x"}),
+    "is not of type \"object\""
+)]
+#[case::accessibility_unknown_function(
+    json!({"id": "c1", "component": "Closed", "accessibility": {
+        "label": {"@call": "notAFunction", "args": {}}
+    }}),
+    "Unrecognized function 'notAFunction'"
 )]
 #[case::unknown_function(
     text(json!({"@call": "notAFunction", "args": {}})),
@@ -274,6 +311,27 @@ fn validate_component_invalid_component_is_validation_error(
     #[case] message: &str,
 ) {
     assert_that!(validation_message(validate(&component))).contains(message);
+}
+
+#[rstest]
+#[case::unknown_key("accessibility", json!({"role": "button"}), "/accessibility/role")]
+#[case::bad_live("accessibility", json!({"live": "loud"}), "/accessibility/live")]
+#[case::bad_hidden("accessibility", json!({"hidden": 1}), "/accessibility/hidden")]
+fn validate_component_accessibility_error_points_at_the_field(
+    #[case] key: &str,
+    #[case] value: Value,
+    #[case] pointer: &str,
+) {
+    let mut component = json!({"id": "c1", "component": "Closed"});
+    component[key] = value;
+    assert_that!(validate(&component).unwrap_err().path()).is_equal_to(Some(pointer));
+}
+
+#[test]
+fn validate_component_call_free_keys_are_the_envelope_without_accessibility() {
+    let mut envelope = super::ENVELOPE.to_vec();
+    envelope.retain(|key| *key != "accessibility");
+    assert_that!(envelope).is_equal_to(super::CALL_FREE.to_vec());
 }
 
 #[test]

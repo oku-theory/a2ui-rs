@@ -136,6 +136,14 @@ class SeedsTest(unittest.TestCase):
                 self.assertIn("version", json.loads(message))
         self.assertGreater(max(len(seed.split(b"\0")) for seed in found), 2)
 
+    def test_seeds_fuzz_nodes_include_an_accessibility_sequence(self):
+        found = [seed for seed in seeds("fuzz_nodes") if b'"accessibility"' in seed]
+        self.assertTrue(found)
+        for seed in found:
+            messages = [json.loads(message) for message in seed.rstrip(b" ").split(b"\0")]
+            self.assertTrue(all("version" in message for message in messages))
+            self.assertTrue(any('"role"' in json.dumps(message) for message in messages))
+
     def test_seeds_regex_match_pattern_then_value(self):
         for seed in seeds("regex_match"):
             with self.subTest(seed=seed[:40]):

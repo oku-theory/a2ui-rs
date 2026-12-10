@@ -16,14 +16,20 @@ use crate::limits::{
     component_oversize, deeper_than,
 };
 use crate::quoted::{Quoted, reason};
-use crate::schema::{validate_common_type, validate_component_metadata};
+use crate::schema::{
+    validate_common_type, validate_component_accessibility, validate_component_metadata,
+};
 use crate::validator::{pointer, violation_detail, violation_error};
 /// The schema path of a property no keyword of the component's schema evaluates: the
 /// `compile::UNDECLARED_KEYWORD` closing the component's document at its root.
 const UNDECLARED_PATH: &str = "/unevaluatedProperties";
 
 /// Keys a component may carry whether or not its schema declares them.
-const ENVELOPE: [&str; 4] = ["id", "component", "catalogId", "metadata"];
+const ENVELOPE: [&str; 5] = ["id", "component", "catalogId", "metadata", "accessibility"];
+
+/// The envelope keys that hold no function call, so the call walk skips them. `accessibility`
+/// is not one: its `label`, `description` and `hidden` may be calls.
+const CALL_FREE: [&str; 4] = ["id", "component", "catalogId", "metadata"];
 
 /// Finds a loaded catalog by its id, for calls that name another catalog.
 ///
@@ -158,8 +164,10 @@ impl Catalog {
             if def.is_some_and(|def| def.shape().properties().contains(key)) {
                 continue;
             }
-            envelope(key, instance.remove(key))
-                .map_err(|error| error.with_path(format!("/{key}")))?;
+            envelope(key, instance.remove(key)).map_err(|error| match error.path() {
+                Some(_) => error,
+                None => error.with_path(format!("/{key}")),
+            })?;
         }
         if let Some(def) = def {
             let instance = Value::Object(instance);
@@ -175,7 +183,7 @@ impl Catalog {
         let mut tokens = Vec::new();
         for (key, value) in map
             .iter()
-            .filter(|(key, _)| !ENVELOPE.contains(&key.as_str()))
+            .filter(|(key, _)| !CALL_FREE.contains(&key.as_str()))
         {
             tokens.push(key.clone());
             walk.node(value, &mut tokens)?;
@@ -211,6 +219,7 @@ fn envelope(key: &'static str, value: Option<Value>) -> Result<(), Error> {
         .build()
         .into()),
         ("metadata", Some(value)) => validate_component_metadata(&value),
+        ("accessibility", Some(value)) => validate_component_accessibility(&value),
         _ => Ok(()),
     }
 }

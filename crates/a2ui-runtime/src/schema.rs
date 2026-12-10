@@ -14,7 +14,7 @@ use crate::bundle::{local_ref, localize_refs};
 use crate::error::{EmbeddedSchemaSnafu, Error, UnknownDefinitionSnafu, ValueLimitSnafu};
 use crate::keys::CALL_KEY;
 use crate::limits::{MAX_JSON_DEPTH, deeper_than};
-use crate::validator::{build, check, rooted};
+use crate::validator::{build, check, rooted, violation_detail, violation_error};
 
 const COMMON_TYPES: &str = include_str!("../schemas/v1_0/common_types.json");
 const AGENT_TO_RENDERER: &str = include_str!("../schemas/v1_0/agent_to_renderer.json");
@@ -149,6 +149,36 @@ pub(crate) fn validate_component_metadata(metadata: &Value) -> Result<(), Error>
         .as_ref()
         .map_err(|message| embedded_error(message))?;
     check(validator, metadata)
+}
+
+/// The validator of a component's `accessibility`, built on first use.
+static ACCESSIBILITY_VALIDATOR: LazyLock<Result<Validator, String>> =
+    LazyLock::new(accessibility_validator);
+
+/// Builds the validator; the error is the cause only, as for `common_validators`.
+fn accessibility_validator() -> Result<Validator, String> {
+    let reference = local_ref("/$defs/AccessibilityAttributes");
+    let top = common_document().map_err(|err| err.to_string())?;
+    build(&rooted(&top, &reference))
+}
+
+/// Validates a component's `accessibility` as the closed `AccessibilityAttributes` type.
+///
+/// The error's path names the offending field from the component, such as
+/// `/accessibility/live`. The component is already depth-checked. Only the first violation is
+/// reported, as for `metadata`, also under `Report::All`; the message keeps the pointer relative
+/// to the attributes, while the error's path is relative to the component.
+pub(crate) fn validate_component_accessibility(accessibility: &Value) -> Result<(), Error> {
+    let validator = ACCESSIBILITY_VALIDATOR
+        .as_ref()
+        .map_err(|message| embedded_error(message))?;
+    match validator.iter_errors(accessibility).next() {
+        None => Ok(()),
+        Some(violation) => {
+            let (_, field) = violation_detail(&violation);
+            Err(violation_error(&violation).with_path(format!("/accessibility{field}")))
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{Category, NodeId};
+use rstest::rstest;
 
 fn button(action: Value) -> Value {
     json!({"id": "root", "component": "Button", "action": action})
@@ -290,4 +291,57 @@ fn invoke_undoes_a_write_whose_refresh_is_refused_and_fails_the_step() {
     assert_that!(model.get(&xs).cloned()).is_equal_to(Some(json!([{"n": "a"}])));
     assert_that!(outcome.changes.nodes).is_empty();
     assert_that!(processor.take_changes()).is_equal_to(crate::ChangeSet::default());
+}
+
+fn open() -> Value {
+    json!({"functionCall": {"@call": "open"}})
+}
+
+#[test]
+fn invoke_with_no_activation_refuses_a_gated_function_that_invoke_runs() {
+    let mut processor = built(json!([button(open())]), json!({}));
+    let id = root(&processor);
+
+    let gated = processor
+        .invoke_with("s", id, "action", None, false)
+        .unwrap();
+    assert_that!(gated.errors).has_length(1);
+    assert_that!(gated.errors[0].code()).is_equal_to(ErrorCode::ExecutionError);
+    assert_that!(gated.errors[0].to_string()).contains("open");
+    assert_that!(actions(&gated)).is_empty();
+
+    let clicked = invoke(&mut processor, id, None);
+    assert_that!(clicked.errors).is_empty();
+}
+
+#[rstest]
+#[case::activated(true)]
+#[case::programmatic(false)]
+fn invoke_with_reports_the_extensions_whatever_the_activation(#[case] activation: bool) {
+    let mut processor = built(json!([button(go(json!({})))]), json!({}));
+    let id = root(&processor);
+    let options = json!({"extensions": {"com_example_attestation": "signed"}});
+
+    let outcome = processor
+        .invoke_with("s", id, "action", Some(options.clone()), activation)
+        .unwrap();
+    assert_that!(actions(&outcome)[0]["metadata"].clone()).is_equal_to(options);
+}
+
+#[test]
+fn invoke_with_no_activation_still_reads_the_items_index() {
+    let mut processor = built(
+        json!([{"id": "root", "component": "Column",
+                "children": {"path": "/xs", "componentId": "b"}},
+               {"id": "b", "component": "Button", "action": go(json!({
+                   "at": {"@call": "@index", "args": {}}}))}]),
+        json!({"xs": ["a", "b"]}),
+    );
+    let kids = buttons_and_text(&processor);
+
+    let outcome = processor
+        .invoke_with("s", kids[1], "action", None, false)
+        .unwrap();
+
+    assert_that!(actions(&outcome)[0]["context"].clone()).is_equal_to(json!({"at": 1}));
 }

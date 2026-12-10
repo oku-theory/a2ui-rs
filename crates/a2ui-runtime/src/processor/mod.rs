@@ -360,6 +360,14 @@ impl MessageProcessor {
         self.trees.get(surface)?.node(id)
     }
 
+    /// How many data paths and array shapes the nodes of every surface watch.
+    ///
+    /// A read-only diagnostic, one per read (a path two fields of a node read counts twice). It
+    /// falls as nodes and surfaces are dropped, so a host can assert it returns to zero.
+    pub fn watcher_count(&self) -> usize {
+        self.trees.values().map(NodeTree::watcher_count).sum()
+    }
+
     /// The catalogs surfaces are checked against.
     pub fn catalogs(&self) -> &CatalogSet {
         &self.catalogs

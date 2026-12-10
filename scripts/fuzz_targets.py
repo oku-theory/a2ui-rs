@@ -196,6 +196,25 @@ def action_messages():
             for body in bodies]
 
 
+def accessibility_sequence():
+    """A surface with `accessibility`, then two updates: a bad key, then a changed label."""
+    catalog = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+
+    def component(accessibility):
+        return {"updateComponents": {"surfaceId": "s", "components": [
+            {"id": "root", "component": "Text", "text": "hi", "accessibility": accessibility}]}}
+
+    bodies = [
+        {"createSurface": {"surfaceId": "s", "catalogId": catalog}},
+        component({"label": "Greeting", "description": {"@path": "/d"}, "live": "polite",
+                   "hidden": False}),
+        component({"label": "Other", "role": "x"}),
+        component({"label": "Other", "live": "assertive"}),
+    ]
+    return b"\0".join(json.dumps({"version": "1.0", **body}, separators=(",", ":")).encode()
+                      for body in bodies)
+
+
 def regex_pairs():
     """Pattern and value pairs: the dialect's examples, then adversarial shapes at the caps."""
     long = "a" * 4095 + "!"
@@ -238,7 +257,8 @@ def seeds(target):
         return regex_pairs()
     if target == "fuzz_nodes":
         # The input's length parity picks the rules: a space after each sequence flips it.
-        sequences = example_sequences() + [b"\0".join(action_messages())]
+        sequences = example_sequences() + [
+            b"\0".join(action_messages()), accessibility_sequence()]
         return sequences + [sequence + b" " for sequence in sequences]
     if target == "routed_evaluate":
         script = bytes([1, 0, 1, 2, 3, 0, 1])

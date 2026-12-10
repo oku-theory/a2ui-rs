@@ -235,7 +235,7 @@ fn button_shaped_component_has_every_kind() {
     assert_that!(kinds(PropKind::Action)).is_equal_to(1);
     assert_that!(found.contains(&prop(vec![key("checks")], PropKind::Checks))).is_true();
     assert_that!(found.contains(&prop(vec![key("variant")], PropKind::Plain))).is_true();
-    assert_that!(found.contains(&prop(vec![key("accessibility")], PropKind::Plain))).is_true();
+    assert_that!(found.iter().any(|p| p.steps == vec![key("accessibility")])).is_false();
 }
 
 #[test]

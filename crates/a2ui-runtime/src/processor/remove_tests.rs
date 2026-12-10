@@ -53,6 +53,7 @@ fn remove_component_a_child_leaves_a_placeholder_and_updates_the_parent() {
             node: root,
             props: vec!["children".to_owned()],
             metadata: false,
+            accessibility: false,
             validation: false,
         },
     ]);

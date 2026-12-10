@@ -2,10 +2,9 @@
 
 use std::sync::OnceLock;
 
-use a2ui_catalog_basic::{CATALOG_ID, CATALOG_JSON};
+use a2ui_catalog_basic::CATALOG_ID;
 use a2ui_runtime::{
-    Catalog, CatalogSet, DataModel, Error, Evaluation, Evaluator, MessageProcessor, Scope,
-    select_supported,
+    CatalogSet, DataModel, Error, Evaluation, Evaluator, MessageProcessor, Scope, select_supported,
 };
 use serde_json::{Map, Value, json};
 
@@ -92,14 +91,14 @@ fn direct(
 /// A set holding only the basic catalog, loaded on the first direct call and then shared.
 ///
 /// `a2ui_catalog_basic::catalog()` lends a `&'static Catalog` and `Catalog` is not `Clone`, so
-/// the set keeps a catalog of its own, parsed once rather than once per case.
+/// the set keeps a `fresh_catalog()` of its own, parsed once rather than once per case.
 fn basic_set(at: &str) -> Result<&'static CatalogSet, String> {
     static BASIC: OnceLock<CatalogSet> = OnceLock::new();
     if let Some(set) = BASIC.get() {
         return Ok(set);
     }
-    let catalog = Catalog::parse(CATALOG_JSON, None, None)
-        .map_err(|err| format!("{at}: basic catalog: {err}"))?;
+    let catalog =
+        a2ui_catalog_basic::fresh_catalog().map_err(|err| format!("{at}: basic catalog: {err}"))?;
     let mut set = CatalogSet::new();
     set.insert(catalog)
         .map_err(|err| format!("{at}: basic catalog not registered: {err}"))?;

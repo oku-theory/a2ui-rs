@@ -1,11 +1,9 @@
 //! The basic catalog, registered and evaluated, shared by the function unit tests.
 
-use a2ui_runtime::{
-    Catalog, CatalogSet, DataModel, Error, Evaluation, Evaluator, FunctionRegistry, Scope,
-};
+use a2ui_runtime::{CatalogSet, DataModel, Error, Evaluation, Evaluator, FunctionRegistry, Scope};
 use serde_json::{Value, json};
 
-use crate::{BasicOptions, CATALOG_ID, CATALOG_JSON, functions};
+use crate::{BasicOptions, CATALOG_ID, functions};
 
 /// `{"@call": name, "args": args}` evaluated on a surface whose default is the basic catalog.
 ///
@@ -33,9 +31,7 @@ fn evaluate_on(
     args: Value,
 ) -> Evaluation {
     let mut catalogs = CatalogSet::new();
-    catalogs
-        .insert(Catalog::parse(CATALOG_JSON, None, None).unwrap())
-        .unwrap();
+    catalogs.insert(crate::fresh_catalog().unwrap()).unwrap();
     let mut registry = FunctionRegistry::new();
     functions(&mut registry, options).unwrap();
     let data = DataModel::default();

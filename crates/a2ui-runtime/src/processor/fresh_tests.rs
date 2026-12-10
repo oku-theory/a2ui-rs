@@ -12,13 +12,14 @@ fn shape(processor: &MessageProcessor, id: crate::NodeId) -> String {
         .map(|(name, prop)| format!("{name}={}", prop_shape(processor, prop)))
         .collect();
     format!(
-        "{}[{}] {:?} {:?} {:?} {:?} {:?} {:?}",
+        "{}[{}] {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
         node.component_id,
         node.instance_id,
         node.kind,
         node.state,
         node.data_path,
         node.metadata,
+        node.accessibility,
         node.validation,
         props
     )

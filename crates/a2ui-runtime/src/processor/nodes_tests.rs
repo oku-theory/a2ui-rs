@@ -33,11 +33,14 @@ fn catalogs() -> CatalogSet {
         "Column": {"type": "object", "properties": {"children": common("ChildList")}},
         "Tabs": {"type": "object", "properties": {"tabs": tabs}},
         "Button": {"type": "object", "properties": {"action": common("Action")}},
+        "Common": {"allOf": [{"$ref": "common_types.json#/$defs/ComponentCommon"}],
+            "properties": {"text": common("DynamicString")}},
         "Field": {"allOf": [{"$ref": "common_types.json#/$defs/Checkable"}],
             "properties": {"value": common("DynamicString")}},
     }, "functions": {"same": {"type": "object"}, "ask": {"type": "object"},
             "fmt": {"type": "object"}, "store": {"type": "object"},
-            "boom": {"type": "object"}}}),
+            "boom": {"type": "object"},
+            "open": {"type": "object", "requiresUserActivation": true}}}),
     )
     .unwrap();
     let mut set = CatalogSet::new();
@@ -69,6 +72,9 @@ fn functions(catalogs: &CatalogSet) -> FunctionRegistry {
         .register(catalog, "boom", |_, _| {
             Err(crate::Error::function("boom", "private detail"))
         })
+        .unwrap();
+    registry
+        .register(catalog, "open", |_, _| Ok(Value::Null))
         .unwrap();
     registry
         .register(catalog, "same", |args, _| {
@@ -419,6 +425,9 @@ mod checks;
 
 #[path = "metadata_tests.rs"]
 mod metadata;
+
+#[path = "accessibility_tests.rs"]
+mod accessibility;
 
 #[path = "invoke_tests.rs"]
 mod invoke;

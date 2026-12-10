@@ -98,6 +98,7 @@ where
             data_path: data_path.clone(),
             props: Vec::new(),
             metadata: None,
+            accessibility: None,
             validation: None,
             items: items.to_vec(),
         };
@@ -145,6 +146,9 @@ where
         let kind = component.get("component").and_then(Value::as_str);
         node.kind = kind.map(str::to_owned);
         node.metadata = component.get("metadata").cloned();
+        let mut reads = Reads::default();
+        node.accessibility =
+            self.accessibility(node, component.get("accessibility"), &mut reads)?;
         let Some(def) = kind.and_then(|kind| catalog.component(kind)) else {
             node.state = NodeState::UnknownType;
             if self.first_unknown(&node.component_id, kind) {
@@ -157,10 +161,9 @@ where
                     .errors
                     .push(Error::from(failure).with_surface(surface.id()));
             }
-            return Ok(Reads::default());
+            return Ok(reads);
         };
         node.state = NodeState::Resolved;
-        let mut reads = Reads::default();
         node.props = self.props(node, component, def.props(), &mut reads)?;
         let checkable = def.props().iter().any(|spec| spec.kind == PropKind::Checks);
         node.validation = if checkable {
@@ -169,6 +172,36 @@ where
             None
         };
         Ok(reads)
+    }
+
+    /// `binding` evaluated in `node`'s scope.
+    ///
+    /// What it read and asked for goes to `reads` and its errors and calls to the delta's outcome;
+    /// the returned value carries neither.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of a binding no message may carry (an index outside a template, a syntax error).
+    pub(super) fn evaluate(
+        &mut self,
+        node: &Node,
+        binding: &Value,
+        reads: &mut Reads,
+    ) -> Result<Resolved, Error> {
+        let spec = ScopeSpec {
+            base: node.data_path.clone(),
+            index: node.items.last().copied(),
+        };
+        let mut resolved = (self.eval)(binding, spec);
+        if let Some(refusal) = refusal(&resolved) {
+            return Err(refusal);
+        }
+        reads.paths.append(&mut resolved.reads);
+        reads.calls.append(&mut resolved.calls);
+        self.delta
+            .outcome
+            .merge(std::mem::take(&mut resolved.outcome));
+        Ok(resolved)
     }
 
     /// What the checks of `component` give for `node`, or `None` when it lists none.
@@ -188,17 +221,7 @@ where
             // processor refuses a component that breaks either before a node is built, so the
             // `Null` (a failed check) and the ignored `message` below cannot come from a message.
             let condition = rule.get("condition").unwrap_or(&Value::Null);
-            let spec = ScopeSpec {
-                base: node.data_path.clone(),
-                index: node.items.last().copied(),
-            };
-            let resolved = (self.eval)(condition, spec);
-            if let Some(refusal) = refusal(&resolved) {
-                return Err(refusal);
-            }
-            reads.paths.extend(resolved.reads);
-            reads.calls.extend(resolved.calls);
-            self.delta.outcome.merge(resolved.outcome);
+            let resolved = self.evaluate(node, condition, reads)?;
             // A call that waits has not failed yet.
             if resolved.pending {
                 continue;
@@ -298,18 +321,8 @@ where
     ) -> Result<Prop, Error> {
         match (kind, value) {
             (PropKind::Binding(dyn_type), _) => {
-                let spec = ScopeSpec {
-                    base: node.data_path.clone(),
-                    index: node.items.last().copied(),
-                };
-                let resolved = (self.eval)(value, spec);
-                if let Some(refusal) = refusal(&resolved) {
-                    return Err(refusal);
-                }
+                let resolved = self.evaluate(node, value, reads)?;
                 let write = bare_path(value, &node.data_path);
-                reads.paths.extend(resolved.reads);
-                reads.calls.extend(resolved.calls);
-                self.delta.outcome.merge(resolved.outcome);
                 let value = if resolved.pending || resolved.failed {
                     Value::Null
                 } else {
@@ -361,7 +374,7 @@ fn string_value(resolved: Value, binding: &Value) -> Value {
 /// template a function parses from data too, so a write that makes one unparsable is refused
 /// and undone. A template over the expression limits is no syntax error: it stays an ordinary
 /// evaluation error.
-fn refusal(resolved: &Resolved) -> Option<Error> {
+pub(super) fn refusal(resolved: &Resolved) -> Option<Error> {
     resolved.outcome.errors.iter().find_map(|error| {
         if error.is_index_outside_template() {
             Some(ProcessFailure::IndexOutsideTemplate.into())

@@ -43,6 +43,7 @@ fn an_answer_refreshes_the_nodes_holding_the_call() {
         node: root,
         props: vec!["text".into()],
         metadata: false,
+        accessibility: false,
         validation: false,
     }]);
     assert_that!(outcome.outbound.is_empty()).is_true();
@@ -97,6 +98,7 @@ fn a_failed_answer_fails_the_check_that_waited_on_it() {
         matches!(
             change,
             NodeChange::Updated {
+                accessibility: false,
                 validation: true,
                 ..
             }

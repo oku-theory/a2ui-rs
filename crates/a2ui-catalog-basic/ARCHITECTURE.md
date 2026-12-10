@@ -7,7 +7,8 @@ The A2UI v1.0 basic catalog: 18 components and 14 functions, as published upstre
   The crate is licensed Apache-2.0 only, as that document is.
 - `src/lib.rs`: `CATALOG_ID`, `CATALOG_JSON` and `catalog()`, which loads it with
   `Catalog::parse` once, keeps it in a `OnceLock`, and returns the shared `&'static Catalog`;
-  only success is kept, so a load error is owned and fresh on each call.
+  only success is kept, so a load error is owned and fresh on each call. `fresh_catalog()`
+  parses an owned, independent `Catalog` each call, for hosts that need one (`Catalog` is not `Clone`).
 - `src/options.rs`: `BasicOptions` (`Locale`, `UrlOpener`; default `EnUs`, `NoOpener`).
 - `src/locale.rs`: `Locale` (plural category, separators, currency, default decimals, month
   and weekday names typed with `time`, AM/PM), `PluralCategory`, `CurrencyFormat`, `EnUs`.

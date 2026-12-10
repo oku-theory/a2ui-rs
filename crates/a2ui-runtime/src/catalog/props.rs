@@ -58,8 +58,11 @@ pub(crate) struct PropSpec {
     pub(crate) kind: PropKind,
 }
 
-/// Properties of the envelope, which are never props.
-const ENVELOPE: [&str; 2] = ["id", "component"];
+/// Properties of the envelope, which are never props: `accessibility` is read by the node
+/// builder (resolved, in the node's scope) into `Node.accessibility`, the one source. A
+/// catalog component that declares its own `accessibility` property keeps it validated by its
+/// own schema, but the node still reads the key as the envelope's.
+const ENVELOPE: [&str; 3] = ["id", "component", "accessibility"];
 
 /// Finds the property positions of every kept component and records them on it.
 ///

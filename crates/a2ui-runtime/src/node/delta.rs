@@ -23,6 +23,7 @@ pub(crate) struct Updated {
     /// The props added, removed or changed, in the node's order, removed ones last.
     pub(crate) props: Vec<String>,
     pub(crate) metadata: bool,
+    pub(crate) accessibility: bool,
     pub(crate) validation: bool,
 }
 
@@ -46,12 +47,16 @@ impl Updated {
                 .filter(|(name, _)| after.prop(name).is_none())
                 .map(|(name, _)| name.clone()),
         );
+        // The resolved attributes are compared, so a rebound path or call that reads
+        // differently shows.
+        let accessibility = before.accessibility != after.accessibility;
         let metadata = before.metadata != after.metadata;
         let validation = before.validation != after.validation;
-        (!props.is_empty() || metadata || validation).then_some(Self {
+        (!props.is_empty() || metadata || accessibility || validation).then_some(Self {
             node: after.id,
             props,
             metadata,
+            accessibility,
             validation,
         })
     }
@@ -92,6 +97,7 @@ impl Delta {
             node: update.node,
             props: update.props.clone(),
             metadata: update.metadata,
+            accessibility: update.accessibility,
             validation: update.validation,
         });
         destroyed.chain(created).chain(updated).collect()
