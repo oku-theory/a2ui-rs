@@ -36,7 +36,8 @@ pub enum View {
     Raw,
     /// As the processor's node tree resolved them: bindings evaluated, children by id.
     ///
-    /// A component no node holds (one `root` does not reach) reads as sent.
+    /// A component no node holds, because `root` does not reach it, reads as sent. One `root`
+    /// reaches that no node holds, other than under an empty template, fails the check.
     Resolved,
 }
 
@@ -72,7 +73,15 @@ pub fn check(
         assert_known_keys(want, &SURFACE_KEYS, &here)?;
         let resolved = match view {
             View::Resolved if want.contains_key("components") => {
-                snapshot::components(processor, id)
+                let nodes = snapshot::components(processor, id);
+                let lost = snapshot::dropped(processor, id, &nodes);
+                if !lost.is_empty() {
+                    return Err(format!(
+                        "{here}: reachable from root, but resolved to no node: {}",
+                        lost.join(", ")
+                    ));
+                }
+                nodes
             }
             View::Raw | View::Resolved => BTreeMap::new(),
         };
