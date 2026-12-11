@@ -13,11 +13,13 @@ categories = ["gui", "wasm", "web-programming"]
 include = ["src/**", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
 
 [dependencies]
-# A normal dependency from T5 on, so `cargo deny` judges its licenses (it skips dev-dependencies);
-# cargo warns it is unused until the first library code uses it (T6).
+a2ui-runtime.workspace = true
 leptos.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
 
 [dev-dependencies]
+a2ui-catalog-basic.workspace = true
 speculoos.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]

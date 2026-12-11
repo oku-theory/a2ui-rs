@@ -137,8 +137,11 @@ NodeTable: HashMap<NodeId, RwSignal<NodeView>>
 - Created: allocate a signal, insert it. Destroyed: remove it (Plan 5 guarantees a destroyed
   `NodeId` is never reused). Updated: set the signal. A `Pending` node (`kind` is `None`) renders a
   hidden placeholder `span.a2ui-pending` with `data-state="pending"`; when the component arrives,
-  the runtime's `Updated` on the same `NodeId` swaps its `kind`, and the keyed `<For>` keeps the
-  slot (the case `progressive_arrival_placeholder_upgrade_in_place`). A type change under one
+  the runtime replaces the pending node (its kind and state never change under one `NodeId`:
+  `node/delta.rs`): `Destroyed` plus `Created` with a new `NodeId`, and the parent's `Updated`
+  names the prop that lists it, so the new element takes the placeholder's position (the case
+  `progressive_arrival_placeholder_upgrade_in_place`; T11 checks what the case asserts of
+  element identity, and surfaces a mismatch). A type change under one
   component id is Destroyed plus Created with a new `NodeId`, so view state resets
   (`type_change_under_same_id_resets_view_state`).
 - Keys: the keyed `<For>` uses `NodeId`, never `instance_id`: a template item's identity is the

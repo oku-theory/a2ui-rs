@@ -35,7 +35,11 @@ dependencies = [
 name = "a2ui-leptos"
 version = "0.5.0"
 dependencies = [
+ "a2ui-catalog-basic",
+ "a2ui-runtime",
  "leptos",
+ "serde_json",
+ "snafu",
  "speculoos",
  "wasm-bindgen-test",
 ]
