@@ -16,7 +16,9 @@ The A2UI v1.0 basic catalog: 18 components and 14 functions, as published upstre
 - `src/functions/`: `functions(registry, options)` binds each implementation on `catalog()`;
   an absent argument reads as `null`. `validators`: `required`, `length` (code points, array
   items), `numeric`, `email`, `regex` (`DialectRegex`, its errors returned), each
-  `{"valid": bool}`; only `email` adds a `code` and `message` on failure, as the fixtures expect.
+  `{"valid": bool}` and nothing else on failure; only `email` adds its own `code` (`INVALID_EMAIL`)
+  and default `message`, as upstream's fixtures expect. A rule's `message` overrides it, the `code`
+  stays; nothing here localizes.
   `logic`: `and`/`or` (at least 2 `values`), `not`, via `coerce::boolean`.
   `text`: `formatString` (`CallContext::interpolate`), `openUrl` (`http`, `https`, `mailto`,
   `tel` only, then the opener; returns `null`). `number`: `formatNumber`, `formatCurrency`
