@@ -52,8 +52,8 @@ const CHILD_KEYS: [&str; 6] = [
 /// The components `processor` holds for `surface` that `root` reaches through its raw child ids,
 /// yet no node resolves.
 ///
-/// A template's `componentId` is not followed: an empty list expands it to no node, and what lies
-/// below it with it. An orphan, which `root` does not reach, is not listed. A processor that
+/// A template's `componentId` is never followed, empty or not: an empty list expands it to no
+/// node, and what lies below it with it; a non-empty one is left unchecked here. An orphan, which `root` does not reach, is not listed. A processor that
 /// resolves no nodes lists none.
 pub fn dropped(
     processor: &MessageProcessor,

@@ -37,7 +37,7 @@ pub enum View {
     /// As the processor's node tree resolved them: bindings evaluated, children by id.
     ///
     /// A component no node holds, because `root` does not reach it, reads as sent. One `root`
-    /// reaches that no node holds, other than under an empty template, fails the check.
+    /// reaches that no node holds, other than under a template, fails the check.
     Resolved,
 }
 

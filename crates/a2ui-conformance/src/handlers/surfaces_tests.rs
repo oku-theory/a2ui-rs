@@ -239,4 +239,7 @@ fn resolved_view_fails_a_reachable_component_without_a_node(
         json!({"components": {"root": {"component": "Column"}}}),
     );
     assert_that!(result.is_ok()).is_equal_to(passes);
+    if let Err(message) = result {
+        assert_that!(message.as_str()).contains("reachable from root, but resolved to no node: t");
+    }
 }
