@@ -1,5 +1,9 @@
 //! Browser checks, run by `just browser-test` in headless Chrome.
 #![cfg(target_arch = "wasm32")]
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test file: clippy's test allowance misses #[wasm_bindgen_test] cases"
+)]
 
 use leptos::mount::mount_to;
 use leptos::prelude::{ElementChild, IntoView, document};

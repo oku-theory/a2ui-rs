@@ -4,10 +4,12 @@
 # renovate: datasource=rust-version versioning=rust-release-channel
 nightly := "nightly-2026-11-26"
 
-# Formatting, lints, dependency rules, pinned and audited actions, and the wasm build.
+# Formatting, native and wasm32 lints, dependency rules, pinned and audited actions, wasm build.
+# a2ui-leptos's browser-only code and tests exist for wasm32 alone, so they are linted there too.
 check:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p a2ui-leptos --target wasm32-unknown-unknown --all-targets -- -D warnings
     just deps
     just actions-pinned
     just zizmor
