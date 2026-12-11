@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/a2ui-runtime", "crates/a2ui-catalog-basic", "crates/a2ui-conformance"]
+members = [
+    "crates/a2ui-runtime",
+    "crates/a2ui-catalog-basic",
+    "crates/a2ui-leptos",
+    "crates/a2ui-conformance",
+]
 
 [workspace.package]
 version = "0.5.0"
@@ -19,6 +24,9 @@ a2ui-runtime = { path = "crates/a2ui-runtime", version = "0.5.0" }
 # and regex float as before. Its error texts, which our tests quote, change for us only through the reviewed
 # Cargo.lock (plan 2b, Decision 26).
 jsonschema = { version = "0.61.1", default-features = false }
+# Pinned exactly, CSR only (Plan 6, decisions 133 and 134): a Leptos release is a reviewed task,
+# never a silent float. `csr` pulls `server_fn` whatever the features, so `default-features` is off.
+leptos = { version = "=0.8.23", default-features = false, features = ["csr"] }
 libtest-mimic = "0.8.2"
 nom = { version = "8.0.0", default-features = false, features = ["alloc"] }
 percent-encoding = "2.3.2"
@@ -33,6 +41,8 @@ time = { version = "0.3.55", default-features = false, features = ["parsing", "m
 toml = "1.2.1"
 trybuild = "1.0.122"
 unicode-ident = "1.0.27"
+# The browser test harness; its runner must match the locked wasm-bindgen release.
+wasm-bindgen-test = "0.3.80"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

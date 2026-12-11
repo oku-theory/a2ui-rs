@@ -1,0 +1,25 @@
+[package]
+name = "a2ui-leptos"
+description = "Leptos renderer for A2UI v1.0 surfaces driven by a2ui-runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["a2ui", "ui", "leptos", "wasm", "renderer"]
+categories = ["gui", "wasm", "web-programming"]
+# An allowlist (plan 2b, Decision 42): tests/ and any file not listed stay out of the package.
+include = ["src/**", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
+
+# Leptos moves to [dependencies] with the first library code that uses it (T6): until then only the
+# tests do, and cargo warns on an unused dependency.
+[dev-dependencies]
+leptos.workspace = true
+speculoos.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test.workspace = true
+
+[lints]
+workspace = true

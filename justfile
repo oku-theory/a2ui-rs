@@ -100,7 +100,7 @@ lock-diff base="origin/main":
 
 # The runtime must build for the browser.
 wasm:
-    cargo build -p a2ui-runtime -p a2ui-catalog-basic --target wasm32-unknown-unknown
+    cargo build -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --target wasm32-unknown-unknown
 
 # Fuzzes `target` for `seconds` with libFuzzer and fuzz/a2ui.dict, from the corpus in
 # fuzz/corpus/<target>, seeded from vendor/a2ui; scripts/fuzz_targets.py holds each target's
@@ -529,7 +529,7 @@ audit:
     python3 -B scripts/fuzz_lock.py assemble
     cargo audit --deny yanked --file fuzz/Cargo.lock
 
-# Packages both libraries as crates.io receives them, each built from its package alone, so a
+# Packages the libraries as crates.io receives them, each built from its package alone, so a
 # file missing from `include` fails here rather than for a user; their license texts must ship.
 package:
     #!/usr/bin/env bash
@@ -563,7 +563,8 @@ package:
     shipped a2ui-runtime README.md LICENSE-MIT LICENSE-APACHE schemas/v1_0/LICENSE \
         ${notice[@]+"${notice[@]/#/schemas/v1_0/}"}
     shipped a2ui-catalog-basic LICENSE-A2UI catalog.json ${notice[@]+"${notice[@]}"}
-    cargo package -p a2ui-runtime -p a2ui-catalog-basic --locked $dirty
+    shipped a2ui-leptos README.md LICENSE-MIT LICENSE-APACHE
+    cargo package -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --locked $dirty
 
 # The full pre-merge gate.
 # `audit` first, before any build script runs; `package` before `test`, so no file a test writes

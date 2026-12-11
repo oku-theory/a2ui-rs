@@ -18,3 +18,8 @@ publish_no_verify = true
 [[package]]
 name = "a2ui-conformance"
 release = false
+
+# The Leptos renderer: released with the runtime it renders, at the workspace version.
+[[package]]
+name = "a2ui-leptos"
+release = true

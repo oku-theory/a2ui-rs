@@ -27,10 +27,10 @@ def published():
 class PackageIncludeTest(unittest.TestCase):
     """Every published crate lists the files it ships."""
 
-    def test_published_crates_are_the_two_libraries(self):
+    def test_published_crates_are_the_three_libraries(self):
         self.assertEqual(
             sorted(published()),
-            ["crates/a2ui-catalog-basic", "crates/a2ui-runtime"],
+            ["crates/a2ui-catalog-basic", "crates/a2ui-leptos", "crates/a2ui-runtime"],
             "a published crate was added or removed: give it an `include` and update this list",
         )
 
