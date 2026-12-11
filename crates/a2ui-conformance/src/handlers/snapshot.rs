@@ -39,6 +39,64 @@ pub fn components(processor: &MessageProcessor, surface: &str) -> BTreeMap<Strin
         .collect()
 }
 
+/// The keys under which a component names its children, in every catalog the cases use.
+const CHILD_KEYS: [&str; 6] = [
+    "child",
+    "children",
+    "componentId",
+    "trigger",
+    "content",
+    "entryPoint",
+];
+
+/// The components `processor` holds for `surface` that `root` reaches through its raw child ids,
+/// yet no node resolves.
+///
+/// A template's `componentId` is never followed, empty or not: an empty list expands it to no
+/// node, and what lies below it with it; a non-empty one is left unchecked here. An orphan, which `root` does not reach, is not listed. A processor that
+/// resolves no nodes lists none.
+pub fn dropped(
+    processor: &MessageProcessor,
+    surface: &str,
+    nodes: &BTreeMap<String, Value>,
+) -> Vec<String> {
+    let (Some(held), Some(_)) = (processor.surface(surface), processor.root(surface)) else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = vec!["root".to_owned()];
+    let mut lost = Vec::new();
+    while let Some(id) = pending.pop() {
+        let Some(component) = held.component(&id) else {
+            continue;
+        };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if !nodes.contains_key(&id) {
+            lost.push(id);
+            continue;
+        }
+        for (key, value) in component {
+            named(CHILD_KEYS.contains(&key.as_str()), value, &mut pending);
+        }
+    }
+    lost
+}
+
+/// The ids `value` names as children, pushed on `into`: the strings under a child key.
+fn named(slot: bool, value: &Value, into: &mut Vec<String>) {
+    match value {
+        Value::String(id) if slot => into.push(id.clone()),
+        Value::Array(items) => items.iter().for_each(|item| named(slot, item, into)),
+        Value::Object(fields) if fields.contains_key("path") => {}
+        Value::Object(fields) => fields
+            .iter()
+            .for_each(|(key, item)| named(CHILD_KEYS.contains(&key.as_str()), item, into)),
+        _ => {}
+    }
+}
+
 /// Each node id `prop` holds, pushed on `into`.
 fn children(prop: &Prop, into: &mut Vec<NodeId>) {
     match prop {

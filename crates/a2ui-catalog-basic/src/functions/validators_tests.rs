@@ -1,9 +1,13 @@
-use a2ui_runtime::{Category, ErrorCode};
+use a2ui_runtime::{
+    AgentMessage, CatalogSet, Category, ErrorCode, FixedClock, FunctionRegistry, MessageLimits,
+    MessageProcessor, Severity,
+};
 use rstest::rstest;
 use serde_json::{Value, json};
 use speculoos::prelude::*;
 
 use super::super::test_support::call;
+use crate::{BasicOptions, CATALOG_ID, functions};
 
 /// `{"valid": valid}`, the result every validator returns.
 fn valid(valid: bool) -> Value {
@@ -124,4 +128,107 @@ fn regex_refused_pattern_returns_dialect_error(#[case] pattern: &str, #[case] co
 fn regex_pattern_not_a_string_is_an_expression_error() {
     let error = call("regex", json!({ "pattern": 1, "value": "1" })).unwrap_err();
     assert_that!(error.code()).is_equal_to(ErrorCode::ExpressionError);
+}
+
+/// Every validator's failure, keyed by name: `{"valid": false}` and nothing else, except `email`.
+#[rstest]
+#[case::required("required", json!({"value": ""}))]
+#[case::length("length", json!({"value": "ab", "min": 3}))]
+#[case::numeric("numeric", json!({"value": "abc"}))]
+#[case::regex("regex", json!({"value": "abc", "pattern": "^[0-9]+$"}))]
+fn bare_validators_fail_as_valid_false_with_no_code_or_message(
+    #[case] name: &str,
+    #[case] args: Value,
+) {
+    let result = call(name, args).unwrap();
+
+    assert_that!(result).is_equal_to(json!({"valid": false}));
+    assert_that!(result.as_object().unwrap().len()).is_equal_to(1);
+}
+
+/// A check result as `(valid, code, message, severity)`.
+type Shape = (bool, Option<String>, Option<String>, Severity);
+
+/// Surface `s` whose `TextField` `f` holds `value` and carries one `check` rule; its validation.
+fn field_results(value: &str, condition: &Value, message: Option<&str>) -> Vec<Shape> {
+    let mut catalogs = CatalogSet::new();
+    catalogs.insert(crate::fresh_catalog().unwrap()).unwrap();
+    let mut registry = FunctionRegistry::new();
+    functions(&mut registry, BasicOptions::default()).unwrap();
+    let mut processor = MessageProcessor::new(catalogs, std::sync::Arc::new(FixedClock::default()))
+        .with_nodes(true)
+        .with_functions(registry);
+    let mut rule = json!({"condition": condition});
+    if let Some(message) = message {
+        rule["message"] = json!(message);
+    }
+    let create = json!({"version": "1.0", "createSurface": {
+        "surfaceId": "s", "catalogId": CATALOG_ID,
+        "dataModel": {"v": value},
+        "components": [{"id": "root", "component": "TextField", "label": "L",
+            "value": {"@path": "/v"}, "checks": [rule]}]}});
+    processor
+        .handle(&AgentMessage::from_json(&create, &MessageLimits::default()).unwrap())
+        .unwrap();
+    let root = processor.root("s").unwrap();
+    let node = processor.node("s", root).unwrap();
+    let results = &node.validation.as_ref().unwrap().results;
+    results
+        .iter()
+        .map(|r| (r.valid, r.code.clone(), r.message.clone(), r.severity))
+        .collect()
+}
+
+fn email_condition() -> Value {
+    json!({"@call": "email", "args": {"value": {"@path": "/v"}}})
+}
+
+#[test]
+fn email_failure_without_a_rule_message_keeps_its_own_code_and_message() {
+    let results = field_results("nope", &email_condition(), None);
+
+    assert_that!(results).is_equal_to(vec![(
+        false,
+        Some("INVALID_EMAIL".to_owned()),
+        Some("Please enter a valid email address (e.g. user@example.com).".to_owned()),
+        Severity::Error,
+    )]);
+}
+
+#[test]
+fn email_failure_with_a_rule_message_keeps_the_code_and_the_rule_message_wins() {
+    let results = field_results(
+        "nope",
+        &email_condition(),
+        Some("Must be a valid email address."),
+    );
+
+    assert_that!(results).is_equal_to(vec![(
+        false,
+        Some("INVALID_EMAIL".to_owned()),
+        Some("Must be a valid email address.".to_owned()),
+        Severity::Error,
+    )]);
+}
+
+#[rstest]
+#[case::required("required", json!({"value": {"@path": "/v"}}), "")]
+#[case::length("length", json!({"value": {"@path": "/v"}, "min": 3}), "ab")]
+#[case::numeric("numeric", json!({"value": {"@path": "/v"}, "min": 0}), "abc")]
+#[case::regex("regex", json!({"value": {"@path": "/v"}, "pattern": "^[0-9]+$"}), "abc")]
+fn bare_validator_failure_surfaces_with_the_rule_message_and_no_code(
+    #[case] name: &str,
+    #[case] args: Value,
+    #[case] value: &str,
+) {
+    let condition = json!({"@call": name, "args": args});
+
+    let results = field_results(value, &condition, Some("Rule says no."));
+
+    assert_that!(results).is_equal_to(vec![(
+        false,
+        None,
+        Some("Rule says no.".to_owned()),
+        Severity::Error,
+    )]);
 }

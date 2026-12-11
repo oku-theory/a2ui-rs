@@ -23,7 +23,7 @@ versionless `evaluate_function` cases on v1.0; `versionless.toml` `[[wrap]]` pin
   validation_schema (`schema_eq`), catalog_checks (entries, `selfContained`, `matchesBuiltinCatalog`); `catalog_input`
   (`catalogId`/`protocolVersion` overrides); `processing` (`process_messages` reads components as sent, `validate` on a
   node-building processor);
-  `snapshot`: the resolved components and validation by instance id; `catalogs`; `surfaces`; `reports`; `functions`
+  `snapshot`: the resolved components and validation by instance id, and `dropped` (reachable from `root` by raw child ids, no node: `View::Resolved` fails; orphans and template ids excused); `catalogs`; `surfaces`; `reports`; `functions`
   (`evaluate_function`, `select_catalog`); `harness`: the shared builder (`declare`, `catalog`, `processor`) of `actions`, `rpc`, `routing`;
   `actions`: `dispatch_action` with `incrementCounter`/`failingAction`; `rpc`: `handle_rpc`, one runner per scenario (`inbound`, `calls`,
   `action`, `binding`: `uiBindingScenario` on a node-resolving surface), `echo` the function table;

@@ -138,8 +138,12 @@ fn resolving() -> MessageProcessor {
 }
 
 fn resolved(surface: Value) -> Result<(), String> {
+    resolved_on(&resolving(), surface)
+}
+
+fn resolved_on(processor: &MessageProcessor, surface: Value) -> Result<(), String> {
     check(
-        &resolving(),
+        processor,
         &json!({"surfaces": {"s1": surface}}),
         "step 0",
         View::Resolved,
@@ -176,4 +180,66 @@ fn resolved_view_of_a_processor_without_nodes_reads_components_as_sent() {
 #[case::unknown_component(json!({"isValid": {"nope": true}}), false)]
 fn a_node_without_checks_is_valid_and_holds_none(#[case] surface: Value, #[case] passes: bool) {
     assert_that!(resolved(surface).is_ok()).is_equal_to(passes);
+}
+
+/// A processor resolving nodes whose `root` holds `body` as its Column children, over `t`, a Text.
+///
+/// Column's `child` is a plain string in this catalog, so a node tree never holds the component it
+/// names: the resolver drops what the raw graph reaches.
+fn dropping(root: Value) -> MessageProcessor {
+    let document = json!({"catalogId": "c", "protocolVersion": "1.0", "components": {
+        "Column": {"type": "object", "properties": {
+            "children": {"$ref": "common_types.json#/$defs/ChildList"},
+            "child": {"type": "string"}}},
+        "Text": {"type": "object", "properties": {"text": {"type": "string"}}}}});
+    let mut set = CatalogSet::new();
+    set.insert(Catalog::from_json(&document, None, None).unwrap())
+        .unwrap();
+    let mut processor = MessageProcessor::new(
+        set,
+        std::sync::Arc::new(a2ui_runtime::FixedClock::default()),
+    )
+    .with_rules(a2ui_runtime::ValidationRules::permissive())
+    .with_nodes(true);
+    processor
+        .handle_batch(&json!([{"version": "1.0", "createSurface": {
+            "surfaceId": "s1", "catalogId": "c",
+            "components": [
+                {"id": "root", "component": "Column", "children": root},
+                {"id": "t", "component": "Text", "text": "hi"},
+                {"id": "item", "component": "Text", "text": "row"}],
+            "dataModel": {"empty": []}}}]))
+        .unwrap();
+    processor
+}
+
+#[rstest]
+#[case::reachable_without_a_node(json!([]), json!("t"), false)]
+#[case::empty_template_is_excused(json!({"componentId": "item", "path": "/empty"}), json!(null), true)]
+#[case::orphan_is_excused(json!([]), json!(null), true)]
+fn resolved_view_fails_a_reachable_component_without_a_node(
+    #[case] children: Value,
+    #[case] child: Value,
+    #[case] passes: bool,
+) {
+    let processor = dropping(children);
+    let processor = if child.is_null() {
+        processor
+    } else {
+        let mut processor = processor;
+        processor
+            .handle_batch(&json!([{"version": "1.0", "updateComponents": {
+                "surfaceId": "s1",
+                "components": [{"id": "root", "component": "Column", "children": [], "child": child}]}}]))
+            .unwrap();
+        processor
+    };
+    let result = resolved_on(
+        &processor,
+        json!({"components": {"root": {"component": "Column"}}}),
+    );
+    assert_that!(result.is_ok()).is_equal_to(passes);
+    if let Err(message) = result {
+        assert_that!(message.as_str()).contains("reachable from root, but resolved to no node: t");
+    }
 }

@@ -1,8 +1,9 @@
 //! The validators `required`, `length`, `numeric`, `email` and `regex`.
 //!
-//! Each returns `{"valid": bool}`; `email` also names a `code` and a `message` when it fails
-//! (`validation_result.yaml` expects them). A value that cannot be checked (an unparseable number, say)
-//! is invalid, not an error; a malformed bound or pattern is an error.
+//! Each returns `{"valid": bool}` and nothing else on failure; `email` also names a `code` and a
+//! `message` (`validation_result.yaml` expects them). A check rule's own message replaces that
+//! default and the code stays; nothing here is localized. A value that cannot be checked (an
+//! unparseable number, say) is invalid, not an error; a malformed bound or pattern is an error.
 
 use a2ui_runtime::{Args, CallContext, DialectRegex, Error, coerce};
 use serde_json::{Value, json};
