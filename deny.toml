@@ -5,3 +5,15 @@ unknown-git = "deny"
 
 [licenses]
 allow = ["MIT", "MIT-0", "Apache-2.0", "Unicode-3.0", "Zlib"]
+
+# Per crate, never a global allow, so a future BSL or CC0 crate is still refused (Plan 6, Open
+# question 4). Both come with leptos =0.8.23 whatever its features: `server_fn`, a non-optional
+# dependency, hashes with xxhash-rust (BSL-1.0, permissive, no attribution in binaries), and
+# `wasm_split_macros`, a proc-macro, encodes with base16 (CC0-1.0, public domain).
+[[licenses.exceptions]]
+crate = "xxhash-rust"
+allow = ["BSL-1.0"]
+
+[[licenses.exceptions]]
+crate = "base16"
+allow = ["CC0-1.0"]

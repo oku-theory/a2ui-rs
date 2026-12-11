@@ -12,10 +12,12 @@ categories = ["gui", "wasm", "web-programming"]
 # An allowlist (plan 2b, Decision 42): tests/ and any file not listed stay out of the package.
 include = ["src/**", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
 
-# Leptos moves to [dependencies] with the first library code that uses it (T6): until then only the
-# tests do, and cargo warns on an unused dependency.
-[dev-dependencies]
+[dependencies]
+# A normal dependency from T5 on, so `cargo deny` judges its licenses (it skips dev-dependencies);
+# cargo warns it is unused until the first library code uses it (T6).
 leptos.workspace = true
+
+[dev-dependencies]
 speculoos.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]

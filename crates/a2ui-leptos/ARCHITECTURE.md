@@ -12,6 +12,12 @@ rendering (`csr`, `default-features = false`). The design is
 - `tests/native.rs`: native checks of the reactive layer, under nextest.
 - `tests/browser.rs`: `wasm_bindgen_test` cases, built for `wasm32` only and run in headless
   Chrome.
+- `examples/empty_mount.rs`: an empty view mounted on `<body>`; `just wasm-size` prints its
+  release size after wasm-bindgen, raw and gzipped.
+
+Gates: `just browser-test` runs the browser cases (pinned Chrome and chromedriver in CI) and fails
+when fewer pass than `#[wasm_bindgen_test]` attributes are declared. `deny.toml` admits two
+licenses for this crate's tree alone: `xxhash-rust` (BSL-1.0) and `base16` (CC0-1.0).
 
 Rules: no `inner_html` anywhere; `a2ui-runtime` stays free of Leptos, wasm-bindgen and web-sys
 (`just deps` checks the runtime's direct dependencies).

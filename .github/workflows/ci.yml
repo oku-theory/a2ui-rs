@@ -63,10 +63,21 @@ jobs:
           cache-on-failure: true
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-nextest,just,cargo-deny,cargo-audit,zizmor
+          # wasm-bindgen's runner at the release Cargo.lock holds (`just browser-test-tool`).
+          tool: cargo-nextest,just,cargo-deny,cargo-audit,zizmor,wasm-bindgen@0.2.130
           # Each tool from the pinned commit's manifest, its checksum verified, or the step fails.
           fallback: none
+      # A pinned Chrome for Testing and its chromedriver for `just browser-test` (Plan 6,
+      # decision 143): a new browser is a reviewed change, not the runner image's latest.
+      - id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: 158.0.8127.88
+          install-chromedriver: true
       - run: just ci
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
   # What a pull request's Cargo.lock change adds, removes and updates, each new release with its
   # crates.io publish date, on the run's summary page (t-1636): in the raw diff a new crate is one
   # [[package]] block among many. It builds nothing and only reads crates.io's API.

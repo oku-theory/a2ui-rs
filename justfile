@@ -76,11 +76,97 @@ deps:
         -i wasm-bindgen --depth 1 --prefix none | sed 's/ v.*//' | grep -vx wasm-bindgen | sort -u)"
     test "$parents" = getrandom
 
-# Every test, conformance suites included, then doctests, which nextest does not run.
+# Every native test, conformance suites included, then doctests, which nextest does not run.
 test:
     cargo nextest run --workspace
     cargo test --doc --workspace
     just lock-diff-test
+    @echo "native half only: just browser-test runs a2ui-leptos's browser tests"
+
+# wasm-bindgen-test-runner is the release of wasm-bindgen Cargo.lock holds: another one fails
+# to read the test bundle, or reads it otherwise.
+browser-test-tool:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    locked="$(cargo metadata --format-version 1 --locked \
+        | jq -r '[.packages[] | select(.name == "wasm-bindgen") | .version] | unique | .[]')"
+    if [ "$(wc -l <<< "$locked")" -ne 1 ] || [ -z "$locked" ]; then
+        echo "Cargo.lock holds no single wasm-bindgen release: $locked" >&2
+        exit 1
+    fi
+    hint="cargo install wasm-bindgen-cli --version =$locked --locked"
+    if ! command -v wasm-bindgen-test-runner > /dev/null; then
+        echo "wasm-bindgen-test-runner is missing: $hint" >&2
+        exit 1
+    fi
+    runner="$(wasm-bindgen-test-runner --version | sed -n 's/^wasm-bindgen-test-runner //p')"
+    if [ "$runner" != "$locked" ]; then
+        echo "wasm-bindgen-test-runner is $runner, Cargo.lock holds wasm-bindgen $locked: $hint" >&2
+        exit 1
+    fi
+    echo "wasm-bindgen-test-runner $runner"
+
+# a2ui-leptos's browser tests in headless Chrome (Plan 6, decision 143). A missing or mismatched
+# driver fails, never skips, and so does a run that passed fewer tests than the crate declares.
+browser-test: browser-test-tool
+    #!/usr/bin/env bash
+    set -euo pipefail
+    hint="install Chrome and the chromedriver of its major version (Chrome for Testing), then set \
+    CHROMEDRIVER to the driver and CHROME to the browser when they are not on PATH"
+    driver="${CHROMEDRIVER:-$(command -v chromedriver || true)}"
+    if [ -z "$driver" ] || [ ! -x "$driver" ]; then
+        echo "chromedriver not found: $hint" >&2
+        exit 1
+    fi
+    chrome="${CHROME:-}"
+    if [ -z "$chrome" ]; then
+        for candidate in google-chrome google-chrome-stable chromium chromium-browser \
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+            "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+            if command -v "$candidate" > /dev/null; then chrome="$(command -v "$candidate")"; break; fi
+        done
+    fi
+    if [ -z "$chrome" ]; then
+        echo "Chrome not found: $hint" >&2
+        exit 1
+    fi
+    major() { sed -nE 's/.* ([0-9]+)\.[0-9]+\.[0-9]+\.[0-9]+.*/\1/p' | head -n 1; }
+    driver_major="$("$driver" --version | major)"
+    chrome_major="$("$chrome" --version | major)"
+    if [ -z "$driver_major" ] || [ "$driver_major" != "$chrome_major" ]; then
+        echo "chromedriver $driver_major does not drive Chrome $chrome_major: $hint" >&2
+        exit 1
+    fi
+    echo "Chrome $chrome_major, chromedriver $driver_major"
+    # Every attribute, src/ and tests/: the passed count must reach it.
+    declared="$(find crates/a2ui-leptos/src crates/a2ui-leptos/tests -name '*.rs' -exec cat {} + \
+        | grep -cE '^[[:space:]]*#\[wasm_bindgen_test(\(.*\))?\]' || true)"
+    if [ "$declared" -eq 0 ]; then
+        echo "a2ui-leptos declares no #[wasm_bindgen_test]" >&2
+        exit 1
+    fi
+    log="$(mktemp)"
+    # The runner tells chromedriver nothing of $chrome by itself: without this, the driver starts
+    # whichever Chrome it finds first, not the one whose major was checked (or CI's pinned one).
+    caps="$(mktemp)"
+    trap 'rm -f "$log" "$caps"' EXIT
+    jq -n --arg binary "$chrome" '{"goog:chromeOptions": {binary: $binary}}' > "$caps"
+    WASM_BINDGEN_TEST_WEBDRIVER_JSON="$caps" \
+        CHROMEDRIVER="$driver" WASM_BINDGEN_TEST_TIMEOUT="${WASM_BINDGEN_TEST_TIMEOUT:-120}" \
+        CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+        cargo test -p a2ui-leptos --target wasm32-unknown-unknown --locked 2>&1 | tee "$log"
+    # Each test binary's summary line: passes summed, and no ignored or filtered test.
+    passed="$(sed -nE 's/^test result: ok\. ([0-9]+) passed.*/\1/p' "$log" \
+        | awk '{ sum += $1 } END { print sum + 0 }')"
+    if grep -E '^test result: .* [1-9][0-9]* (ignored|filtered out)' "$log" >&2; then
+        echo "a browser test was ignored or filtered out" >&2
+        exit 1
+    fi
+    if [ "${passed:-0}" -ne "$declared" ]; then
+        echo "$declared browser tests declared, ${passed:-0} passed" >&2
+        exit 1
+    fi
+    echo "$passed of $declared browser tests passed"
 
 # The upstream timing cases (`measure_growth`), which a normal run records as skipped: a release
 # build, one at a time, since times depend on the machine and its load.
@@ -98,9 +184,34 @@ lock-diff-test:
 lock-diff base="origin/main":
     python3 -B scripts/lock_diff.py "$(git merge-base "{{base}}" HEAD)"
 
-# The runtime must build for the browser.
+# The libraries must build for the browser; then the empty mount's size.
 wasm:
     cargo build -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --target wasm32-unknown-unknown
+    just wasm-size
+
+# The release wasm of an empty Leptos mount, as wasm-bindgen emits it, raw and gzipped: the floor
+# of every surface's bundle. It prints and does not fail until the owner sets the gzip budget from
+# this measurement (Plan 6, Open question 7).
+wasm-size: browser-test-tool
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # cargo's own path, wherever build-dir puts it.
+    wasm="$(cargo build -p a2ui-leptos --release --example empty_mount \
+        --target wasm32-unknown-unknown --locked --message-format json \
+        | jq -r 'select(.reason == "compiler-artifact" and .target.name == "empty_mount")
+            | .filenames[] | select(endswith(".wasm"))')"
+    if [ ! -f "$wasm" ]; then
+        echo "no wasm built for the empty_mount example: $wasm" >&2
+        exit 1
+    fi
+    mkdir -p target
+    out="$(mktemp -d target/wasm-size.XXXXXX)"
+    trap 'rm -rf "$out"' EXIT
+    wasm-bindgen --target web --out-dir "$out" "$wasm"
+    bytes="$(wc -c < "$out/empty_mount_bg.wasm" | tr -d ' ')"
+    gzipped="$(gzip -9c "$out/empty_mount_bg.wasm" | wc -c | tr -d ' ')"
+    glue="$(wc -c < "$out/empty_mount.js" | tr -d ' ')"
+    echo "empty mount: wasm $bytes bytes, $gzipped gzipped; JS glue $glue bytes"
 
 # Fuzzes `target` for `seconds` with libFuzzer and fuzz/a2ui.dict, from the corpus in
 # fuzz/corpus/<target>, seeded from vendor/a2ui; scripts/fuzz_targets.py holds each target's
@@ -204,7 +315,8 @@ msrv:
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target/msrv}"
     just msrv-toolchain
     cargo build --workspace --all-targets --locked
-    cargo build -p a2ui-runtime -p a2ui-catalog-basic --target wasm32-unknown-unknown --locked
+    cargo build -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --target wasm32-unknown-unknown \
+        --locked
     cargo nextest run --workspace --locked -E 'not binary(reason_compile_fail)'
     cargo test --doc --workspace --locked
     just msrv-compile-fail
@@ -328,6 +440,7 @@ msrv-resolved:
     # Each crate's own version, as cargo packages it: a pre-release or a per-crate one included.
     runtime="$(just crate-version a2ui-runtime)"
     catalog="$(just crate-version a2ui-catalog-basic)"
+    leptos="$(just crate-version a2ui-leptos)"
     # Cargo.lock proves our versions only. A crate of its own, with no lock, no dev-dependencies
     # and no rust-version, resolves the newest versions this rustc accepts (resolver 3, as in an
     # edition 2024 crate), the way a user's does; its `[workspace]` keeps it out of ours. A
@@ -337,10 +450,10 @@ msrv-resolved:
     trap 'rm -rf "$user"' EXIT
     # It depends on the packages crates.io would get, unpacked, not on our sources: a file missing
     # from `include` fails here too; --no-verify, as nothing is built yet.
-    cargo package -p a2ui-runtime -p a2ui-catalog-basic --locked --no-verify --allow-dirty \
-        --target-dir "$PWD/$user/package"
+    cargo package -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --locked --no-verify \
+        --allow-dirty --target-dir "$PWD/$user/package"
     mkdir "$user/packages" "$user/src"
-    for package in "a2ui-runtime-$runtime" "a2ui-catalog-basic-$catalog"; do
+    for package in "a2ui-runtime-$runtime" "a2ui-catalog-basic-$catalog" "a2ui-leptos-$leptos"; do
         tar -xzf "$user/package/package/$package.crate" -C "$user/packages"
     done
     : > "$user/src/lib.rs"
@@ -356,10 +469,12 @@ msrv-resolved:
     [dependencies]
     a2ui-runtime = "=$runtime"
     a2ui-catalog-basic = "=$catalog"
+    a2ui-leptos = "=$leptos"
 
     [patch.crates-io]
     a2ui-runtime = { path = "packages/a2ui-runtime-$runtime" }
     a2ui-catalog-basic = { path = "packages/a2ui-catalog-basic-$catalog" }
+    a2ui-leptos = { path = "packages/a2ui-leptos-$leptos" }
 
     [workspace]
     exclude = ["packages"]
@@ -371,7 +486,7 @@ msrv-resolved:
     # releases stop the run before any build script does.
     cargo generate-lockfile --manifest-path "$user/Cargo.toml"
     # A patch cargo did not use only warns: our crates must come from the packages, sourceless.
-    ours='^name = "a2ui-(runtime|catalog-basic)"$'
+    ours='^name = "a2ui-(runtime|catalog-basic|leptos)"$'
     if grep -A2 -E "$ours" "$user/Cargo.lock" | grep -q '^source'; then
         echo "the user crate resolved a2ui from a registry, not from the packages" >&2
         exit 1
@@ -413,10 +528,11 @@ minimal-versions: nightly-toolchain
     export CARGO_TARGET_DIR="$PWD/$copy/target"
     # The libraries' dependencies as resolved, for the log.
     cargo tree --manifest-path "$copy/Cargo.toml" --locked -p a2ui-runtime -p a2ui-catalog-basic \
-        --target all -e normal,build --prefix none | sed -E 's/ \((\*|proc-macro)\)//g' | sort -u
-    cargo check --manifest-path "$copy/Cargo.toml" --locked -p a2ui-runtime -p a2ui-catalog-basic
+        -p a2ui-leptos --target all -e normal,build --prefix none | sed -E 's/ \((\*|proc-macro)\)//g' | sort -u
     cargo check --manifest-path "$copy/Cargo.toml" --locked -p a2ui-runtime -p a2ui-catalog-basic \
-        --target wasm32-unknown-unknown
+        -p a2ui-leptos
+    cargo check --manifest-path "$copy/Cargo.toml" --locked -p a2ui-runtime -p a2ui-catalog-basic \
+        -p a2ui-leptos --target wasm32-unknown-unknown
 
 # Checks the pinned nightly is dated, installs it and logs its cargo's version.
 [private]
@@ -569,7 +685,7 @@ package:
 # The full pre-merge gate.
 # `audit` first, before any build script runs; `package` before `test`, so no file a test writes
 # under a crate slips into the package.
-ci: audit check package test
+ci: audit check package test browser-test
 
 # Writes the executed-case manifest (one process, so no duplicate records).
 conformance-manifest dir:

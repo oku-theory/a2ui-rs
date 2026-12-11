@@ -1,4 +1,5 @@
 //! Native checks: the reactive layer the renderer builds on runs without a browser.
+#![cfg(not(target_arch = "wasm32"))]
 
 use leptos::prelude::{Get, Owner, RwSignal, Set};
 use speculoos::prelude::*;
