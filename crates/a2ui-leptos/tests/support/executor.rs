@@ -1,10 +1,11 @@
 //! The browser runner: each case's host and mounted surface, its ops, and its assertions read
 //! back from the live DOM.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use a2ui_conformance::handlers::{bind_test_functions, test_catalog};
 use a2ui_conformance::json_eq;
 use a2ui_leptos::{Error, Host, NodeCtx, RendererRegistry, UnmountHandle};
 use a2ui_runtime::{AgentMessage, Catalog, MessageLimits, Prop, ValidationRules};
@@ -16,6 +17,7 @@ use serde_json::{Map, Value};
 use super::a11y::a11y_check;
 use super::controls::{checked, control_value, role, user_input};
 use super::dom_snapshot::snapshot;
+use super::effects::{Reports, actions, compare_actions, errors, outbound_eq, resolve_refs};
 use super::runner::{AccessibilityCase, AdapterCase, Expect, Op};
 use super::view_tree::{DomNode, NodeState, compare};
 
@@ -57,7 +59,9 @@ struct Rig {
     parent: HtmlElement,
     handle: Option<UnmountHandle>,
     sent: Rc<RefCell<Vec<Value>>>,
-    errors: Rc<RefCell<Vec<String>>>,
+    /// How many messages were sent before the running step.
+    step_sent: Cell<usize>,
+    reports: Rc<RefCell<Reports>>,
 }
 
 impl Rig {
@@ -68,21 +72,46 @@ impl Rig {
         messages: &[Value],
         at: &str,
     ) -> Result<Self, String> {
+        // The basic catalog also declares the suite's test functions, which the host binds.
+        let basic = a2ui_catalog_basic::CATALOG_ID;
+        let catalogs = catalogs
+            .into_iter()
+            .map(|catalog| {
+                if catalog.id() == basic {
+                    test_catalog(at)
+                } else {
+                    Ok(catalog)
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        // `Catalog` is not `Clone`: the binding gets a twin of the one the host holds.
+        let bound = catalogs
+            .iter()
+            .any(|catalog| catalog.id() == basic)
+            .then(|| test_catalog(at))
+            .transpose()?;
+        let model = data_model(messages);
         let mut catalogs = catalogs.into_iter();
         let first = catalogs
             .next()
             .ok_or_else(|| format!("{at}: the case names no catalog"))?;
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let errors = Rc::new(RefCell::new(Vec::new()));
-        let (outbound, reported) = (Rc::clone(&sent), Rc::clone(&errors));
+        let reports = Rc::new(RefCell::new(Reports::default()));
+        let (outbound, reported) = (Rc::clone(&sent), Rc::clone(&reports));
         let host = catalogs
             .fold(Host::builder(first), |builder, catalog| {
                 builder.catalog(catalog)
             })
             .registry(registry())
             .rules(rules)
+            .functions(move |registry| match bound {
+                Some(catalog) => bind_test_functions(registry, &catalog, &model),
+                None => Ok(()),
+            })
+            // A case's `openUrl` must not navigate the test page away.
+            .url_opener(std::sync::Arc::new(a2ui_catalog_basic::NoOpener))
             .on_outbound(move |message| outbound.borrow_mut().push(message.to_json()))
-            .on_error(move |error: &Error| reported.borrow_mut().push(format!("{error:?}")))
+            .on_error(move |error: &Error| reported.borrow_mut().record(error))
             .build()
             .map_err(|error| format!("{at}: host: {error}"))?;
         let surface = surface_id(messages)
@@ -105,30 +134,67 @@ impl Rig {
             parent,
             handle: Some(handle),
             sent,
-            errors,
+            step_sent: Cell::new(0),
+            reports,
         })
     }
 
     /// Hands `messages` to the host, then lets the render effects run.
     async fn process(&self, messages: &[Value], at: &str) -> Result<(), String> {
         for message in messages {
-            let message = AgentMessage::from_json(message, &MessageLimits::default())
+            let message = resolve_refs(message, &self.sent.borrow(), at)?;
+            let message = AgentMessage::from_json(&message, &MessageLimits::default())
                 .map_err(|error| format!("{at}: message: {error}"))?;
             if let Err(error) = self.host.handle(message) {
-                self.errors.borrow_mut().push(error.to_string());
+                self.reports.borrow_mut().record(&error);
             }
         }
         leptos::task::tick().await;
         Ok(())
     }
 
-    /// The errors reported so far and the mount's markup, to read a failure by.
+    /// Starts step `at`: what it sends and reports from now on is its own.
+    fn begin(&self, expects: &[Expect], at: &str) {
+        self.step_sent.set(self.sent.borrow().len());
+        let expected = expects
+            .iter()
+            .find_map(|expect| match expect {
+                Expect::Errors(expected) => Some(expected.as_slice()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        self.reports.borrow_mut().begin(expected, at);
+    }
+
+    /// The messages the running step sent.
+    fn step_sent(&self) -> Vec<Value> {
+        self.sent.borrow()[self.step_sent.get()..].to_vec()
+    }
+
+    /// Fires the action of the one node of component `target`, as code does.
+    fn invoke(&self, target: &str, activation: bool, at: &str) -> Result<(), String> {
+        let nodes = self.host.nodes(&self.surface, target);
+        let [node] = nodes[..] else {
+            return Err(format!("{at}: `{target}` stands for {} nodes", nodes.len()));
+        };
+        if let Err(error) = self
+            .host
+            .invoke_with(&self.surface, node, "action", None, activation)
+        {
+            self.reports.borrow_mut().record(&error);
+        }
+        Ok(())
+    }
+
+    /// The errors the running step reported and the mount's markup, to read a failure by.
     fn state(&self, at: &str) -> String {
-        format!(
-            "{at}: errors {:?}; DOM {}",
-            self.errors.borrow(),
-            self.parent.outer_html()
-        )
+        let reports = self.reports.borrow();
+        let errors: Vec<&str> = reports
+            .step()
+            .iter()
+            .map(|error| error.text.as_str())
+            .collect();
+        format!("{at}: errors {errors:?}; DOM {}", self.parent.outer_html())
     }
 }
 
@@ -148,6 +214,14 @@ fn surface_id(messages: &[Value]) -> Option<String> {
             .as_str()
             .map(str::to_owned)
     })
+}
+
+/// The data model the first `createSurface` among `messages` starts with, `{}` when none.
+fn data_model(messages: &[Value]) -> Value {
+    messages
+        .iter()
+        .find_map(|message| message.get("createSurface")?.get("dataModel").cloned())
+        .unwrap_or_else(|| Value::Object(Map::new()))
 }
 
 /// Runs an adapter case; `Err` lists every op that failed and every assertion that disagreed.
@@ -182,6 +256,7 @@ pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
     for (index, step) in case.steps.iter().enumerate() {
         let at = format!("{at}#steps/{index}");
         let before = nodes(&rig.parent);
+        rig.begin(&step.expects, &at);
         match &step.op {
             Op::ProcessMessages { messages } => rig.process(messages, &at).await?,
             Op::UnmountSurface => {
@@ -192,14 +267,33 @@ pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
                 user_input(&before, target, value, &at)?;
                 leptos::task::tick().await;
             }
-            other => return Err(format!("{at}: {other:?} is not run before plan 6 T15")),
+            Op::UserGesture {
+                target,
+                activation: true,
+            } => {
+                click(&before, target, &at)?;
+                leptos::task::tick().await;
+            }
+            Op::UserGesture { target, activation }
+            | Op::ProgrammaticInvoke { target, activation } => {
+                rig.invoke(target, *activation, &at)?;
+                leptos::task::tick().await;
+            }
         }
-        let found = step
+        let mut found = step
             .expects
             .iter()
             .map(|expect| check(&rig, expect, &before, &at))
             .collect::<Result<Vec<_>, _>>()?
             .concat();
+        // A step that expects no errors reported none: an unexpected one fails it.
+        if !step
+            .expects
+            .iter()
+            .any(|expect| matches!(expect, Expect::Errors(_)))
+        {
+            found.extend(errors(rig.reports.borrow().step(), &[], &at));
+        }
         if !found.is_empty() {
             failures.extend(found);
             failures.push(rig.state(&at));
@@ -245,19 +339,15 @@ fn check(
                 "{at}: data model is {other:?}, expected {expected}"
             )],
         },
-        Expect::Errors(expected) if expected.is_empty() => rig
-            .errors
-            .borrow()
-            .iter()
-            .map(|error| format!("{at}: unexpected error: {error}"))
-            .collect(),
+        Expect::Errors(expected) => errors(rig.reports.borrow().step(), expected, at),
+        Expect::Actions(expected) => compare_actions(&actions(&rig.step_sent()), expected, at),
         Expect::Outbound(expected) => {
-            let sent = rig.sent.borrow();
+            let sent = rig.step_sent();
             if sent.len() == expected.len()
                 && sent
                     .iter()
                     .zip(expected)
-                    .all(|(have, want)| json_eq(have, want))
+                    .all(|(have, want)| outbound_eq(have, want))
             {
                 Vec::new()
             } else {
@@ -287,8 +377,17 @@ fn check(
                 .into_iter()
                 .collect()
         }
-        other => return Err(format!("{at}: {other:?} is not checked before plan 6 T15")),
     })
+}
+
+/// Clicks the element of node `target`, as a user's gesture does.
+fn click(before: &BTreeMap<String, Element>, target: &str, at: &str) -> Result<(), String> {
+    before
+        .get(target)
+        .and_then(|element| element.dyn_ref::<HtmlElement>())
+        .ok_or_else(|| format!("{at}: `{target}` is not a rendered element"))?
+        .click();
+    Ok(())
 }
 
 /// The elements under `parent` carrying a node, by the ids a case names them with.
@@ -407,7 +506,7 @@ fn accessibility_tree(
         };
         for (key, want) in fields {
             let have: Value = match key.as_str() {
-                "label" => element.get_attribute("aria-label").into(),
+                "label" => name(&element).into(),
                 "live" => element.get_attribute("aria-live").into(),
                 "hidden" => element.has_attribute("hidden").into(),
                 "role" => role(&element).into(),
@@ -428,6 +527,18 @@ fn accessibility_tree(
         }
     }
     found
+}
+
+/// The name node `element` carries: its `aria-label`, else the text of its `aria-labelledby`.
+fn name(element: &Element) -> Option<String> {
+    element.get_attribute("aria-label").or_else(|| {
+        let ids = element.get_attribute("aria-labelledby")?;
+        let texts: Vec<String> = ids
+            .split_whitespace()
+            .filter_map(|id| document().get_element_by_id(id)?.text_content())
+            .collect();
+        Some(texts.join(" "))
+    })
 }
 
 /// Runs an accessibility case: each step's messages, then its axe rules and tree on the DOM.
@@ -451,10 +562,11 @@ pub async fn run_accessibility(case: &AccessibilityCase, at: &str) -> Result<(),
         failures.extend(accessibility_tree(&rig.parent, &step.tree, &at));
         // A refused message or a fallback can leave a DOM the rules pass on: no error is expected.
         failures.extend(
-            rig.errors
+            rig.reports
                 .borrow_mut()
-                .drain(..)
-                .map(|error| format!("{at}: unexpected error: {error}")),
+                .drain()
+                .into_iter()
+                .map(|error| format!("{at}: unexpected error: {}", error.text)),
         );
     }
     if failures.is_empty() {

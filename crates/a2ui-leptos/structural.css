@@ -29,6 +29,17 @@
   flex-direction: row;
 }
 
+/* A Button's content is laid out by the button itself. */
+.a2ui-button-content {
+  display: contents;
+}
+
+.a2ui-button[data-variant="borderless"] {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
 .a2ui-column,
 .a2ui-card,
 .a2ui-list {

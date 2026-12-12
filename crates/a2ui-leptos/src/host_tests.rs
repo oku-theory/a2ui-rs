@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use a2ui_runtime::{AgentMessage, Catalog, FixedClock, MessageLimits, Prop};
+use a2ui_runtime::{AgentMessage, Catalog, FixedClock, FunctionRegistry, MessageLimits, Prop};
 
 use leptos::prelude::{Dispose, GetUntracked};
 use serde_json::{Value, json};
@@ -382,4 +382,68 @@ fn handle_change_the_table_cannot_apply_is_an_error_after_routing() {
     assert_that!(error.kind()).is_equal_to(ErrorKind::UnknownNode);
     assert_that!(rig.settled()).is_equal_to(vec![(id, Ok(json!("Hello")))]);
     assert_that!(rig.timer.borrow().pending.is_none()).is_true();
+}
+
+#[test]
+fn nodes_lists_the_nodes_of_a_component_and_none_for_an_unknown_one() {
+    let rig = Rig::new(None);
+    rig.host.handle(message(create())).unwrap();
+    let root = rig
+        .host
+        .inner()
+        .processor
+        .try_with_value(|processor| processor.root("s"))
+        .flatten()
+        .unwrap();
+
+    assert_that!(rig.host.nodes("s", "root")).is_equal_to(vec![root]);
+    assert_that!(rig.host.nodes("s", "a")).has_length(1);
+    assert_that!(rig.host.nodes("s", "absent")).is_empty();
+    assert_that!(rig.host.nodes("t", "root")).is_empty();
+}
+
+/// A host on `catalog()` and a fixed clock, `ask` bound by `bind`, recording what it sends.
+fn bound(
+    bind: impl FnOnce(&mut FunctionRegistry) -> Result<(), a2ui_runtime::Error> + 'static,
+) -> (Result<Host, Error>, Rc<RefCell<Vec<Value>>>) {
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let outbound = Rc::clone(&sent);
+    let host = Host::builder(catalog())
+        .on_outbound(move |message| outbound.borrow_mut().push(message.to_json()))
+        .clock(Arc::new(FixedClock::new(0)))
+        .functions(bind)
+        .build();
+    (host, sent)
+}
+
+#[test]
+fn functions_binding_runs_the_call_locally_instead_of_asking_the_agent() {
+    let (host, sent) =
+        bound(|registry| registry.register(&catalog(), "ask", |_, _| Ok(json!("local"))));
+    let host = host.unwrap();
+
+    host.handle(asking()).unwrap();
+
+    assert_that!(root_text(&host)).is_equal_to(Some(json!("local")));
+    assert_that!(sent.borrow().clone()).is_empty();
+}
+
+#[test]
+fn functions_binding_that_fails_is_a_setup_error() {
+    let (host, _) =
+        bound(|registry| registry.register(&catalog(), "undeclared", |_, _| Ok(Value::Null)));
+
+    assert_that!(host.unwrap_err().kind()).is_equal_to(ErrorKind::Setup);
+}
+
+#[test]
+fn invoke_from_the_page_that_fails_reports_the_error() {
+    let rig = Rig::new(None);
+    rig.host.handle(message(create())).unwrap();
+    let root = rig.host.nodes("s", "root")[0];
+    rig.host.inner().processor.dispose();
+
+    rig.host.inner().invoke("s", root, "action", true);
+
+    assert_that!(rig.seen.borrow().errors).contains(ErrorKind::Disposed);
 }

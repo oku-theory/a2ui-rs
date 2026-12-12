@@ -16,6 +16,9 @@ use crate::host::{Callbacks, ErrorFn, Host, OutboundFn, SettledFn};
 use crate::registry::RendererRegistry;
 use crate::timer::Timer;
 
+/// Binds functions of the host's own in a registry that already holds the basic catalog's.
+type BindFn = Box<dyn FnOnce(&mut FunctionRegistry) -> Result<(), a2ui_runtime::Error>>;
+
 /// A builder of a [`Host`], from [`Host::builder`].
 ///
 /// A host starts with no renderer: every resolved node shows the hidden `render-error`
@@ -36,6 +39,7 @@ pub struct HostBuilder {
     options: BasicOptions,
     timeout_ms: Option<u64>,
     timer: Option<Box<dyn Timer>>,
+    bindings: Vec<BindFn>,
 }
 
 impl fmt::Debug for HostBuilder {
@@ -50,6 +54,7 @@ impl fmt::Debug for HostBuilder {
             .field("clock", &self.clock)
             .field("options", &self.options)
             .field("timeout_ms", &self.timeout_ms)
+            .field("functions", &self.bindings.len())
             .finish_non_exhaustive()
     }
 }
@@ -67,6 +72,7 @@ impl HostBuilder {
             options: default_options(),
             timeout_ms: None,
             timer: None,
+            bindings: Vec::new(),
         }
     }
 
@@ -141,6 +147,19 @@ impl HostBuilder {
         self
     }
 
+    /// Binds local functions of the host's own once the basic catalog's are bound.
+    ///
+    /// `bind` registers each with [`FunctionRegistry::register`] against the catalog that
+    /// declares it; a binding replaces a basic one of the same catalog and name. Bindings run in
+    /// the order they were given.
+    pub fn functions(
+        mut self,
+        bind: impl FnOnce(&mut FunctionRegistry) -> Result<(), a2ui_runtime::Error> + 'static,
+    ) -> Self {
+        self.bindings.push(Box::new(bind));
+        self
+    }
+
     /// Builds the host.
     ///
     /// # Errors
@@ -148,7 +167,8 @@ impl HostBuilder {
     /// [`ErrorKind::MissingOutbound`](crate::ErrorKind::MissingOutbound) with no
     /// [`HostBuilder::on_outbound`], [`ErrorKind::MissingClock`](crate::ErrorKind::MissingClock)
     /// natively with no [`HostBuilder::clock`], and [`ErrorKind::Setup`](crate::ErrorKind::Setup)
-    /// when the catalog or the basic functions cannot be set up.
+    /// when the catalog, the basic functions or a [`HostBuilder::functions`] binding cannot be
+    /// set up.
     pub fn build(self) -> Result<Host, Error> {
         let outbound = self.outbound.context(MissingOutboundSnafu)?;
         let clock = match self.clock {
@@ -161,6 +181,9 @@ impl HostBuilder {
         }
         let mut functions = FunctionRegistry::new();
         a2ui_catalog_basic::functions(&mut functions, self.options).context(SetupSnafu)?;
+        for bind in self.bindings {
+            bind(&mut functions).context(SetupSnafu)?;
+        }
         let mut processor = MessageProcessor::new(catalogs, Arc::clone(&clock))
             .with_nodes(true)
             .with_rules(self.rules)

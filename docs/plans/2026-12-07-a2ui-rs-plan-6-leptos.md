@@ -338,12 +338,16 @@ from that release.
 ### T15. Button, actions, `openUrl`
 
 1. RED: a click raises the outbound action with its resolved context; a local function-call action
-   runs; a failed agent function reports `EXPRESSION_ERROR`; a gated function refuses a
-   programmatic call with `EXECUTION_ERROR` (needs T2); `openUrl` on a click reaches the opener with the user's
+   runs; a failed agent function reports `EXPRESSION_ERROR` under its `functionCallId`; a gated
+   function refuses a programmatic call with `EXPRESSION_ERROR` (needs T2; upstream's adapter
+   case checks that code, so the runtime no longer turns the refusal into `EXECUTION_ERROR`); `openUrl` on a click reaches the opener with the user's
    activation and a refused scheme never navigates; Button naming (visible child text through
    `aria-labelledby`, explicit label wins, needs T0 and T1); the click, `Enter` and `Space` all
    activate.
-2. GREEN: `button.rs`, `Host::invoke_with`, `on_outbound`. Cases 1, 6, 7, 10, 22 and the
+2. GREEN: `button.rs`, `Host::invoke_with`, `on_outbound`, `Host::nodes` (on the runtime's
+   `MessageProcessor::nodes_of`), `HostBuilder::functions` to bind the suite's `incrementCounter`
+   (the conformance crate exports `test_catalog` and `bind_test_functions`); an `error` message
+   names `functionCallId` before `surfaceId`. Cases 1, 6, 7, 10, 22 and the
    accessibility cases `attributes_plumbing`, `implicit_label_inference`,
    `dynamic_label_and_hidden_binding` and `interactive_roles_and_states` turn on.
 3. Commit: `feat(leptos): button and actions (t-2027)`.

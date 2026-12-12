@@ -2,7 +2,9 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
+use a2ui_catalog_basic::UrlOpener;
 use a2ui_leptos::{Host, RendererRegistry, UnmountHandle};
 use a2ui_runtime::{AgentMessage, MessageLimits};
 use leptos::prelude::document;
@@ -21,11 +23,32 @@ const RULES: [AxeRule; 4] = [
     AxeRule::AriaHiddenFocus,
 ];
 
+/// A [`UrlOpener`] that records each URL instead of opening it.
+#[derive(Debug, Default)]
+pub(crate) struct Opened(Mutex<Vec<String>>);
+
+impl Opened {
+    /// The URLs opened so far, in order.
+    pub(crate) fn urls(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl UrlOpener for Opened {
+    fn open(&self, url: &str) {
+        self.0.lock().unwrap().push(url.to_owned());
+    }
+}
+
 /// A surface `s` of the basic catalog, mounted with the basic renderers in a fresh element.
 pub(crate) struct Mounted {
     pub(crate) host: Host,
     /// What the host reported, each error's debug form.
     pub(crate) errors: Rc<RefCell<Vec<String>>>,
+    /// What the host sent the agent, each message's JSON.
+    pub(crate) sent: Rc<RefCell<Vec<Value>>>,
+    /// The URLs `openUrl` handed the host's opener.
+    pub(crate) opened: Arc<Opened>,
     pub(crate) parent: HtmlElement,
     _handle: UnmountHandle,
 }
@@ -35,9 +58,13 @@ impl Mounted {
     pub(crate) async fn new(components: Value, data: Value) -> Self {
         let errors = Rc::new(RefCell::new(Vec::new()));
         let reported = Rc::clone(&errors);
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let outbound = Rc::clone(&sent);
+        let opened = Arc::new(Opened::default());
         let host = Host::builder(a2ui_catalog_basic::fresh_catalog().unwrap())
             .registry(RendererRegistry::basic())
-            .on_outbound(|_| {})
+            .url_opener(Arc::clone(&opened) as Arc<dyn UrlOpener>)
+            .on_outbound(move |message| outbound.borrow_mut().push(message.to_json()))
             .on_error(move |error| reported.borrow_mut().push(format!("{error:?}")))
             .build()
             .unwrap();
@@ -50,6 +77,8 @@ impl Mounted {
         let mounted = Self {
             host,
             errors,
+            sent,
+            opened,
             parent,
             _handle: handle,
         };

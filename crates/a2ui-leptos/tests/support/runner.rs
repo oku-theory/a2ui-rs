@@ -31,6 +31,15 @@ pub const RUN: &[&str] = &[
     "delete_surface_unmounts_view",
     "removed_components_release_subscriptions",
     "test_accessibility_live_region_assertive",
+    "tree_hierarchy_declared_order",
+    "action_execution_event_vs_local_function_call",
+    "user_activation_gated_function_gesture_vs_programmatic",
+    "accessibility_attributes_and_implicit_label_override",
+    "agent_function_action_failure_reports_expression_error",
+    "test_accessibility_attributes_plumbing",
+    "test_accessibility_implicit_label_inference",
+    "test_accessibility_interactive_roles_and_states",
+    "test_accessibility_dynamic_label_and_hidden_binding",
 ];
 
 /// The adapter suite's cases.

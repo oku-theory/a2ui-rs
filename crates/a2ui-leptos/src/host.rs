@@ -237,6 +237,15 @@ impl Host {
             .flatten()
     }
 
+    /// The nodes of surface `surface` that stand for component `component`, in ascending id
+    /// order: one per item of a template, none for a component no node stands for.
+    pub fn nodes(&self, surface: &str, component: &str) -> Vec<NodeId> {
+        self.inner
+            .processor
+            .try_with_value(|processor| processor.nodes_of(surface, component))
+            .unwrap_or_default()
+    }
+
     #[cfg(test)]
     pub(crate) fn inner(&self) -> &Inner {
         &self.inner
@@ -352,6 +361,28 @@ impl Inner {
             value,
         };
         if let Err(error) = self.run([write]) {
+            self.report_host(error);
+        }
+    }
+
+    /// Fires the action of `property` of `node` of `surface`, as a control's activation.
+    ///
+    /// No caller receives the error, so it is reported.
+    pub(crate) fn invoke(
+        &self,
+        surface: &str,
+        node: NodeId,
+        property: &str,
+        user_activation: bool,
+    ) {
+        let invoke = Op::Invoke {
+            surface: surface.to_owned(),
+            node,
+            property: property.to_owned(),
+            options: None,
+            user_activation,
+        };
+        if let Err(error) = self.run([invoke]) {
             self.report_host(error);
         }
     }

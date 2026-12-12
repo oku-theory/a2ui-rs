@@ -142,6 +142,21 @@ impl NodeCtx {
         }
     }
 
+    /// Fires the node's action property `property`; `user_activation` is `true` for a gesture.
+    ///
+    /// An error goes to the host's error callback. A frame outliving its host, or disposed with
+    /// its mount, fires nothing.
+    pub fn invoke(&self, property: &str, user_activation: bool) {
+        let node = self.node;
+        let host = self
+            .frame
+            .try_with_value(|data| Some((data.inner.upgrade()?, data.surface.clone())))
+            .flatten();
+        if let Some((inner, surface)) = host {
+            inner.invoke(&surface, node, property, user_activation);
+        }
+    }
+
     /// The ids property `name` lists, tracked.
     pub(crate) fn child_ids(&self, name: &str) -> Vec<NodeId> {
         match self.prop(name) {
