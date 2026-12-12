@@ -25,6 +25,8 @@ mod surfaces;
 mod to_json;
 mod validation_schema;
 
+pub use actions::{bind_test_functions, test_catalog};
+
 use crate::case::Case;
 
 /// Runs one case; `Err` carries the failure message.

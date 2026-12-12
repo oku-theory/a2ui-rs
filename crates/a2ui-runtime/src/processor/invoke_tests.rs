@@ -306,7 +306,7 @@ fn invoke_with_no_activation_refuses_a_gated_function_that_invoke_runs() {
         .invoke_with("s", id, "action", None, false)
         .unwrap();
     assert_that!(gated.errors).has_length(1);
-    assert_that!(gated.errors[0].code()).is_equal_to(ErrorCode::ExecutionError);
+    assert_that!(gated.errors[0].code()).is_equal_to(ErrorCode::ExpressionError);
     assert_that!(gated.errors[0].to_string()).contains("open");
     assert_that!(actions(&gated)).is_empty();
 

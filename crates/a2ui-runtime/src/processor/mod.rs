@@ -360,6 +360,16 @@ impl MessageProcessor {
         self.trees.get(surface)?.node(id)
     }
 
+    /// The nodes of surface `surface` that stand for component `id`, in ascending id order.
+    ///
+    /// A component a template repeats has one node per item; one no node stands for has none.
+    pub fn nodes_of(&self, surface: &str, id: &str) -> Vec<NodeId> {
+        self.trees
+            .get(surface)
+            .map(|tree| tree.of_component(id).collect())
+            .unwrap_or_default()
+    }
+
     /// How many data paths and array shapes the nodes of every surface watch.
     ///
     /// A read-only diagnostic, one per read (a path two fields of a node read counts twice). It

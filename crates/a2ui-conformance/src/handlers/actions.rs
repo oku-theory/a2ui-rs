@@ -52,11 +52,24 @@ const CLOCK_MS: u64 = 1_000;
 static TIMESTAMP: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$"));
 
+/// The basic catalog with the suite's test functions declared besides its own.
+///
+/// # Errors
+///
+/// A message naming `at` when the catalog cannot be derived.
+pub fn test_catalog(at: &str) -> Result<Catalog, String> {
+    harness::catalog(CATALOG_ID, &test_functions(), at)
+}
+
 /// The test functions the suite calls besides the basic catalog's, as catalog declarations.
 fn test_functions() -> [Declared; 2] {
     let counter = json!({
         "type": "object",
-        "properties": {"path": {"type": "string"}, "step": {"type": "number"}},
+        // Dynamic, as a basic function's arguments are: an adapter case computes `step`.
+        "properties": {
+            "path": {"$ref": "common_types.json#/$defs/DynamicString"},
+            "step": {"$ref": "common_types.json#/$defs/DynamicNumber"},
+        },
         "required": ["path", "step"],
     });
     [
@@ -156,9 +169,10 @@ fn gesture(case: &Case, at: &str) -> Result<Gesture, String> {
 
 /// A processor over the suite's catalog, with `surface` created on `model`.
 fn processor(surface: &str, model: &Value, at: &str) -> Result<MessageProcessor, String> {
-    let catalog = harness::catalog(CATALOG_ID, &test_functions(), at)?;
+    let catalog = test_catalog(at)?;
     let mut registry = harness::basic_registry(at)?;
-    register_test_functions(&mut registry, &catalog, model, at)?;
+    bind_test_functions(&mut registry, &catalog, model)
+        .map_err(|err| format!("{at}: test functions not registered: {err}"))?;
     let clock = Arc::new(FixedClock::new(CLOCK_MS));
     harness::processor_with_surface(
         vec![catalog],
@@ -169,16 +183,20 @@ fn processor(surface: &str, model: &Value, at: &str) -> Result<MessageProcessor,
     )
 }
 
-/// Binds `incrementCounter` and `failingAction` in `registry`.
+/// Binds `incrementCounter` and `failingAction` of `catalog` (see [`test_catalog`]) in
+/// `registry`.
 ///
 /// A function cannot read the data model, so `incrementCounter` keeps a copy of `model` and
 /// adds `step` to the number it holds at `path`.
-fn register_test_functions(
+///
+/// # Errors
+///
+/// A `CatalogError` when `catalog` does not declare them.
+pub fn bind_test_functions(
     registry: &mut FunctionRegistry,
     catalog: &Catalog,
     model: &Value,
-    at: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let copy = Mutex::new(DataModel::new(model.clone()));
     registry
         .register(catalog, "incrementCounter", move |args, context| {
@@ -212,7 +230,6 @@ fn register_test_functions(
                 ))
             })
         })
-        .map_err(|err| format!("{at}: test functions not registered: {err}"))
 }
 
 /// Compares the result of the dispatch with `expectError`, and returns its outcome.
