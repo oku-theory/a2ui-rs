@@ -45,7 +45,7 @@ impl RendererRegistry {
 
     /// A registry with the renderers of the basic catalog's components.
     pub fn basic() -> Self {
-        use crate::components::{button, choice, field, layout, list, text};
+        use crate::components::{button, choice, field, layout, list, modal, tabs, text};
         Self::new()
             .with("Text", text::render)
             .with("Row", layout::row)
@@ -59,6 +59,8 @@ impl RendererRegistry {
             .with("CheckBox", choice::check_box)
             .with("ChoicePicker", choice::choice_picker)
             .with("Button", button::render)
+            .with("Tabs", tabs::render)
+            .with("Modal", modal::render)
     }
 
     /// Renders nodes of type `kind` with `render`, replacing the renderer it had.

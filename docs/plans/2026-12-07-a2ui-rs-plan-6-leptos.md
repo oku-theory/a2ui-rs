@@ -355,10 +355,16 @@ from that release.
 ### T16. Tabs and Modal
 
 1. RED: tab switching with `aria-selected`, `aria-controls`, `aria-labelledby` on the panel, roving
-   `tabindex`, ArrowLeft/ArrowRight wrap, Home and End; Modal opens with `show_modal`, Escape and
-   `cancel` write the close back through the runtime and queue (no double borrow), focus returns
-   to the opener, a Destroyed-while-open closes first; a hostile dialog title is inert.
-2. GREEN: `tabs.rs`, `modal.rs`. Cases 19, 20 turn on.
+   `tabindex`, ArrowLeft/ArrowRight wrap, Home and End, a modified key left to the browser, a
+   shrunk list selecting its last tab; Modal opens with `show_modal`, Escape, `cancel` and a
+   click pressed on the backdrop close it, a drag out of the content does not, focus returns to the opener, a Destroyed-while-open
+   closes first; a hostile tab title and dialog label are inert.
+   The catalog gives Tabs no selection property and Modal no open property, so both states are
+   the view's own: nothing is written back through the runtime, and no agent sees or sets them.
+   The catalog has no dialog title either; the dialog is named by the Modal's
+   `accessibility.label`.
+2. GREEN: `tabs.rs`, `modal.rs`; the harness's `user_input` on a Tabs clicks the tab at the given
+   index. Cases 19, 20 turn on.
 3. Commit: `feat(leptos): tabs and modal (t-2027)`.
 
 ### T17. Media and Icon

@@ -116,3 +116,15 @@
     transition: none !important;
   }
 }
+.a2ui-tabs-list {
+  display: flex;
+  flex-direction: row;
+}
+/* A Modal's trigger is laid out as if the Modal were not there. */
+.a2ui-modal-trigger {
+  display: contents;
+}
+/* The content fills the dialog, so a click on the dialog itself is one on its backdrop. */
+.a2ui-modal-dialog {
+  padding: 0;
+}

@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use super::aria;
 
 use leptos::wasm_bindgen::JsCast;
-use leptos::web_sys::{Element, Event, EventInit, HtmlInputElement, HtmlTextAreaElement};
+use leptos::web_sys::{
+    Element, Event, EventInit, HtmlElement, HtmlInputElement, HtmlTextAreaElement,
+};
 use serde_json::Value;
 
 /// Gives node `target` the input `value` as a user does: on checkboxes and radios, a click on
@@ -21,6 +23,20 @@ pub fn user_input(
     let node = nodes
         .get(target)
         .ok_or_else(|| format!("{at}: `{target}` is not rendered"))?;
+    if node.get_attribute("data-component").as_deref() == Some("Tabs") {
+        let index = value
+            .as_u64()
+            .and_then(|index| u32::try_from(index).ok())
+            .ok_or_else(|| format!("{at}: `{target}` takes a tab index, not {value}"))?;
+        let tab = node
+            .query_selector_all(":scope > [role=tablist] > [role=tab]")
+            .ok()
+            .and_then(|tabs| tabs.item(index))
+            .and_then(|tab| tab.dyn_into::<HtmlElement>().ok())
+            .ok_or_else(|| format!("{at}: `{target}` has no tab {index}"))?;
+        tab.click();
+        return Ok(());
+    }
     let choices = choices(node);
     if !choices.is_empty() {
         for choice in &choices {

@@ -17,9 +17,13 @@ mod date_time;
 mod inputs;
 #[path = "browser/list.rs"]
 mod list;
+#[path = "browser/modal.rs"]
+mod modal;
 #[path = "browser/page.rs"]
 mod page;
 mod support;
+#[path = "browser/tabs.rs"]
+mod tabs;
 
 use a2ui_leptos::{Host, RendererRegistry};
 use a2ui_runtime::{AgentMessage, MessageLimits};
@@ -198,7 +202,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(16);
+    assert_that!(ran.len()).is_equal_to(18);
 }
 
 #[wasm_bindgen_test]

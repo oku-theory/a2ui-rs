@@ -8,6 +8,8 @@ pub(crate) mod choice;
 pub(crate) mod field;
 pub(crate) mod layout;
 pub(crate) mod list;
+pub(crate) mod modal;
+pub(crate) mod tabs;
 pub(crate) mod text;
 
 use a2ui_runtime::Prop;

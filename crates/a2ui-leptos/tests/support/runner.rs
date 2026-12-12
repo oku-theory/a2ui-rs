@@ -40,6 +40,8 @@ pub const RUN: &[&str] = &[
     "test_accessibility_implicit_label_inference",
     "test_accessibility_interactive_roles_and_states",
     "test_accessibility_dynamic_label_and_hidden_binding",
+    "tabs_switch_content",
+    "modal_open_shows_content",
 ];
 
 /// The adapter suite's cases.
