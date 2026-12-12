@@ -108,6 +108,25 @@ fn nested_array_positions_hold_binding_and_child_per_item() {
 }
 
 #[test]
+fn object_position_keeps_its_untyped_fields_as_plain() {
+    let processor = built(
+        json!([{"id": "root", "component": "Tabs", "tabs": [
+                   {"title": {"@path": "/t"}, "key": "k1", "child": "a"}]},
+               {"id": "a", "component": "Text", "text": "A"}]),
+        json!({"t": "One"}),
+    );
+    let Some(Prop::List(tabs)) = root_of(&processor).prop("tabs").cloned() else {
+        panic!("no tabs");
+    };
+    let Prop::Object(fields) = &tabs[0] else {
+        panic!("not an object");
+    };
+    let names: Vec<&str> = fields.iter().map(|(name, _)| name.as_str()).collect();
+    assert_that!(names).is_equal_to(vec!["title", "child", "key"]);
+    assert_that!(fields[2].1.clone()).is_equal_to(Prop::Plain(json!("k1")));
+}
+
+#[test]
 fn absent_child_is_a_pending_node() {
     let processor = built(
         json!([{"id": "root", "component": "Box", "child": "late"}]),

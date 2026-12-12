@@ -60,7 +60,8 @@ pub enum Prop {
     Nodes(Vec<NodeId>),
     /// The items of an array position.
     List(Vec<Prop>),
-    /// The named fields of an object position.
+    /// The named fields of an object position: the typed ones in catalog order, then the rest
+    /// as plain values.
     Object(Vec<(String, Prop)>),
     /// An action as sent; its context is read when it runs.
     Action(Value),
