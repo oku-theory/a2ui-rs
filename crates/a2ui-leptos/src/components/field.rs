@@ -255,6 +255,7 @@ fn local(kind: &str, text: &str, edge: Edge) -> String {
     let (date, time, _) = parts(text);
     match (kind, edge) {
         ("date", _) => date.to_owned(),
+        ("time", Edge::Value) => whole_minute(time).to_owned(),
         ("time", _) => time.to_owned(),
         _ if date.is_empty() => String::new(),
         (_, Edge::Min) if time.is_empty() => format!("{date}T00:00"),
@@ -265,8 +266,8 @@ fn local(kind: &str, text: &str, edge: Edge) -> String {
     }
 }
 
-/// `time` as a `datetime-local` control holds it: the browser drops zero seconds, so the echo
-/// compares equal and leaves a focused control alone.
+/// `time` as a `time` or `datetime-local` control holds it: the browser drops zero seconds, so
+/// the echo of a write [`zoned`] gave seconds compares equal and leaves a focused control alone.
 fn whole_minute(time: &str) -> &str {
     time.strip_suffix(":00")
         .filter(|minute| minute.len() == 5)
@@ -274,13 +275,14 @@ fn whole_minute(time: &str) -> &str {
 }
 
 /// The control's local `text` in the offset of the model's value `model`, so an edit keeps the
-/// zone the agent sent. A local `text` with a time gains the seconds RFC 3339 requires; `text`
-/// with no time, or a `model` with no offset, stays as it is.
+/// zone the agent sent. A `text` with a time gains the seconds RFC 3339 requires, which the
+/// browser drops when they are zero; a `model` with no offset adds none, and a `text` with no
+/// time stays as it is.
 fn zoned(text: &str, model: &str) -> String {
-    let (_, time, offset) = parts(model);
-    if offset.is_empty() || time.is_empty() || !text.contains(':') {
+    if !text.contains(':') {
         return text.to_owned();
     }
+    let (_, _, offset) = parts(model);
     let seconds = if text.matches(':').count() == 1 {
         ":00"
     } else {

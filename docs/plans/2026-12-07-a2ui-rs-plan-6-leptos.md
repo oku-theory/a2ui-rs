@@ -326,8 +326,13 @@ from that release.
 ### T14. Choice-like inputs: CheckBox, ChoicePicker
 
 1. RED: checkbox boolean semantics; ChoicePicker single versus multiple (radio versus checkbox
-   inputs inside a `fieldset` with a `legend`, or a `select`); writes go through the host.
-2. GREEN: `input.rs`, `choice.rs`. Case 17 turns on.
+   inputs inside a `fieldset` with a `legend`, a `radiogroup` when exclusive); writes go through
+   the host, a literal value selects locally, a refused write shows the model again; `filterable`
+   adds a search box named after the group that hides the options not containing its text.
+   The runtime keeps an object position's untyped fields (an option's `value`) as plain props.
+   A `datetime-local` write-back gains the zero seconds the browser drops, offset or not.
+2. GREEN: `choice.rs`; the harness clicks checkboxes and radios and reads `role` and `checked`.
+   Case 17 turns on.
 3. Commit: `feat(leptos): checkbox and choice picker (t-2027)`.
 
 ### T15. Button, actions, `openUrl`

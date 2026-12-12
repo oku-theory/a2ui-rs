@@ -14,7 +14,7 @@ use leptos::web_sys::{Element, HtmlElement};
 use serde_json::{Map, Value};
 
 use super::a11y::a11y_check;
-use super::controls::{control_value, user_input};
+use super::controls::{checked, control_value, role, user_input};
 use super::dom_snapshot::snapshot;
 use super::runner::{AccessibilityCase, AdapterCase, Expect, Op};
 use super::view_tree::{DomNode, NodeState, compare};
@@ -355,7 +355,7 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         Some("Divider") => {
             rendered.insert("axis".to_owned(), element.get_attribute("data-axis").into());
         }
-        Some("TextField" | "Slider" | "DateTimeInput") => {
+        Some("TextField" | "Slider" | "DateTimeInput" | "CheckBox" | "ChoicePicker") => {
             rendered.insert("value".to_owned(), control_value(element));
         }
         _ => {}
@@ -410,6 +410,8 @@ fn accessibility_tree(
                 "label" => element.get_attribute("aria-label").into(),
                 "live" => element.get_attribute("aria-live").into(),
                 "hidden" => element.has_attribute("hidden").into(),
+                "role" => role(&element).into(),
+                "checked" => checked(&element).into(),
                 "description" => element
                     .get_attribute("aria-describedby")
                     .and_then(|id| document().get_element_by_id(&id))

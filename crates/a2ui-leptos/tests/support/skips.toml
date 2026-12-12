@@ -13,7 +13,6 @@ v10_theme_dropped_in_permissive_mode_renders_like_none = """\
 fallback_states_unknown_type_and_cyclic_diagnostics = """\
   the cyclic half cannot be produced: the runtime refuses a component cycle at message time \
   (Decision 71), so no node is ever in the cyclic state; the unknown type half is tested in T10"""
-two_way_binding_inputs_checkbox_choice_slider_datetime = "needs the input renderers (plan 6 T14)"
 media_components_bind_url_and_name = "needs the media renderers (plan 6 T17)"
 tabs_switch_content = "needs Tabs (plan 6 T16)"
 modal_open_shows_content = "needs Modal (plan 6 T16)"

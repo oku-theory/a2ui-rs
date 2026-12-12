@@ -43,6 +43,23 @@
   flex-direction: column;
 }
 
+.a2ui-choice-picker {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.a2ui-choice-options {
+  display: flex;
+  flex-direction: column;
+}
+
+.a2ui-choice-chips .a2ui-choice-options {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
 .a2ui-list {
   list-style: none;
   margin: 0;

@@ -38,11 +38,11 @@ fn step_divides_the_range_by_its_steps_or_is_any(
 #[rstest]
 #[case::date_of_a_date("date", "2025-06-15", "2025-06-15")]
 #[case::date_of_a_date_time("date", "2025-06-15T09:30:00Z", "2025-06-15")]
-#[case::time_drops_z("time", "09:30:00Z", "09:30:00")]
-#[case::time_drops_an_offset("time", "09:30:00+02:00", "09:30:00")]
+#[case::time_drops_z_and_zero_seconds("time", "09:30:00Z", "09:30")]
+#[case::time_drops_an_offset("time", "09:30:15+02:00", "09:30:15")]
 #[case::time_drops_a_negative_offset("time", "09:30:00.5-05:00", "09:30:00.5")]
 #[case::time_without_offset("time", "09:30", "09:30")]
-#[case::time_of_a_date_time("time", "2025-06-15T09:30:00Z", "09:30:00")]
+#[case::time_of_a_date_time("time", "2025-06-15T09:30:00Z", "09:30")]
 #[case::date_time_drops_its_offset(
     "datetime-local",
     "2025-06-15T09:30:15+02:00",
@@ -93,8 +93,10 @@ fn local_date_time_bound_of_a_date_covers_that_whole_day(
     "2025-06-15T09:30:00-04:00",
     "2025-06-16T11:00:00-04:00"
 )]
-#[case::model_without_offset("11:00", "09:30", "11:00")]
-#[case::model_unset("11:00", "", "11:00")]
+#[case::model_without_offset("11:00", "09:30", "11:00:00")]
+#[case::date_time_without_offset("2025-01-31T09:30", "2025-01-01T08:00:00", "2025-01-31T09:30:00")]
+#[case::seconds_kept("11:00:15", "09:30", "11:00:15")]
+#[case::model_unset("11:00", "", "11:00:00")]
 #[case::date_only_text("2025-06-16", "2025-06-15T09:30:00Z", "2025-06-16")]
 #[case::date_only_model("2025-06-16", "2025-06-15", "2025-06-16")]
 #[case::cleared("", "09:30:00Z", "")]

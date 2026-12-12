@@ -60,7 +60,7 @@ async fn date_time_input_shows_an_rfc_3339_time_without_its_offset() {
     .await;
 
     let time = input(&page, "t");
-    assert_that!(time.value()).is_equal_to("09:30:00".to_owned());
+    assert_that!(time.value()).is_equal_to("09:30".to_owned());
     assert_that!(time.min()).is_equal_to("08:00:00".to_owned());
     assert_that!(time.max()).is_equal_to("18:00:00".to_owned());
     let both = input(&page, "dt");
@@ -82,8 +82,26 @@ async fn date_time_input_writes_back_in_the_model_s_offset() {
     type_in(&control(&page, "root"), "10:15", false).await;
 
     assert_that!(model(&page, "t")).is_equal_to(json!("10:15:00+05:00"));
-    assert_that!(input(&page, "root").value()).is_equal_to("10:15:00".to_owned());
+    assert_that!(input(&page, "root").value()).is_equal_to("10:15".to_owned());
     assert_that!(*page.errors.borrow()).is_empty();
+}
+
+#[wasm_bindgen_test]
+async fn date_time_input_time_write_gains_seconds_and_leaves_the_control_as_typed() {
+    let page = Mounted::new(
+        json!([{"id": "root", "component": "DateTimeInput", "label": "T", "enableTime": true,
+                "value": {"@path": "/t"}}]),
+        json!({"t": "09:30"}),
+    )
+    .await;
+    let field = input(&page, "root");
+    field.focus().unwrap();
+
+    type_in(&control(&page, "root"), "10:15", false).await;
+
+    assert_that!(model(&page, "t")).is_equal_to(json!("10:15:00"));
+    // The echo of `10:15:00` compares equal to the control, so it is not set again.
+    assert_that!(field.value()).is_equal_to("10:15".to_owned());
 }
 
 #[wasm_bindgen_test]

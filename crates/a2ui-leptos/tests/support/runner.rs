@@ -23,6 +23,7 @@ pub const RUN: &[&str] = &[
     "progressive_arrival_placeholder_upgrade_in_place",
     "dynamic_repeater_list_insert_delete_reorder_and_index",
     "two_way_binding_control_write_updates_dependents",
+    "two_way_binding_inputs_checkbox_choice_slider_datetime",
     "type_change_under_same_id_resets_view_state",
     "divider_and_slider_datetime_render",
     "multi_catalog_mixed_surface_rendering",

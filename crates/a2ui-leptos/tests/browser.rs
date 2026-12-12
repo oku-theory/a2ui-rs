@@ -5,6 +5,8 @@
     reason = "a test file: clippy's test allowance misses #[wasm_bindgen_test] cases"
 )]
 
+#[path = "browser/choice.rs"]
+mod choice;
 #[path = "browser/components.rs"]
 mod components;
 #[path = "browser/date_time.rs"]
@@ -194,7 +196,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(10);
+    assert_that!(ran.len()).is_equal_to(11);
 }
 
 #[wasm_bindgen_test]
