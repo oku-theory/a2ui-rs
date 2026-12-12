@@ -45,13 +45,14 @@ impl RendererRegistry {
 
     /// A registry with the renderers of the basic catalog's components.
     pub fn basic() -> Self {
-        use crate::components::{layout, text};
+        use crate::components::{layout, list, text};
         Self::new()
             .with("Text", text::render)
             .with("Row", layout::row)
             .with("Column", layout::column)
             .with("Card", layout::card)
             .with("Divider", layout::divider)
+            .with("List", list::render)
     }
 
     /// Renders nodes of type `kind` with `render`, replacing the renderer it had.

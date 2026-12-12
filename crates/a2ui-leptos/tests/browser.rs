@@ -7,6 +7,10 @@
 
 #[path = "browser/components.rs"]
 mod components;
+#[path = "browser/list.rs"]
+mod list;
+#[path = "browser/page.rs"]
+mod page;
 mod support;
 
 use a2ui_leptos::{Host, RendererRegistry};
@@ -186,7 +190,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(6);
+    assert_that!(ran.len()).is_equal_to(7);
 }
 
 #[wasm_bindgen_test]

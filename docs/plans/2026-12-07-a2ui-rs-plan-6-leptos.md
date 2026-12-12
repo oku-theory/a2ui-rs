@@ -294,7 +294,10 @@ from that release.
 ### T12. List and template repeaters
 
 1. RED: list items insert, delete and reorder keeping element identity; `@index` reads through a
-   prop; `ul/li` carry explicit `role="list"` and `role="listitem"`.
+   prop; `ul/li` carry explicit `role="list"` and `role="listitem"`. Identity is by position: the
+   runtime keys a template item by its data path (`/items/N`), so an insert or delete before an
+   item hands its element to the next item's data (a focused input there loses focus). Keying by
+   data needs an item key in the protocol; until then the renderer keeps each position's element.
 2. GREEN: `list.rs`. Case 4 turns on. 3. Commit: `feat(leptos): list and repeaters (t-2027)`.
 
 ### T13. Text-like inputs: TextField, Slider, DateTimeInput

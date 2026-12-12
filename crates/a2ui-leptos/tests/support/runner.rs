@@ -21,6 +21,7 @@ const ACCESSIBILITY_TEXT: &str =
 pub const RUN: &[&str] = &[
     "single_message_v10_surface_render",
     "progressive_arrival_placeholder_upgrade_in_place",
+    "dynamic_repeater_list_insert_delete_reorder_and_index",
     "multi_catalog_mixed_surface_rendering",
     "teardown_unmount_releases_subscriptions",
     "delete_surface_unmounts_view",

@@ -3,6 +3,7 @@ use serde_json::json;
 use speculoos::prelude::*;
 
 use super::layout::{ALIGN, AXIS, JUSTIFY};
+use super::list::DIRECTIONS;
 use super::text::VARIANTS;
 use super::{string, token, value};
 
@@ -60,4 +61,6 @@ fn token_sets_match_the_catalog_enums() {
     assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("Row", "align"));
     assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("Column", "align"));
     assert_that!(sorted(&AXIS)).is_equal_to(enum_of("Divider", "axis"));
+    assert_that!(sorted(&DIRECTIONS)).is_equal_to(enum_of("List", "direction"));
+    assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("List", "align"));
 }

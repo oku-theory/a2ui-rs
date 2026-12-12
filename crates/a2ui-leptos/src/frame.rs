@@ -109,7 +109,7 @@ impl NodeCtx {
     }
 
     /// The ids property `name` lists, tracked.
-    fn child_ids(&self, name: &str) -> Vec<NodeId> {
+    pub(crate) fn child_ids(&self, name: &str) -> Vec<NodeId> {
         match self.prop(name) {
             Some(Prop::Nodes(nodes)) => nodes,
             Some(Prop::Node(node)) => vec![node],

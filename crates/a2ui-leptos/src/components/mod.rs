@@ -4,6 +4,7 @@
 //! string reaches the DOM only as a text node or as the value of a fixed attribute.
 
 pub(crate) mod layout;
+pub(crate) mod list;
 pub(crate) mod text;
 
 use a2ui_runtime::Prop;

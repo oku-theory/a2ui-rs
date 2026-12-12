@@ -286,15 +286,54 @@ fn check(
     })
 }
 
-/// Each element under `parent` carrying a node, by its `data-node`.
-fn nodes(parent: &HtmlElement) -> BTreeMap<String, Element> {
-    let Ok(list) = parent.query_selector_all("[data-node]") else {
-        return BTreeMap::new();
-    };
-    (0..list.length())
-        .filter_map(|index| list.item(index)?.dyn_into::<Element>().ok())
-        .filter_map(|element| Some((element.get_attribute("data-node")?, element)))
-        .collect()
+/// The elements under `parent` carrying a node, by the ids a case names them with.
+///
+/// A component id names its one element; an id a template repeats names none, being ambiguous.
+/// A path id, `root/children/1`, names the element at that place in the view tree; `root` is the
+/// root's place, whatever its component id.
+pub fn nodes(parent: &HtmlElement) -> BTreeMap<String, Element> {
+    let mut named = BTreeMap::new();
+    let mut repeated = Vec::new();
+    if let Ok(list) = parent.query_selector_all("[data-node]") {
+        for element in (0..list.length()).filter_map(|index| list.item(index)?.dyn_into().ok()) {
+            let element: Element = element;
+            let Some(id) = element.get_attribute("data-node") else {
+                continue;
+            };
+            if named.insert(id.clone(), element).is_some() {
+                repeated.push(id);
+            }
+        }
+    }
+    for id in repeated {
+        named.remove(&id);
+    }
+    if let Ok(Some(root)) = parent.query_selector("[data-node]") {
+        paths(&root, "root".to_owned(), &mut named);
+    }
+    named
+}
+
+/// `element` at `path`, and each node under it at its child path.
+fn paths(element: &Element, path: String, out: &mut BTreeMap<String, Element>) {
+    for (index, child) in node_children(element).iter().enumerate() {
+        paths(child, format!("{path}/children/{index}"), out);
+    }
+    out.insert(path, element.clone());
+}
+
+/// The nodes `element` holds: its nearest descendants carrying a `data-node`.
+fn node_children(element: &Element) -> Vec<Element> {
+    let mut out = Vec::new();
+    let list = element.children();
+    for child in (0..list.length()).filter_map(|index| list.item(index)) {
+        if child.has_attribute("data-node") {
+            out.push(child);
+        } else {
+            out.extend(node_children(&child));
+        }
+    }
+    out
 }
 
 /// The node `element` shows, and its child nodes: the nearest `data-node` descendants.
@@ -314,8 +353,10 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         _ => {}
     }
     let state = element.get_attribute("data-state").unwrap_or_default();
-    let mut children = Vec::new();
-    collect(element, &mut children)?;
+    let children = node_children(element)
+        .iter()
+        .map(dom_node)
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(DomNode {
         id: element.get_attribute("data-node").unwrap_or_default(),
         kind,
@@ -324,18 +365,6 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         rendered,
         children,
     })
-}
-
-fn collect(element: &Element, out: &mut Vec<DomNode>) -> Result<(), String> {
-    let list = element.children();
-    for child in (0..list.length()).filter_map(|index| list.item(index)) {
-        if child.has_attribute("data-node") {
-            out.push(dom_node(&child)?);
-        } else {
-            collect(&child, out)?;
-        }
-    }
-    Ok(())
 }
 
 /// What under `parent` carries a theme: a style on the surface, or a `<style>` element.

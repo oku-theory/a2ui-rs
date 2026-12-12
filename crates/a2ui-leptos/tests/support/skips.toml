@@ -3,7 +3,6 @@
 # the case to `RUN` in runner.rs; the drift gate fails on a case in neither, or in both.
 [cases]
 tree_hierarchy_declared_order = "needs Column, Row, Card, Text and Button (plan 6 T15)"
-dynamic_repeater_list_insert_delete_reorder_and_index = "needs the List repeater (plan 6 T12)"
 two_way_binding_control_write_updates_dependents = "needs TextField (plan 6 T13)"
 action_execution_event_vs_local_function_call = "needs Button actions (plan 6 T15)"
 user_activation_gated_function_gesture_vs_programmatic = "needs Button actions (plan 6 T15)"

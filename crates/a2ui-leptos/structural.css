@@ -42,6 +42,10 @@
   padding: 0;
 }
 
+.a2ui-list[data-direction="horizontal"] {
+  flex-direction: row;
+}
+
 /* Row and Column: `justify` along the main axis, `align` across it. */
 .a2ui-surface [data-justify="start"] { justify-content: start; }
 .a2ui-surface [data-justify="center"] { justify-content: center; }
