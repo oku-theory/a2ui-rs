@@ -4,6 +4,7 @@
 use a2ui_conformance::{Case, assert_case_keys, assert_known_keys, parse_suite};
 use serde_json::{Map, Value};
 
+pub use super::a11y::AxeRule;
 use super::view_tree::ViewTree;
 
 /// The framework adapter suite, relative to `conformance/`.
@@ -245,28 +246,6 @@ fn expect(key: &str, value: &Value, at: &str) -> Result<Expect, String> {
             .map(Expect::ActiveSubscriptions)
             .ok_or_else(|| format!("{at}: {value} is not a count")),
         other => Err(format!("{at}: unknown assertion `{other}`")),
-    }
-}
-
-/// One of the four axe-core rules the accessibility suite names, checked in Rust (plan 6 T9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AxeRule {
-    ButtonName,
-    AriaValidAttrValue,
-    AriaAllowedAttr,
-    AriaHiddenFocus,
-}
-
-impl AxeRule {
-    /// The rule axe-core names `id`; any other id is an error.
-    pub fn parse(id: &str) -> Result<Self, String> {
-        match id {
-            "button-name" => Ok(Self::ButtonName),
-            "aria-valid-attr-value" => Ok(Self::AriaValidAttrValue),
-            "aria-allowed-attr" => Ok(Self::AriaAllowedAttr),
-            "aria-hidden-focus" => Ok(Self::AriaHiddenFocus),
-            other => Err(format!("axe rule `{other}` has no Rust checker")),
-        }
     }
 }
 

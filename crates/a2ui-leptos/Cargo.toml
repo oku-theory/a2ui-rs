@@ -31,8 +31,17 @@ web-sys = { workspace = true, features = ["Performance", "Window"] }
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-futures.workspace = true
 wasm-bindgen-test.workspace = true
-# A page event the browser tests dispatch, as a hidden tab becoming visible would.
-web-sys = { workspace = true, features = ["Document", "Event", "EventInit"] }
+# A page event the browser tests dispatch, as a hidden tab becoming visible would; the DOM the
+# accessibility checker's serializer reads and its tests build.
+web-sys = { workspace = true, features = [
+    "Attr",
+    "Comment",
+    "Document",
+    "Event",
+    "EventInit",
+    "NamedNodeMap",
+    "NodeList",
+] }
 
 [lints]
 workspace = true

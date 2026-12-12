@@ -5,11 +5,15 @@
     reason = "a test file: clippy's test allowance misses #[wasm_bindgen_test] cases"
 )]
 
+mod support;
+
 use leptos::mount::mount_to;
 use leptos::prelude::{ElementChild, IntoView, document};
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlElement;
 use speculoos::prelude::*;
+use support::a11y::{AxeRule, DomSnapshot, a11y_check};
+use support::dom_snapshot::snapshot;
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -27,4 +31,89 @@ fn mount_to_empty_div_renders_child() {
     assert_that!(host.child_element_count()).is_equal_to(1);
     assert_that!(host.text_content()).is_equal_to(Some("mounted".to_owned()));
     drop(handle);
+}
+
+/// `tree` built as detached DOM: each element's text first, then its children.
+fn built(tree: &DomSnapshot) -> leptos::web_sys::Element {
+    let element = document().create_element(&tree.tag).unwrap();
+    for (name, value) in &tree.attributes {
+        element.set_attribute(name, value).unwrap();
+    }
+    if !tree.text.is_empty() {
+        element.append_with_str_1(&tree.text).unwrap();
+    }
+    for child in &tree.children {
+        element.append_child(&built(child)).unwrap();
+    }
+    element
+}
+
+#[wasm_bindgen_test]
+fn snapshot_reads_tags_attributes_own_text_and_children() {
+    let button = document().create_element("BUTTON").unwrap();
+    button.set_attribute("aria-label", "Mute").unwrap();
+    button.set_attribute("disabled", "").unwrap();
+    let span = document().create_element("span").unwrap();
+    span.set_attribute("id", "s").unwrap();
+    span.append_with_str_1("te").unwrap();
+    button.append_with_str_1("Mu").unwrap();
+    button.append_child(&span).unwrap();
+    button.append_with_str_1("!").unwrap();
+    button
+        .append_child(&document().create_comment("not text"))
+        .unwrap();
+
+    let tree = snapshot(&button);
+
+    let expected = DomSnapshot::new("button")
+        .attr("aria-label", "Mute")
+        .attr("disabled", "")
+        .text("Mu!")
+        .child(DomSnapshot::new("span").attr("id", "s").text("te"));
+    assert_that!(tree).is_equal_to(expected);
+}
+
+#[wasm_bindgen_test]
+fn a11y_check_on_the_real_dom_finds_each_rule_and_passes_a_good_page() {
+    let rules = [
+        AxeRule::ButtonName,
+        AxeRule::AriaValidAttrValue,
+        AxeRule::AriaAllowedAttr,
+        AxeRule::AriaHiddenFocus,
+    ];
+    let el = DomSnapshot::new;
+    let bad = el("div")
+        .child(el("button"))
+        .child(el("span").attr("aria-live", "loud").text("x"))
+        .child(el("div").attr("aria-checked", "true").text("x"))
+        .child(
+            el("div")
+                .attr("aria-hidden", "true")
+                .child(el("a").attr("href", "#").text("x")),
+        );
+    let good = el("div")
+        .child(el("button").attr("aria-labelledby", "l"))
+        .child(el("span").attr("id", "l").text("Send"))
+        .child(el("span").attr("aria-live", "polite").text("x"))
+        .child(
+            el("div")
+                .attr("role", "checkbox")
+                .attr("aria-checked", "true")
+                .attr("tabindex", "0")
+                .text("x"),
+        )
+        .child(
+            el("div")
+                .attr("aria-hidden", "true")
+                .attr("inert", "")
+                .child(el("a").attr("href", "#").text("x")),
+        );
+
+    let found: Vec<AxeRule> = a11y_check(&snapshot(&built(&bad)), &rules)
+        .iter()
+        .map(|violation| violation.rule)
+        .collect();
+
+    assert_that!(found).is_equal_to(rules.to_vec());
+    assert_that!(a11y_check(&snapshot(&built(&good)), &rules)).is_empty();
 }

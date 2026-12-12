@@ -20,6 +20,9 @@ rendering (`csr`, `default-features = false`). The design is
 - `tests/native.rs`: native checks of the reactive layer, under nextest.
 - `tests/browser.rs`: `wasm_bindgen_test` cases, built for `wasm32` only and run in headless
   Chrome.
+- `tests/support/a11y.rs`, `aria.rs`: the four axe rules the accessibility suite names, in Rust,
+  over a `DomSnapshot` (ARIA 1.2 tables in `aria.rs`); `dom_snapshot.rs` (wasm only) reads one
+  from the rendered DOM. No CSS is read: contrast, landmarks and heading order are not checked.
 - `examples/empty_mount.rs`: an empty view mounted on `<body>`; `just wasm-size` prints its
   release size after wasm-bindgen, raw and gzipped.
 
