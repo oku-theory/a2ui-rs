@@ -6,7 +6,7 @@
 //! messages go to `on_outbound`, then its errors, then its settled calls.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -14,16 +14,20 @@ use std::sync::Arc;
 use a2ui_runtime::{
     AgentMessage, Clock, MessageProcessor, NodeId, Outcome, RendererMessage, Settled,
 };
-use leptos::prelude::{Owner, StoredValue, UpdateValue, WithValue};
+use leptos::prelude::{
+    GetUntracked, Owner, RwSignal, Set, StoredValue, UpdateValue, WithValue, untrack,
+};
+use leptos::reactive::effect::batch;
 use serde_json::Value;
-use snafu::{IntoError, OptionExt, ensure};
+use snafu::{IntoError, OptionExt};
 
-use crate::error::{AlreadyMountedSnafu, DisposedSnafu, Error, RuntimeSnafu};
+use crate::error::{DisposedSnafu, Error, RuntimeSnafu};
 use crate::queue::Queue;
+use crate::registry::{RenderFn, RendererRegistry};
 use crate::schedule::{delay_ms, may_expire};
 use crate::table::NodeTable;
 use crate::timer::Timer;
-use crate::view::copy_changes;
+use crate::view::{NodeView, copy_changes};
 
 pub use crate::host_builder::HostBuilder;
 
@@ -85,6 +89,9 @@ pub(crate) struct Inner {
     timer: Box<dyn Timer>,
     last_expire: Cell<Option<u64>>,
     mounted: RefCell<BTreeSet<String>>,
+    /// The root node of each mounted surface, which its view follows.
+    roots: RefCell<HashMap<String, RwSignal<Option<NodeId>>>>,
+    registry: RendererRegistry,
     #[cfg(target_arch = "wasm32")]
     visibility: RefCell<Option<leptos::prelude::WindowListenerHandle>>,
 }
@@ -98,17 +105,6 @@ impl fmt::Debug for Host {
     }
 }
 
-/// A mounted surface; dropping it unmounts the surface.
-///
-/// Unmounting destroys the surface's nodes (`dispose_surface`) and cancels its calls in flight
-/// (`cancel_surface_calls`). After the host is dropped, dropping it does nothing.
-#[derive(Debug)]
-#[must_use = "dropping the handle unmounts the surface at once"]
-pub struct UnmountHandle {
-    inner: Weak<Inner>,
-    surface: String,
-}
-
 impl Host {
     /// A builder of a host for surfaces on `catalog`.
     pub fn builder(catalog: a2ui_runtime::Catalog) -> HostBuilder {
@@ -120,6 +116,7 @@ impl Host {
         callbacks: Callbacks,
         clock: Arc<dyn Clock>,
         timer: Box<dyn Timer>,
+        registry: RendererRegistry,
     ) -> Self {
         let owner = Owner::new();
         let (processor, table) =
@@ -135,6 +132,8 @@ impl Host {
             timer,
             last_expire: Cell::new(None),
             mounted: RefCell::new(BTreeSet::new()),
+            roots: RefCell::new(HashMap::new()),
+            registry,
             #[cfg(target_arch = "wasm32")]
             visibility: RefCell::new(None),
         });
@@ -215,26 +214,6 @@ impl Host {
         self.inner.run([Op::Expire])
     }
 
-    /// Mounts surface `surface`, created already or not; dropping the handle unmounts it.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::AlreadyMounted`](crate::ErrorKind::AlreadyMounted) while an earlier handle of
-    /// `surface` is alive. A handle dropped while the host is busy frees `surface` at once.
-    pub fn mount_surface(&self, surface: &str) -> Result<UnmountHandle, Error> {
-        let added = self.inner.mounted.borrow_mut().insert(surface.to_owned());
-        ensure!(added, AlreadyMountedSnafu);
-        // An earlier handle dropped during this drain queued an unmount that has not run: the
-        // surface is mounted again, so its nodes and calls stay.
-        self.inner
-            .queue
-            .discard(|op| matches!(op, Op::Unmount(queued) if queued == surface));
-        Ok(UnmountHandle {
-            inner: Rc::downgrade(&self.inner),
-            surface: surface.to_owned(),
-        })
-    }
-
     /// How many watchers are alive: the runtime's watched paths plus the table's nodes.
     ///
     /// A diagnostic: it falls to zero once every surface is unmounted or deleted.
@@ -267,7 +246,7 @@ impl Inner {
             return self.reschedule();
         }
         let expiring = matches!(op, Op::Expire);
-        let (due, result, views) = self
+        let (due, result, views, roots) = self
             .processor
             .try_update_value(|processor| {
                 let due = processor
@@ -278,14 +257,24 @@ impl Inner {
                     .as_ref()
                     .ok()
                     .map(|outcome| copy_changes(processor, &outcome.changes.nodes));
-                (due, result, views)
+                let roots: Vec<(String, Option<NodeId>)> = self
+                    .mounted
+                    .borrow()
+                    .iter()
+                    .map(|surface| (surface.clone(), processor.root(surface)))
+                    .collect();
+                (due, result, views, roots)
             })
             .context(DisposedSnafu)?;
         if expiring && due {
             self.expired_at(now);
         }
-        let applied = views.map_or(Ok(()), |views| {
-            views.and_then(|views| NodeTable::apply(&self.table, views))
+        let applied = batch(|| {
+            let applied = views.map_or(Ok(()), |views| {
+                views.and_then(|views| NodeTable::apply(&self.table, views))
+            });
+            self.set_roots(roots);
+            applied
         });
         match result {
             Ok(outcome) => self.route(outcome),
@@ -308,16 +297,45 @@ impl Inner {
         }
     }
 
+    /// Points each mounted surface's view at its root, when it changed.
+    fn set_roots(&self, roots: Vec<(String, Option<NodeId>)>) {
+        let changed: Vec<(RwSignal<Option<NodeId>>, Option<NodeId>)> = {
+            let signals = self.roots.borrow();
+            roots
+                .into_iter()
+                .filter_map(|(surface, root)| {
+                    let signal = *signals.get(&surface)?;
+                    (signal.try_get_untracked()? != root).then_some((signal, root))
+                })
+                .collect()
+        };
+        for (signal, root) in changed {
+            signal.set(root);
+        }
+    }
+
+    /// The signal of node `node`, if the table holds it.
+    pub(crate) fn signal(&self, node: NodeId) -> Option<RwSignal<NodeView>> {
+        self.table.borrow().signal(node)
+    }
+
+    /// The renderer of component type `kind`.
+    pub(crate) fn renderer(&self, kind: &str) -> Option<Rc<RenderFn>> {
+        self.registry.renderer(kind)
+    }
+
     /// Sends `error` to the agent and reports it to `on_error`.
     fn report(&self, error: a2ui_runtime::Error) {
         (self.callbacks.outbound)(RendererMessage::error(&error));
         self.report_host(Error::from(RuntimeSnafu.into_error(error)));
     }
 
-    /// Reports a host error no caller receives: from the timer, a page event or a teardown.
-    fn report_host(&self, error: Error) {
+    /// Reports a host error no caller receives: from the timer, a page event, a teardown or a
+    /// renderer.
+    pub(crate) fn report_host(&self, error: Error) {
+        // Untracked: called from a render effect, the callback's reads must not subscribe it.
         if let Some(report) = &self.callbacks.error {
-            report(&error);
+            untrack(|| report(&error));
         }
     }
 
@@ -391,18 +409,6 @@ fn call(processor: &mut MessageProcessor, op: Op) -> Result<Outcome, a2ui_runtim
     }
 }
 
-impl Drop for UnmountHandle {
-    fn drop(&mut self) {
-        let Some(inner) = self.inner.upgrade() else {
-            return;
-        };
-        inner.mounted.borrow_mut().remove(&self.surface);
-        if let Err(error) = inner.run([Op::Unmount(std::mem::take(&mut self.surface))]) {
-            inner.report_host(error);
-        }
-    }
-}
-
 impl Drop for Inner {
     fn drop(&mut self) {
         self.timer.clear();
@@ -416,6 +422,11 @@ impl Drop for Inner {
         self.owner.cleanup();
     }
 }
+
+#[path = "mount.rs"]
+mod mount;
+
+pub use mount::UnmountHandle;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]

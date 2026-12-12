@@ -7,8 +7,10 @@
 
 mod support;
 
+use a2ui_leptos::{Host, RendererRegistry};
+use a2ui_runtime::{AgentMessage, MessageLimits};
 use leptos::mount::mount_to;
-use leptos::prelude::{ElementChild, IntoView, document};
+use leptos::prelude::{ClassAttribute, ElementChild, IntoAny, IntoView, document};
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlElement;
 use speculoos::prelude::*;
@@ -116,4 +118,50 @@ fn a11y_check_on_the_real_dom_finds_each_rule_and_passes_a_good_page() {
 
     assert_that!(found).is_equal_to(rules.to_vec());
     assert_that!(a11y_check(&snapshot(&built(&good)), &rules)).is_empty();
+}
+
+#[wasm_bindgen_test]
+async fn a11y_check_passes_on_a_mounted_surface() {
+    let registry = RendererRegistry::new()
+        .with("Column", |ctx| {
+            Ok(leptos::html::div()
+                .class("a2ui-column")
+                .child(ctx.children("children"))
+                .into_any())
+        })
+        .with("Divider", |_| {
+            Ok(leptos::html::button().child("Go").into_any())
+        })
+        .with("Text", |ctx| {
+            Err(a2ui_leptos::Error::render(ctx.node(), "no"))
+        });
+    let host = Host::builder(a2ui_catalog_basic::fresh_catalog().unwrap())
+        .registry(registry)
+        .on_outbound(|_| {})
+        .build()
+        .unwrap();
+    let parent = document()
+        .create_element("div")
+        .unwrap()
+        .unchecked_into::<HtmlElement>();
+    document().body().unwrap().append_child(&parent).unwrap();
+    let _handle = host.mount_surface("s", &parent).unwrap();
+    let create = serde_json::json!({"version": "1.0", "createSurface": {
+        "surfaceId": "s", "catalogId": a2ui_catalog_basic::CATALOG_ID, "components": [
+            {"id": "root", "component": "Column", "children": ["d", "t"]},
+            {"id": "d", "component": "Divider"},
+            {"id": "t", "component": "Text", "text": "T"}]}});
+    host.handle(AgentMessage::from_json(&create, &MessageLimits::default()).unwrap())
+        .unwrap();
+    leptos::task::tick().await;
+
+    let rules = [
+        AxeRule::ButtonName,
+        AxeRule::AriaValidAttrValue,
+        AxeRule::AriaAllowedAttr,
+        AxeRule::AriaHiddenFocus,
+    ];
+    let tree = snapshot(&parent);
+    assert_that!(tree.children.len()).is_equal_to(1);
+    assert_that!(a11y_check(&tree, &rules)).is_empty();
 }

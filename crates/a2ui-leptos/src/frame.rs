@@ -1,0 +1,195 @@
+//! The frame of one node: its renderer or fallback, and what a renderer reads of the node.
+//!
+//! A frame reads the node's kind and state once: they never change under one [`NodeId`] (the
+//! runtime replaces such a node), so the renderer runs once per node and its element survives
+//! every later update. Children are a keyed list over their [`NodeId`]s, so a child keeps its
+//! element while its siblings come, go or move.
+
+use std::rc::Weak;
+
+use a2ui_runtime::{NodeId, NodeState, Prop};
+use leptos::prelude::{
+    AnyView, For, GetUntracked, IntoAny, LocalStorage, RwSignal, StoredValue, With, WithValue,
+    untrack,
+};
+use leptos::tachys::html::attribute::custom::custom_attribute;
+use leptos::tachys::view::add_attr::AddAnyAttr;
+use leptos::view;
+
+use crate::error::{Error, NoRendererSnafu, UnknownSnafu, UnsupportedStateSnafu};
+use crate::fallback;
+use crate::host::Inner;
+use crate::view::NodeView;
+
+/// What every frame of one mounted surface shares.
+pub(crate) struct FrameData {
+    /// The host; a frame outliving it renders nothing.
+    pub(crate) inner: Weak<Inner>,
+    /// The surface's mount index on the page, in the ids it generates.
+    pub(crate) index: u32,
+}
+
+/// The frames' shared data, owned by the surface's mount.
+pub(crate) type Frame = StoredValue<FrameData, LocalStorage>;
+
+/// What a renderer reads of its node: its props, its children's frames and its element ids.
+///
+/// Reads are tracked: called inside a reactive closure of the view, they update the DOM when
+/// the node changes. A node destroyed meanwhile reads as having nothing.
+#[derive(Clone, Copy)]
+pub struct NodeCtx {
+    frame: Frame,
+    /// The surface's mount index, read once so an id never depends on the frame's lifetime.
+    index: u32,
+    node: NodeId,
+    signal: RwSignal<NodeView>,
+}
+
+impl std::fmt::Debug for NodeCtx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeCtx")
+            .field("node", &self.node)
+            .finish_non_exhaustive()
+    }
+}
+
+impl NodeCtx {
+    /// The node this context reads.
+    pub fn node(&self) -> NodeId {
+        self.node
+    }
+
+    /// The property called `name`, tracked.
+    pub fn prop(&self, name: &str) -> Option<Prop> {
+        self.signal
+            .try_with(|view| view.prop(name).cloned())
+            .flatten()
+    }
+
+    /// The frame of node `node`: its renderer's view, or its fallback.
+    pub fn child(&self, node: NodeId) -> AnyView {
+        node_frame(self.frame, node)
+    }
+
+    /// The frames of the nodes property `name` lists, keyed by [`NodeId`], in declared order.
+    ///
+    /// A `Node` property is a list of one; any other property, or none, renders nothing. A component
+    /// listed twice is two nodes, each with its own key, as the runtime makes them.
+    pub fn children(&self, name: &str) -> AnyView {
+        let ctx = *self;
+        let name = name.to_owned();
+        let frame = self.frame;
+        view! {
+            <For
+                each=move || ctx.child_ids(&name)
+                key=|node: &NodeId| *node
+                children=move |node| node_frame(frame, node)
+            />
+        }
+        .into_any()
+    }
+
+    /// An element id for the node's part `part`: `a2ui-<mount>-<node>-<part>`.
+    ///
+    /// `<mount>` is the surface's mount index, unique on the page across hosts, and `<node>` the
+    /// numeric node id: never an agent's component id, so no agent can make two elements share it.
+    pub fn dom_id(&self, part: &str) -> String {
+        format!("a2ui-{}-{}-{part}", self.index, self.node.get())
+    }
+
+    /// The ids property `name` lists, tracked.
+    fn child_ids(&self, name: &str) -> Vec<NodeId> {
+        match self.prop(name) {
+            Some(Prop::Nodes(nodes)) => nodes,
+            Some(Prop::Node(node)) => vec![node],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// The view of node `node`: its renderer's, with its data attributes, or its fallback.
+///
+/// The renderer runs untracked, so the view around the frame never re-runs it.
+pub(crate) fn node_frame(frame: Frame, node: NodeId) -> AnyView {
+    let Some((inner, index)) = frame
+        .try_with_value(|data| Some((data.inner.upgrade()?, data.index)))
+        .flatten()
+    else {
+        return ().into_any();
+    };
+    let held = inner
+        .signal(node)
+        .and_then(|signal| Some((signal, signal.try_get_untracked()?)));
+    let Some((signal, view)) = held else {
+        inner.report_host(UnknownSnafu { node: node.get() }.build().into());
+        return fallback::render_error(None);
+    };
+    match view.state {
+        NodeState::Pending => fallback::pending(&view),
+        NodeState::UnknownType => fallback::unknown_type(&view),
+        NodeState::Resolved => {
+            let ctx = NodeCtx {
+                frame,
+                index,
+                node,
+                signal,
+            };
+            let renderer = view.kind.as_deref().and_then(|kind| inner.renderer(kind));
+            let rendered = match renderer {
+                Some(render) => untrack(|| render(&ctx)),
+                None => Err(NoRendererSnafu { node: node.get() }.build().into()),
+            };
+            match rendered {
+                Ok(rendered) => framed(rendered, &view),
+                Err(error) => {
+                    inner.report_host(error);
+                    fallback::render_error(Some(&view))
+                }
+            }
+        }
+        _ => {
+            inner.report_host(Error::from(
+                UnsupportedStateSnafu { node: node.get() }.build(),
+            ));
+            fallback::render_error(Some(&view))
+        }
+    }
+}
+
+/// `rendered` with the node's data attributes on each of its top-level elements.
+fn framed(rendered: AnyView, view: &NodeView) -> AnyView {
+    rendered
+        .add_any_attr((
+            custom_attribute("data-node", view.component_id.clone()),
+            custom_attribute("data-component", view.kind.clone()),
+            custom_attribute("data-state", "resolved"),
+        ))
+        .into_any()
+}
+
+/// The index of the next surface mounted on the page, by any host.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn next_mount_index() -> u32 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static MOUNTS: AtomicU32 = AtomicU32::new(0);
+    MOUNTS.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The view of a mounted surface: the frame of its root, whichever node that is.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn surface_view(data: FrameData, root: RwSignal<Option<NodeId>>) -> AnyView {
+    use leptos::prelude::{ClassAttribute, ElementChild};
+    let frame = StoredValue::new_local(data);
+    leptos::html::div()
+        .class("a2ui-surface")
+        .child(move || {
+            leptos::prelude::Get::try_get(&root)
+                .flatten()
+                .map(|node| node_frame(frame, node))
+        })
+        .into_any()
+}
+
+#[cfg(all(test, target_arch = "wasm32"))]
+#[path = "frame_browser_tests.rs"]
+mod browser_tests;

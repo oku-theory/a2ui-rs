@@ -97,13 +97,6 @@ impl NodeTable {
     }
 
     /// The signal of `node`, if the table holds it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the surface view (plan 6 T10) is the first reader"
-        )
-    )]
     pub(crate) fn signal(&self, node: NodeId) -> Option<RwSignal<NodeView>> {
         self.signals.get(&node).copied()
     }

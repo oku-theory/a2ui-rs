@@ -3,10 +3,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use a2ui_runtime::{AgentMessage, Catalog, FixedClock, MessageLimits, Prop};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-use leptos::prelude::{Dispose, GetUntracked, Owner, Set, Track};
-use leptos::reactive::effect::ImmediateEffect;
+use leptos::prelude::{Dispose, GetUntracked};
 use serde_json::{Value, json};
 use speculoos::prelude::*;
 
@@ -42,27 +40,27 @@ impl Timer for FakeTimer {
 
 /// Everything the host handed its callbacks, in order.
 #[derive(Default)]
-struct Seen {
-    sent: Vec<Value>,
-    errors: Vec<ErrorKind>,
-    settled: Vec<(String, Result<Value, String>)>,
+pub(super) struct Seen {
+    pub(super) sent: Vec<Value>,
+    pub(super) errors: Vec<ErrorKind>,
+    pub(super) settled: Vec<(String, Result<Value, String>)>,
 }
 
 /// A host on a fake timer and a fixed clock at 0, recording its callbacks.
-struct Rig {
-    host: Host,
-    seen: Rc<RefCell<Seen>>,
+pub(super) struct Rig {
+    pub(super) host: Host,
+    pub(super) seen: Rc<RefCell<Seen>>,
     timer: Rc<RefCell<TimerLog>>,
     clock: Arc<FixedClock>,
 }
 
 impl Rig {
-    fn new(timeout_ms: Option<u64>) -> Self {
+    pub(super) fn new(timeout_ms: Option<u64>) -> Self {
         Self::with(timeout_ms, |_| {})
     }
 
     /// A rig whose `on_outbound` also hands each message to `extra`.
-    fn with(timeout_ms: Option<u64>, extra: impl Fn(&Value) + 'static) -> Self {
+    pub(super) fn with(timeout_ms: Option<u64>, extra: impl Fn(&Value) + 'static) -> Self {
         let seen = Rc::new(RefCell::new(Seen::default()));
         let timer = Rc::new(RefCell::new(TimerLog::default()));
         let clock = Arc::new(FixedClock::new(0));
@@ -98,17 +96,17 @@ impl Rig {
     }
 
     /// Runs the timer's callback, as the browser would at its deadline.
-    fn fire(&self) {
+    pub(super) fn fire(&self) {
         let fire = self.timer.borrow_mut().pending.take().unwrap();
         fire();
     }
 
-    fn settled(&self) -> Vec<(String, Result<Value, String>)> {
+    pub(super) fn settled(&self) -> Vec<(String, Result<Value, String>)> {
         self.seen.borrow().settled.clone()
     }
 
     /// The id of the one `callAgentFunction` sent so far.
-    fn call_id(&self) -> String {
+    pub(super) fn call_id(&self) -> String {
         let seen = self.seen.borrow();
         let calls: Vec<&Value> = seen
             .sent
@@ -121,7 +119,7 @@ impl Rig {
 }
 
 /// The basic catalog plus `ask`, a function the renderer leaves to the agent.
-fn catalog() -> Catalog {
+pub(super) fn catalog() -> Catalog {
     let mut document: Value = serde_json::from_str(a2ui_catalog_basic::CATALOG_JSON).unwrap();
     document["functions"]["ask"] = json!({"type": "object", "properties": {
         "@call": {"const": "ask"}, "args": {"type": "object"}}});
@@ -132,12 +130,12 @@ fn catalog() -> Catalog {
     Catalog::from_json(&document, None, None).unwrap()
 }
 
-fn message(value: Value) -> AgentMessage {
+pub(super) fn message(value: Value) -> AgentMessage {
     AgentMessage::from_json(&value, &MessageLimits::default()).unwrap()
 }
 
 /// Surface `s`: one text whose value the agent computes.
-fn asking() -> AgentMessage {
+pub(super) fn asking() -> AgentMessage {
     asking_on("s")
 }
 
@@ -149,7 +147,7 @@ fn asking_on(surface: &str) -> AgentMessage {
             "text": {"@call": "ask", "args": {}}}]}}))
 }
 
-fn answer(id: &str, value: Value) -> AgentMessage {
+pub(super) fn answer(id: &str, value: Value) -> AgentMessage {
     message(json!({"version": "1.0",
         "agentFunctionResponse": {"functionCallId": id, "value": value}}))
 }
@@ -367,85 +365,6 @@ fn drop_clears_the_timer_and_ends_the_calls() {
 }
 
 #[test]
-fn unmount_drops_the_live_watchers_to_zero() {
-    let rig = Rig::new(None);
-    let mounted = rig.host.mount_surface("s").unwrap();
-    rig.host.handle(message(create())).unwrap();
-    assert_that!(rig.host.live_watchers()).is_greater_than(3);
-
-    drop(mounted);
-
-    assert_that!(rig.host.live_watchers()).is_equal_to(0);
-}
-
-#[test]
-fn unmount_cancels_the_surface_calls() {
-    let rig = Rig::new(None);
-    let mounted = rig.host.mount_surface("s").unwrap();
-    rig.host.handle(asking()).unwrap();
-    let id = rig.call_id();
-
-    drop(mounted);
-
-    assert_that!(rig.settled()).is_equal_to(vec![(id, Err("CANCELLED".to_owned()))]);
-}
-
-#[test]
-fn mount_surface_twice_is_already_mounted_until_unmounted() {
-    let rig = Rig::new(None);
-    let first = rig.host.mount_surface("s").unwrap();
-
-    let error = rig.host.mount_surface("s").unwrap_err();
-    drop(first);
-    let again = rig.host.mount_surface("s");
-
-    assert_that!(error.kind()).is_equal_to(ErrorKind::AlreadyMounted);
-    assert_that!(again).is_ok();
-}
-
-#[test]
-fn unmount_handle_outliving_the_host_does_nothing() {
-    let rig = Rig::new(None);
-    let mounted = rig.host.mount_surface("s").unwrap();
-    let Rig { host, seen, .. } = rig;
-    drop(host);
-    let errors = seen.borrow().errors.len();
-
-    drop(mounted);
-
-    assert_that!(seen.borrow().errors.len()).is_equal_to(errors);
-}
-
-#[test]
-fn unmount_disposes_the_node_signals_so_a_stale_set_runs_no_effect() {
-    let rig = Rig::new(None);
-    let mounted = rig.host.mount_surface("s").unwrap();
-    rig.host.handle(message(create())).unwrap();
-    let inner = rig.host.inner();
-    let root = inner
-        .processor
-        .try_with_value(|processor| processor.root("s"))
-        .flatten()
-        .unwrap();
-    let signal = inner.table.borrow().signal(root).unwrap();
-    let runs = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&runs);
-    let _effect = Owner::new().with(|| {
-        ImmediateEffect::new(move || {
-            signal.track();
-            counted.fetch_add(1, Ordering::SeqCst);
-        })
-    });
-    let before = runs.load(Ordering::SeqCst);
-
-    drop(mounted);
-    let refused = signal.try_set(crate::test_support::view_with(&[]));
-
-    assert_that!(refused).is_some();
-    assert_that!(runs.load(Ordering::SeqCst)).is_equal_to(before);
-}
-
-#[test]
 fn handle_change_the_table_cannot_apply_is_an_error_after_routing() {
     let rig = Rig::new(Some(5000));
     rig.host.handle(asking()).unwrap();
@@ -463,29 +382,4 @@ fn handle_change_the_table_cannot_apply_is_an_error_after_routing() {
     assert_that!(error.kind()).is_equal_to(ErrorKind::UnknownNode);
     assert_that!(rig.settled()).is_equal_to(vec![(id, Ok(json!("Hello")))]);
     assert_that!(rig.timer.borrow().pending.is_none()).is_true();
-}
-
-#[test]
-fn unmount_handle_dropped_mid_drain_lets_the_surface_mount_again() {
-    let slot: Rc<RefCell<Option<(Host, UnmountHandle)>>> = Rc::default();
-    let remounted: Rc<RefCell<Option<Result<UnmountHandle, Error>>>> = Rc::default();
-    let (taken, result) = (Rc::clone(&slot), Rc::clone(&remounted));
-    let rig = Rig::with(Some(5000), move |_| {
-        if let Some((host, handle)) = taken.borrow_mut().take() {
-            drop(handle);
-            *result.borrow_mut() = Some(host.mount_surface("s"));
-        }
-    });
-    let handle = rig.host.mount_surface("s").unwrap();
-    let host = Host {
-        inner: Rc::clone(&rig.host.inner),
-    };
-    *slot.borrow_mut() = Some((host, handle));
-
-    rig.host.handle(asking()).unwrap();
-
-    let remounted = remounted.borrow_mut().take().unwrap();
-    assert_that!(remounted.is_ok()).is_true();
-    assert_that!(rig.host.live_watchers()).is_greater_than(0);
-    assert_that!(rig.settled()).is_empty();
 }

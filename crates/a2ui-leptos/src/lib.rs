@@ -7,10 +7,14 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 mod error;
+mod fallback;
+mod frame;
 mod host;
 mod host_builder;
 mod queue;
+mod registry;
 mod schedule;
+mod style;
 mod table;
 #[cfg(test)]
 mod test_support;
@@ -20,5 +24,10 @@ mod view;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{BrowserClock, BrowserUrlOpener};
 pub use error::{Error, ErrorKind};
+pub use frame::NodeCtx;
 pub use host::{Host, HostBuilder, UnmountHandle};
+pub use registry::{RenderFn, RendererRegistry};
 pub use schedule::MIN_EXPIRE_INTERVAL_MS;
+pub use style::STRUCTURAL_CSS;
+#[cfg(target_arch = "wasm32")]
+pub use style::inject_structural_css;

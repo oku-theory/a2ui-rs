@@ -1,0 +1,58 @@
+/* a2ui-leptos structural CSS: layout and accessibility only. The host's own CSS owns the look. */
+
+/* A fallback or placeholder never takes layout, whatever the host's CSS says of `span`. */
+.a2ui-surface [hidden] {
+  display: none !important;
+}
+
+/* Text for assistive technology only: clipped, still in the accessibility tree. */
+.a2ui-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.a2ui-surface :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.a2ui-row {
+  display: flex;
+  flex-direction: row;
+}
+
+.a2ui-column,
+.a2ui-card,
+.a2ui-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.a2ui-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (forced-colors: active) {
+  .a2ui-surface :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a2ui-surface *,
+  .a2ui-surface *::before,
+  .a2ui-surface *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

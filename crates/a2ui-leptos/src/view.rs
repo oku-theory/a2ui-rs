@@ -53,13 +53,6 @@ impl NodeView {
     }
 
     /// The property called `name`, if the view has it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the surface view (plan 6 T10) is the first reader"
-        )
-    )]
     pub(crate) fn prop(&self, name: &str) -> Option<&Prop> {
         self.props
             .iter()

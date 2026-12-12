@@ -1,4 +1,5 @@
-//! The builder of a [`Host`]: its catalog, callbacks, clock, locale, URL opener and call timeout.
+//! The builder of a [`Host`]: its catalogs, renderers, callbacks, clock, locale, URL opener and
+//! call timeout.
 
 use std::fmt;
 use std::sync::Arc;
@@ -6,21 +7,28 @@ use std::sync::Arc;
 use a2ui_catalog_basic::{BasicOptions, Locale, UrlOpener};
 use a2ui_runtime::{
     Catalog, CatalogSet, Clock, FunctionRegistry, MessageProcessor, RendererMessage, Settled,
+    ValidationRules,
 };
 use snafu::{OptionExt, ResultExt};
 
 use crate::error::{Error, MissingOutboundSnafu, SetupSnafu};
 use crate::host::{Callbacks, ErrorFn, Host, OutboundFn, SettledFn};
+use crate::registry::RendererRegistry;
 use crate::timer::Timer;
 
 /// A builder of a [`Host`], from [`Host::builder`].
+///
+/// A host starts with no renderer: every resolved node shows the hidden `render-error`
+/// fallback until [`HostBuilder::registry`] gives it renderers.
 ///
 /// In a browser the clock, the timer and the URL opener default to the page's. Built natively, a
 /// host needs [`HostBuilder::clock`], has no timer (call [`Host::expire`] yourself) and opens no
 /// URL.
 #[must_use = "a builder does nothing until `build`"]
 pub struct HostBuilder {
-    catalog: Catalog,
+    catalogs: Vec<Catalog>,
+    registry: RendererRegistry,
+    rules: ValidationRules,
     outbound: Option<OutboundFn>,
     error: Option<ErrorFn>,
     settled: Option<SettledFn>,
@@ -33,6 +41,9 @@ pub struct HostBuilder {
 impl fmt::Debug for HostBuilder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HostBuilder")
+            .field("catalogs", &self.catalogs.len())
+            .field("registry", &self.registry)
+            .field("rules", &self.rules)
             .field("on_outbound", &self.outbound.is_some())
             .field("on_error", &self.error.is_some())
             .field("on_settled", &self.settled.is_some())
@@ -46,7 +57,9 @@ impl fmt::Debug for HostBuilder {
 impl HostBuilder {
     pub(crate) fn new(catalog: Catalog) -> Self {
         Self {
-            catalog,
+            catalogs: vec![catalog],
+            registry: RendererRegistry::new(),
+            rules: ValidationRules::strict(),
             outbound: None,
             error: None,
             settled: None,
@@ -55,6 +68,28 @@ impl HostBuilder {
             timeout_ms: None,
             timer: None,
         }
+    }
+
+    /// Also loads `catalog`, so a surface's components may name it by `catalogId`.
+    pub fn catalog(mut self, catalog: Catalog) -> Self {
+        self.catalogs.push(catalog);
+        self
+    }
+
+    /// Renders nodes with the renderers of `registry`, in place of the empty default.
+    pub fn registry(mut self, registry: RendererRegistry) -> Self {
+        self.registry = registry;
+        self
+    }
+
+    /// Checks the agent's components under `rules`, in place of [`ValidationRules::strict`].
+    ///
+    /// A child named before it arrives renders as pending only under rules allowing dangling
+    /// references, and a component of an unknown type as its fallback only under rules allowing
+    /// unknown elements: strict rules refuse the message.
+    pub fn rules(mut self, rules: ValidationRules) -> Self {
+        self.rules = rules;
+        self
     }
 
     /// Hands each message for the agent to `send`, in order; required.
@@ -121,11 +156,14 @@ impl HostBuilder {
             None => default_clock()?,
         };
         let mut catalogs = CatalogSet::new();
-        catalogs.insert(self.catalog).context(SetupSnafu)?;
+        for catalog in self.catalogs {
+            catalogs.insert(catalog).context(SetupSnafu)?;
+        }
         let mut functions = FunctionRegistry::new();
         a2ui_catalog_basic::functions(&mut functions, self.options).context(SetupSnafu)?;
         let mut processor = MessageProcessor::new(catalogs, Arc::clone(&clock))
             .with_nodes(true)
+            .with_rules(self.rules)
             .with_functions(functions);
         if let Some(timeout_ms) = self.timeout_ms {
             processor = processor.with_default_timeout_ms(timeout_ms);
@@ -136,7 +174,13 @@ impl HostBuilder {
             error: self.error,
             settled: self.settled,
         };
-        Ok(Host::from_parts(processor, callbacks, clock, timer))
+        Ok(Host::from_parts(
+            processor,
+            callbacks,
+            clock,
+            timer,
+            self.registry,
+        ))
     }
 }
 
