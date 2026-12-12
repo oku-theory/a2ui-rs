@@ -556,6 +556,7 @@ Each had a recommendation first, then alternatives; the recommendation was taken
 7. Wasm size budget. Recommend measuring in T5 and setting the gzip budget there with 15 percent
    headroom, enforced by `just wasm`. Alternative: no budget (lets the Leptos tree grow
    unnoticed). The number is the owner's call once measured.
+   Decided 2026-12-12: T5 measured 32,350 gzipped bytes; the owner set the budget at 40,000.
 8. Structural CSS delivery under a strict CSP. Recommend `inject_structural_css(nonce: Option<&str>)`
    adding a `<style>` element, plus the same text exported as a constant for hosts that link a
    `.css` file. Alternative: only the constant (hosts always supply the CSS; no inline style at

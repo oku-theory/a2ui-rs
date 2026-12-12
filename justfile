@@ -192,8 +192,8 @@ wasm:
     just wasm-size
 
 # The release wasm of an empty Leptos mount, as wasm-bindgen emits it, raw and gzipped: the floor
-# of every surface's bundle. It prints and does not fail until the owner sets the gzip budget from
-# this measurement (Plan 6, Open question 7).
+# of every surface's bundle. It fails above the owner's gzip budget (Plan 6, Open question 7: set
+# 2026-12-12 at 40,000 bytes over a measured 32,350).
 wasm-size: browser-test-tool
     #!/usr/bin/env bash
     set -euo pipefail
@@ -214,6 +214,11 @@ wasm-size: browser-test-tool
     gzipped="$(gzip -9c "$out/empty_mount_bg.wasm" | wc -c | tr -d ' ')"
     glue="$(wc -c < "$out/empty_mount.js" | tr -d ' ')"
     echo "empty mount: wasm $bytes bytes, $gzipped gzipped; JS glue $glue bytes"
+    budget=40000
+    if [ "$gzipped" -gt "$budget" ]; then
+        echo "empty mount: $gzipped gzipped bytes exceed the $budget byte budget" >&2
+        exit 1
+    fi
 
 # Fuzzes `target` for `seconds` with libFuzzer and fuzz/a2ui.dict, from the corpus in
 # fuzz/corpus/<target>, seeded from vendor/a2ui; scripts/fuzz_targets.py holds each target's
