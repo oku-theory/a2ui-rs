@@ -18,7 +18,15 @@ const ACCESSIBILITY_TEXT: &str =
     include_str!("../../../../vendor/a2ui/conformance/core/accessibility.yaml");
 
 /// The cases the browser runner executes; every other case is named in `skips.toml`.
-pub const RUN: &[&str] = &[];
+pub const RUN: &[&str] = &[
+    "single_message_v10_surface_render",
+    "progressive_arrival_placeholder_upgrade_in_place",
+    "multi_catalog_mixed_surface_rendering",
+    "teardown_unmount_releases_subscriptions",
+    "delete_surface_unmounts_view",
+    "removed_components_release_subscriptions",
+    "test_accessibility_live_region_assertive",
+];
 
 /// The adapter suite's cases.
 pub fn adapter_cases() -> Result<Vec<Case>, String> {
@@ -71,7 +79,8 @@ pub struct AdapterCase {
     pub catalog_paths: Vec<String>,
     /// Inline catalogs registered beside them, such as a custom component's.
     pub catalogs: Vec<Map<String, Value>>,
-    /// Whether the processor runs strict; `strictMode` absent means strict.
+    /// Whether the processor runs strict. `strictMode` absent means permissive, since a renderer
+    /// renders a stream progressively: a reference may arrive after its parent.
     pub strict: bool,
     pub steps: Vec<Step>,
 }
@@ -144,7 +153,7 @@ pub fn read_adapter(case: &Case) -> Result<AdapterCase, String> {
         protocol_version: string(fields, "protocolVersion", &at)?,
         catalog_paths,
         catalogs,
-        strict: flag(fields, "strictMode", &at)?.unwrap_or(true),
+        strict: flag(fields, "strictMode", &at)?.unwrap_or(false),
         steps,
     })
 }
@@ -378,5 +387,6 @@ fn flag(fields: &Map<String, Value>, key: &str, at: &str) -> Result<Option<bool>
 }
 
 #[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 #[path = "runner_tests.rs"]
 mod runner_tests;

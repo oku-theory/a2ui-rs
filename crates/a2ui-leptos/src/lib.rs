@@ -4,13 +4,16 @@
 //! Leptos in client-side rendering. Browser-only code is built for `wasm32` targets alone, so the
 //! crate also builds, and its reactive parts are tested, natively.
 
+mod a11y;
 #[cfg(target_arch = "wasm32")]
 mod browser;
+mod components;
 mod error;
 mod fallback;
 mod frame;
 mod host;
 mod host_builder;
+mod markdown;
 mod queue;
 mod registry;
 mod schedule;

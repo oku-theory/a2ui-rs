@@ -226,6 +226,17 @@ impl Host {
         watched + self.inner.table.borrow().len()
     }
 
+    /// The data model of surface `surface`, whole; `None` when there is no such surface.
+    pub fn data_model(&self, surface: &str) -> Option<serde_json::Value> {
+        self.inner
+            .processor
+            .try_with_value(|processor| {
+                let model = processor.surface(surface)?.data_model();
+                model.get(&a2ui_runtime::Pointer::root()).cloned()
+            })
+            .flatten()
+    }
+
     #[cfg(test)]
     pub(crate) fn inner(&self) -> &Inner {
         &self.inner

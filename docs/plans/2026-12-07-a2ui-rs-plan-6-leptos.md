@@ -73,7 +73,7 @@ the names mechanically against the vendored file). `accessibility.yaml` has 6, b
 | 8 | multi_catalog_mixed_surface_rendering | T11 (registry with a test catalog) |
 | 9 | validation_results_error_disables_warning_allows | T18 |
 | 10 | accessibility_attributes_and_implicit_label_override | T15 (needs T0, T1) |
-| 11 | v10_theme_dropped_in_permissive_mode_renders_like_none | T11 |
+| 11 | v10_theme_dropped_in_permissive_mode_renders_like_none | reasoned skip (T11): the runtime refuses a v1.0 `theme` while it reads the message, before any validation rule; dropping it is a runtime change |
 | 12 | fallback_states_unknown_type_and_cyclic_diagnostics | reasoned skip (T19); unknown type tested in T10 |
 | 13 | teardown_unmount_releases_subscriptions | T11 |
 | 14 | delete_surface_unmounts_view | T11 |
@@ -94,7 +94,7 @@ task that renders its components, and T19 confirms all six:
 |---|---|
 | test_accessibility_attributes_plumbing | T15 |
 | test_accessibility_live_region_assertive | T11 |
-| test_accessibility_hidden_subtree | T11 |
+| test_accessibility_hidden_subtree | T17 (needs Icon) |
 | test_accessibility_implicit_label_inference | T15 |
 | test_accessibility_interactive_roles_and_states | T14 (CheckBox, ChoicePicker, text input, Button needs T15, so T15 completes it) |
 | test_accessibility_dynamic_label_and_hidden_binding | T15 |
@@ -286,8 +286,9 @@ from that release.
    descendants); the structural CSS (focus-visible, forced-colors, reduced motion) is present.
 2. Markdown (Open question 5, per the recommendation): the inline subset emits `strong`, `em`,
    `code`, `p`; no HTML, links or images.
-3. Cases: 2, 3, 8, 11, 13, 14, 16, 21 (Divider part) and accessibility cases
-   `test_accessibility_live_region_assertive` and `test_accessibility_hidden_subtree` turn on.
+3. Cases: 2, 3, 8, 11, 13, 14, 16, 21 (Divider part) and accessibility case
+   `test_accessibility_live_region_assertive` turn on. `test_accessibility_hidden_subtree`
+   waits for Icon (T17): without it the case renders a fallback and reports an error.
 4. Commit: `feat(leptos): structure components (t-2027)`.
 
 ### T12. List and template repeaters
@@ -342,7 +343,8 @@ from that release.
    `referrerpolicy`, `loading`, `controls` set and `autoplay` never; Icon from the closed table,
    an unknown name and a hostile name render the fallback, `svgPath` grammar accepted and a
    malformed one rendered as the fallback; Icon has `role="img"` with a label or `aria-hidden`.
-2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 turns on. The caption and track
+2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 and accessibility case
+   `test_accessibility_hidden_subtree` turn on. The caption and track
    non-support is recorded in the README.
 3. Commit: `feat(leptos): media components and icon (t-2027)`.
 

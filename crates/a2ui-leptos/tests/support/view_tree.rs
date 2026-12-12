@@ -162,5 +162,6 @@ fn compare_at(expected: &ViewTree, actual: &DomNode, at: &str, out: &mut Vec<Str
 }
 
 #[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 #[path = "view_tree_tests.rs"]
 mod view_tree_tests;

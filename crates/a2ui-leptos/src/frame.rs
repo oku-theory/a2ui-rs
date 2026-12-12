@@ -7,15 +7,17 @@
 
 use std::rc::Weak;
 
-use a2ui_runtime::{NodeId, NodeState, Prop};
+use a2ui_runtime::{Accessibility, NodeId, NodeState, Prop};
 use leptos::prelude::{
-    AnyView, For, GetUntracked, IntoAny, LocalStorage, RwSignal, StoredValue, With, WithValue,
-    untrack,
+    AnyView, ClassAttribute, ElementChild, For, GetUntracked, GlobalAttributes, IntoAny,
+    LocalStorage, RwSignal, StoredValue, With, WithValue, untrack,
 };
 use leptos::tachys::html::attribute::custom::custom_attribute;
 use leptos::tachys::view::add_attr::AddAnyAttr;
 use leptos::view;
 
+use crate::a11y;
+use crate::components;
 use crate::error::{Error, NoRendererSnafu, UnknownSnafu, UnsupportedStateSnafu};
 use crate::fallback;
 use crate::host::Inner;
@@ -64,6 +66,15 @@ impl NodeCtx {
         self.signal
             .try_with(|view| view.prop(name).cloned())
             .flatten()
+    }
+
+    /// Whether the node has an `accessibility.label`.
+    ///
+    /// A `div` is generic and ARIA ignores a name on it: a labelled one needs a role.
+    pub(crate) fn labelled(&self) -> bool {
+        self.signal
+            .try_with(|view| a11y::label(view.accessibility.as_ref()).is_some())
+            .unwrap_or(false)
     }
 
     /// The frame of node `node`: its renderer's view, or its fallback.
@@ -140,7 +151,7 @@ pub(crate) fn node_frame(frame: Frame, node: NodeId) -> AnyView {
                 None => Err(NoRendererSnafu { node: node.get() }.build().into()),
             };
             match rendered {
-                Ok(rendered) => framed(rendered, &view),
+                Ok(rendered) => framed(rendered, &view, ctx),
                 Err(error) => {
                     inner.report_host(error);
                     fallback::render_error(Some(&view))
@@ -156,15 +167,65 @@ pub(crate) fn node_frame(frame: Frame, node: NodeId) -> AnyView {
     }
 }
 
-/// `rendered` with the node's data attributes on each of its top-level elements.
-fn framed(rendered: AnyView, view: &NodeView) -> AnyView {
-    rendered
-        .add_any_attr((
-            custom_attribute("data-node", view.component_id.clone()),
-            custom_attribute("data-component", view.kind.clone()),
-            custom_attribute("data-state", "resolved"),
-        ))
-        .into_any()
+/// `rendered` with the node's data, accessibility and weight attributes, and its description.
+///
+/// The data attributes are fixed; the others follow the node. The description is a visually
+/// hidden sibling the element's `aria-describedby` names, present while the node has one.
+fn framed(rendered: AnyView, view: &NodeView, ctx: NodeCtx) -> AnyView {
+    let signal = ctx.signal;
+    let read = move |map: fn(Option<&Accessibility>) -> Option<String>| {
+        move || {
+            signal
+                .try_with(|view| map(view.accessibility.as_ref()))
+                .flatten()
+        }
+    };
+    let description = read(a11y::description);
+    let describedby = ctx.dom_id("description");
+    let described = describedby.clone();
+    let hidden = move || {
+        signal
+            .try_with(|view| a11y::hidden(view.accessibility.as_ref()))
+            .unwrap_or(false)
+            .then_some("")
+    };
+    let element = rendered.add_any_attr((
+        custom_attribute("data-node", view.component_id.clone()),
+        custom_attribute("data-component", view.kind.clone()),
+        custom_attribute("data-state", "resolved"),
+        custom_attribute("aria-label", read(a11y::label)),
+        custom_attribute("aria-describedby", move || {
+            description().map(|_| described.clone())
+        }),
+        custom_attribute("aria-live", move || {
+            signal
+                .try_with(|view| a11y::live(view.accessibility.as_ref()))
+                .flatten()
+        }),
+        custom_attribute("hidden", hidden),
+        custom_attribute("aria-hidden", move || hidden().map(|_| "true")),
+        custom_attribute("inert", hidden),
+    ));
+    // Set through the CSSOM, which a strict `style-src-attr` allows, never as a `style` attribute.
+    let element = element.add_any_attr(leptos::tachys::html::style::style((
+        "flex-grow",
+        move || weight(ctx.prop("weight")),
+    )));
+    let sibling = move || {
+        description().map(|text| {
+            leptos::html::span()
+                .class("a2ui-visually-hidden")
+                .id(describedby.clone())
+                .child(text)
+        })
+    };
+    (element, sibling).into_any()
+}
+
+/// The `flex-grow` of a `weight` prop: a finite, non-negative number, else none.
+fn weight(prop: Option<Prop>) -> Option<String> {
+    let weight = components::value(prop)?.as_f64()?;
+    (weight.is_finite() && weight >= 0.0).then(|| weight.to_string())
 }
 
 /// The index of the next surface mounted on the page, by any host.
@@ -178,7 +239,6 @@ pub(crate) fn next_mount_index() -> u32 {
 /// The view of a mounted surface: the frame of its root, whichever node that is.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn surface_view(data: FrameData, root: RwSignal<Option<NodeId>>) -> AnyView {
-    use leptos::prelude::{ClassAttribute, ElementChild};
     let frame = StoredValue::new_local(data);
     leptos::html::div()
         .class("a2ui-surface")

@@ -6,9 +6,9 @@ pub mod aria;
 pub mod dom_snapshot;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod drift;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
+pub mod executor;
 pub mod runner;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod skips;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod view_tree;

@@ -284,7 +284,7 @@ fn accessibility_unknown_step_key_is_an_error() {
 fn read_adapter_reads_the_setup() {
     let text = concat!(
         "- name: c\n  action: render_surface\n  protocolVersion: '1.0'\n",
-        "  catalogPaths: [a.json, b.json]\n  catalogs: [{catalogId: x}]\n  strictMode: false\n",
+        "  catalogPaths: [a.json, b.json]\n  catalogs: [{catalogId: x}]\n  strictMode: true\n",
         "  steps: [{op: unmount_surface}]\n",
     );
     let case = parse_suite(ADAPTER_SUITE, text).unwrap().remove(0);
@@ -297,14 +297,14 @@ fn read_adapter_reads_the_setup() {
         panic!("a mapping");
     };
     assert_that!(read.catalogs).is_equal_to(vec![catalog]);
-    assert_that!(read.strict).is_false();
+    assert_that!(read.strict).is_true();
 }
 
 #[test]
-fn read_adapter_without_strict_mode_is_strict() {
+fn read_adapter_without_strict_mode_is_permissive() {
     let read = read_adapter(&adapter("    - op: unmount_surface\n")).unwrap();
 
-    assert_that!(read.strict).is_true();
+    assert_that!(read.strict).is_false();
     assert_that!(read.catalogs).is_empty();
 }
 

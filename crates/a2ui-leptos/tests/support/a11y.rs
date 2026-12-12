@@ -32,13 +32,6 @@ pub enum AxeRule {
 
 impl AxeRule {
     /// The rule axe-core names `id`; any other id is an error.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(
-            dead_code,
-            reason = "the suite reader that parses rule ids runs natively"
-        )
-    )]
     pub fn parse(id: &str) -> Result<Self, String> {
         match id {
             "button-name" => Ok(Self::ButtonName),
