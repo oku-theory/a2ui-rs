@@ -29,6 +29,9 @@ pub(crate) fn build(document: &Value) -> Result<Validator, String> {
     jsonschema::options()
         .with_draft(Draft::Draft202012)
         .with_pattern_options(patterns)
+        // Asserted, not annotations: the basic catalog's DateTimeInput bounds are a `oneOf` over
+        // `date`, `time` and `date-time`, which only an asserted format tells apart.
+        .should_validate_formats(true)
         .offline()
         .build(document)
         .map_err(|err| err.to_string())

@@ -14,6 +14,7 @@ use leptos::web_sys::{Element, HtmlElement};
 use serde_json::{Map, Value};
 
 use super::a11y::a11y_check;
+use super::controls::{control_value, user_input};
 use super::dom_snapshot::snapshot;
 use super::runner::{AccessibilityCase, AdapterCase, Expect, Op};
 use super::view_tree::{DomNode, NodeState, compare};
@@ -187,7 +188,11 @@ pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
                 drop(rig.handle.take());
                 leptos::task::tick().await;
             }
-            other => return Err(format!("{at}: {other:?} is not run before plan 6 T13")),
+            Op::UserInput { target, value } => {
+                user_input(&before, target, value, &at)?;
+                leptos::task::tick().await;
+            }
+            other => return Err(format!("{at}: {other:?} is not run before plan 6 T15")),
         }
         let found = step
             .expects
@@ -349,6 +354,9 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         }
         Some("Divider") => {
             rendered.insert("axis".to_owned(), element.get_attribute("data-axis").into());
+        }
+        Some("TextField" | "Slider" | "DateTimeInput") => {
+            rendered.insert("value".to_owned(), control_value(element));
         }
         _ => {}
     }

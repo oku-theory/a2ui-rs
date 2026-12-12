@@ -2,6 +2,7 @@ use a2ui_runtime::Prop;
 use serde_json::json;
 use speculoos::prelude::*;
 
+use super::field::TEXT_VARIANTS;
 use super::layout::{ALIGN, AXIS, JUSTIFY};
 use super::list::DIRECTIONS;
 use super::text::VARIANTS;
@@ -40,7 +41,14 @@ fn token_sets_match_the_catalog_enums() {
     let catalog: serde_json::Value =
         serde_json::from_str(a2ui_catalog_basic::CATALOG_JSON).unwrap();
     let enum_of = |component: &str, prop: &str| -> Vec<String> {
-        let mut values: Vec<String> = catalog["components"][component]["properties"][prop]["enum"]
+        // A Checkable component holds its own properties in the second `allOf` member.
+        let schema = &catalog["components"][component];
+        let properties = if schema["properties"].is_object() {
+            &schema["properties"]
+        } else {
+            &schema["allOf"][1]["properties"]
+        };
+        let mut values: Vec<String> = properties[prop]["enum"]
             .as_array()
             .unwrap()
             .iter()
@@ -61,6 +69,7 @@ fn token_sets_match_the_catalog_enums() {
     assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("Row", "align"));
     assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("Column", "align"));
     assert_that!(sorted(&AXIS)).is_equal_to(enum_of("Divider", "axis"));
+    assert_that!(sorted(&TEXT_VARIANTS)).is_equal_to(enum_of("TextField", "variant"));
     assert_that!(sorted(&DIRECTIONS)).is_equal_to(enum_of("List", "direction"));
     assert_that!(sorted(&ALIGN)).is_equal_to(enum_of("List", "align"));
 }

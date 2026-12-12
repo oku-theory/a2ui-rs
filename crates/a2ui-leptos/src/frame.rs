@@ -29,6 +29,8 @@ pub(crate) struct FrameData {
     pub(crate) inner: Weak<Inner>,
     /// The surface's mount index on the page, in the ids it generates.
     pub(crate) index: u32,
+    /// The surface's id, which a write names.
+    pub(crate) surface: String,
 }
 
 /// The frames' shared data, owned by the surface's mount.
@@ -77,6 +79,23 @@ impl NodeCtx {
             .unwrap_or(false)
     }
 
+    /// The node's `accessibility.label`, tracked.
+    pub(crate) fn label(&self) -> Option<String> {
+        self.signal
+            .try_with(|view| a11y::label(view.accessibility.as_ref()))
+            .flatten()
+    }
+
+    /// The id of the node's description element while it has one, tracked.
+    ///
+    /// The frame renders that element; a control names it in its own `aria-describedby`.
+    pub(crate) fn described_by(&self) -> Option<String> {
+        self.signal
+            .try_with(|view| a11y::description(view.accessibility.as_ref()))
+            .flatten()
+            .map(|_| self.dom_id("description"))
+    }
+
     /// The frame of node `node`: its renderer's view, or its fallback.
     pub fn child(&self, node: NodeId) -> AnyView {
         node_frame(self.frame, node)
@@ -106,6 +125,21 @@ impl NodeCtx {
     /// numeric node id: never an agent's component id, so no agent can make two elements share it.
     pub fn dom_id(&self, part: &str) -> String {
         format!("a2ui-{}-{}-{part}", self.index, self.node.get())
+    }
+
+    /// Writes `value` through the node's bound property `property`, as the user's input.
+    ///
+    /// An error goes to the host's error callback. A frame outliving its host, or disposed with
+    /// its mount, writes nothing.
+    pub fn write(&self, property: &str, value: serde_json::Value) {
+        let node = self.node;
+        let host = self
+            .frame
+            .try_with_value(|data| Some((data.inner.upgrade()?, data.surface.clone())))
+            .flatten();
+        if let Some((inner, surface)) = host {
+            inner.write(&surface, node, property, value);
+        }
     }
 
     /// The ids property `name` lists, tracked.

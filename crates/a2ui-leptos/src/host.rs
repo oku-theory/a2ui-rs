@@ -341,6 +341,21 @@ impl Inner {
         self.report_host(Error::from(RuntimeSnafu.into_error(error)));
     }
 
+    /// Writes `value` through `property` of `node` of `surface`, as a control's input.
+    ///
+    /// No caller receives the error, so it is reported.
+    pub(crate) fn write(&self, surface: &str, node: NodeId, property: &str, value: Value) {
+        let write = Op::Write {
+            surface: surface.to_owned(),
+            node,
+            property: property.to_owned(),
+            value,
+        };
+        if let Err(error) = self.run([write]) {
+            self.report_host(error);
+        }
+    }
+
     /// Reports a host error no caller receives: from the timer, a page event, a teardown or a
     /// renderer.
     pub(crate) fn report_host(&self, error: Error) {

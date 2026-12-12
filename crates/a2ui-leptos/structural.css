@@ -36,6 +36,13 @@
   flex-direction: column;
 }
 
+.a2ui-text-field,
+.a2ui-slider,
+.a2ui-date-time {
+  display: flex;
+  flex-direction: column;
+}
+
 .a2ui-list {
   list-style: none;
   margin: 0;

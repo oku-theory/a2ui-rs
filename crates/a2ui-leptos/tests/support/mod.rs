@@ -3,6 +3,8 @@
 pub mod a11y;
 pub mod aria;
 #[cfg(target_arch = "wasm32")]
+pub mod controls;
+#[cfg(target_arch = "wasm32")]
 pub mod dom_snapshot;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod drift;

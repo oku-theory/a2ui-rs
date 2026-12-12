@@ -3,6 +3,7 @@
 //! Every element name, class and `data-*` value here comes from a closed `match`: an agent's
 //! string reaches the DOM only as a text node or as the value of a fixed attribute.
 
+pub(crate) mod field;
 pub(crate) mod layout;
 pub(crate) mod list;
 pub(crate) mod text;

@@ -56,6 +56,7 @@ impl Host {
         let data = crate::frame::FrameData {
             inner: Rc::downgrade(&self.inner),
             index: crate::frame::next_mount_index(),
+            surface: surface.to_owned(),
         };
         handle.view = Some(leptos::mount::mount_to(parent.clone(), move || {
             crate::frame::surface_view(data, root)

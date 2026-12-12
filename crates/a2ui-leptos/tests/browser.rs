@@ -7,6 +7,10 @@
 
 #[path = "browser/components.rs"]
 mod components;
+#[path = "browser/date_time.rs"]
+mod date_time;
+#[path = "browser/inputs.rs"]
+mod inputs;
 #[path = "browser/list.rs"]
 mod list;
 #[path = "browser/page.rs"]
@@ -190,7 +194,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(7);
+    assert_that!(ran.len()).is_equal_to(10);
 }
 
 #[wasm_bindgen_test]

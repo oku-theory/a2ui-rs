@@ -40,6 +40,7 @@ dependencies = [
  "a2ui-runtime",
  "js-sys",
  "leptos",
+ "rstest",
  "serde_json",
  "snafu",
  "speculoos",

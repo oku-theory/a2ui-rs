@@ -304,9 +304,23 @@ from that release.
 
 1. RED: an `input` event calls `Host::write` and dependents update; the control shows its signal's
    value; typing keeps focus and caret across the echo; IME composition defers the write; a coerced
-   echo sets `value` only when it differs; Slider and DateTimeInput carry `aria-valuetext`; each
-   control is named by its `<label for>`; markup in a value or label is inert.
-2. GREEN: bindings through `Host::write`. Cases 5, 15, 21 turn on.
+   echo sets `value` only when it differs, and again when a type or a Slider's range changes or a
+   write is refused, so the control never shows what the model does not hold; no other prop's
+   change and no IME composition runs the echo, so a label update keeps a local edit and a model
+   update keeps a composition; Slider carries
+   `aria-valuetext` read from the control, so a clamped or snapped value reads true, and none
+   while its value is unset (the native range still exposes its midpoint as aria-valuenow) (DateTimeInput
+   does not: a `date`, `time` or `datetime-local` input has no ARIA role, so the attribute is not
+   allowed on it); each control is named by its `<label for>`, an `accessibility.label` on the
+   control itself winning, and described by the node's description; markup in a value or label
+   is inert.
+2. GREEN: bindings through `Host::write`. Cases 5, 15, 21 turn on. Found on the way: the runtime
+   treated `format` as an annotation, so every DateTimeInput `min`/`max` failed the catalog's
+   `oneOf` over `date`, `time` and `date-time`; `a2ui-runtime` now asserts formats. RFC 3339
+   `time` and `date-time` carry a zone offset that `time` and `datetime-local` inputs cannot hold,
+   so the control shows a value or bound's local part and writes its edit back in the model
+   value's offset, seconds added; a date-only bound on a `datetime-local` control covers that
+   whole day.
 3. Commit: `feat(leptos): text-like inputs and two-way binding (t-2027)`.
 
 ### T14. Choice-like inputs: CheckBox, ChoicePicker
