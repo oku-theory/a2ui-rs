@@ -4,24 +4,21 @@
 //! Leptos in client-side rendering. Browser-only code is built for `wasm32` targets alone, so the
 //! crate also builds, and its reactive parts are tested, natively.
 
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod error;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the host (plan 6 T8) is the first caller of the node table"
-    )
-)]
+mod host;
+mod host_builder;
+mod queue;
+mod schedule;
 mod table;
 #[cfg(test)]
 mod test_support;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the host (plan 6 T8) is the first caller of the change copy"
-    )
-)]
+mod timer;
 mod view;
 
+#[cfg(target_arch = "wasm32")]
+pub use browser::{BrowserClock, BrowserUrlOpener};
 pub use error::{Error, ErrorKind};
+pub use host::{Host, HostBuilder, UnmountHandle};
+pub use schedule::MIN_EXPIRE_INTERVAL_MS;

@@ -3,6 +3,7 @@
 //! [`apply_changes`] holds the rules and is generic over a [`SignalStore`], so they are tested
 //! with plain maps; [`NodeTable`] is the Leptos store, one `RwSignal` per node.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use a2ui_runtime::NodeId;
@@ -83,17 +84,26 @@ impl NodeTable {
         }
     }
 
-    /// Applies `changes` in one batch: an immediate effect reading several of the nodes runs
-    /// once, after the last change.
+    /// Applies `changes` to `table` in one batch: an immediate effect reading several of the
+    /// nodes runs once, after the last change.
+    ///
+    /// The table is borrowed only while the changes apply, not while the batch's effects run.
     ///
     /// # Errors
     ///
     /// As [`apply_changes`].
-    pub(crate) fn apply(&mut self, changes: Vec<ViewChange>) -> Result<(), Error> {
-        batch(|| apply_changes(changes, self))
+    pub(crate) fn apply(table: &RefCell<Self>, changes: Vec<ViewChange>) -> Result<(), Error> {
+        batch(|| apply_changes(changes, &mut *table.borrow_mut()))
     }
 
     /// The signal of `node`, if the table holds it.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the surface view (plan 6 T10) is the first reader"
+        )
+    )]
     pub(crate) fn signal(&self, node: NodeId) -> Option<RwSignal<NodeView>> {
         self.signals.get(&node).copied()
     }

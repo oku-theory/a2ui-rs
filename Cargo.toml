@@ -24,6 +24,8 @@ a2ui-runtime = { path = "crates/a2ui-runtime", version = "0.5.0" }
 # Caret, below 0.62: a user takes 0.61.x patch releases, security fixes included; its siblings
 # and regex float as before. Its error texts, which our tests quote, change for us only through the reviewed
 # Cargo.lock (plan 2b, Decision 26).
+# Locked with wasm-bindgen, which Leptos pins; the renderer reads the browser's clock through them.
+js-sys = "0.3.107"
 jsonschema = { version = "0.61.1", default-features = false }
 # Pinned exactly, CSR only (Plan 6, decisions 133 and 134): a Leptos release is a reviewed task,
 # never a silent float. `csr` pulls `server_fn` whatever the features, so `default-features` is off.
@@ -42,6 +44,9 @@ time = { version = "0.3.55", default-features = false, features = ["parsing", "m
 toml = "1.2.1"
 trybuild = "1.0.122"
 unicode-ident = "1.0.27"
+web-sys = { version = "0.3.107", default-features = false }
+# Locked with wasm-bindgen: the browser tests await a timer through it.
+wasm-bindgen-futures = "0.4.80"
 # The browser test harness; its runner must match the locked wasm-bindgen release.
 wasm-bindgen-test = "0.3.80"
 

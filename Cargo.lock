@@ -38,11 +38,14 @@ dependencies = [
  "a2ui-catalog-basic",
  "a2ui-conformance",
  "a2ui-runtime",
+ "js-sys",
  "leptos",
  "serde_json",
  "snafu",
  "speculoos",
+ "wasm-bindgen-futures",
  "wasm-bindgen-test",
+ "web-sys",
 ]
 
 [[package]]

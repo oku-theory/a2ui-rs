@@ -186,7 +186,8 @@ once, in order, with no panic.
   `now_iso8601` is built from `Date`. Tests use `FixedClock`.
 - One `set_timeout`, owned by the host, cancelled and rescheduled after every call, for
   `next_deadline_ms() - now`, clamped to `[0, 2^31 - 1]` ms. A deadline in the past fires at once,
-  but `expire` passes are at least `MIN_EXPIRE_INTERVAL_MS` (1000) apart: a timed-out binding call
+  but `expire` passes that find a call due are at least `MIN_EXPIRE_INTERVAL_MS` (1000) apart (a
+  pass with nothing due starts no back-off, so it delays no later timeout): a timed-out binding call
   is not cached by the runtime (Plan 4b), so re-evaluating immediately would ask the agent again in
   a hot loop. The host calls `expire` also on `visibilitychange` and before each `handle`, because a
   background tab throttles timers.

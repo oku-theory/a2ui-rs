@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -138,14 +139,19 @@ fn node_table_apply_runs_an_immediate_effect_once_per_change_set() {
     let owner = Owner::new();
     owner.with(|| {
         let [a, b, _] = ids();
-        let mut table = NodeTable::new(Owner::current().unwrap());
-        table
-            .apply(vec![
+        let table = RefCell::new(NodeTable::new(Owner::current().unwrap()));
+        NodeTable::apply(
+            &table,
+            vec![
                 ViewChange::Created(a, view_with(&[("x", 1)])),
                 ViewChange::Created(b, view_with(&[("x", 1)])),
-            ])
-            .unwrap();
-        let (sa, sb) = (table.signal(a).unwrap(), table.signal(b).unwrap());
+            ],
+        )
+        .unwrap();
+        let (sa, sb) = (
+            table.borrow().signal(a).unwrap(),
+            table.borrow().signal(b).unwrap(),
+        );
         let runs = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&runs);
         let _effect = ImmediateEffect::new(move || {
@@ -154,7 +160,7 @@ fn node_table_apply_runs_an_immediate_effect_once_per_change_set() {
             counted.fetch_add(1, Ordering::SeqCst);
         });
 
-        table.apply(vec![set_x(a, 2), set_x(b, 2)]).unwrap();
+        NodeTable::apply(&table, vec![set_x(a, 2), set_x(b, 2)]).unwrap();
 
         assert_that!(runs.load(Ordering::SeqCst)).is_equal_to(2);
         assert_that!(sa.get().prop("x")).is_equal_to(Some(&Prop::Plain(json!(2))));
@@ -166,17 +172,15 @@ fn node_table_destroyed_disposes_the_signal() {
     let owner = Owner::new();
     owner.with(|| {
         let [a, _, _] = ids();
-        let mut table = NodeTable::new(Owner::current().unwrap());
-        table
-            .apply(vec![ViewChange::Created(a, view_with(&[("x", 1)]))])
-            .unwrap();
-        let signal = table.signal(a).unwrap();
+        let table = RefCell::new(NodeTable::new(Owner::current().unwrap()));
+        NodeTable::apply(&table, vec![ViewChange::Created(a, view_with(&[("x", 1)]))]).unwrap();
+        let signal = table.borrow().signal(a).unwrap();
 
-        table.apply(vec![ViewChange::Destroyed(a)]).unwrap();
+        NodeTable::apply(&table, vec![ViewChange::Destroyed(a)]).unwrap();
 
         assert_that!(signal.try_get_untracked()).is_none();
-        assert_that!(table.signal(a)).is_none();
-        assert_that!(table.len()).is_equal_to(0);
+        assert_that!(table.borrow().signal(a)).is_none();
+        assert_that!(table.borrow().len()).is_equal_to(0);
     });
 }
 
@@ -185,18 +189,16 @@ fn node_table_signals_outlive_the_owner_current_at_apply() {
     let owner = Owner::new();
     owner.with(|| {
         let [a, _, _] = ids();
-        let mut table = NodeTable::new(Owner::current().unwrap());
+        let table = RefCell::new(NodeTable::new(Owner::current().unwrap()));
         let child = Owner::current().unwrap().child();
         child.with(|| {
-            table
-                .apply(vec![ViewChange::Created(a, view_with(&[("x", 1)]))])
-                .unwrap();
+            NodeTable::apply(&table, vec![ViewChange::Created(a, view_with(&[("x", 1)]))]).unwrap();
         });
 
         child.cleanup();
 
-        assert_that!(table.signal(a).unwrap().try_get_untracked()).is_some();
-        assert_that!(table.apply(vec![set_x(a, 2)])).is_ok();
+        assert_that!(table.borrow().signal(a).unwrap().try_get_untracked()).is_some();
+        assert_that!(NodeTable::apply(&table, vec![set_x(a, 2)])).is_ok();
     });
 }
 

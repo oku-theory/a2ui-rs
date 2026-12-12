@@ -7,8 +7,16 @@ rendering (`csr`, `default-features = false`). The design is
 `docs/plans/2026-12-07-a2ui-rs-plan-6-leptos.md`.
 
 - `src/lib.rs`: the crate root and its documentation.
+- `src/host.rs`, `src/host_builder.rs`: `Host`, one processor in a `StoredValue`; every call
+  queues an op (`src/queue.rs`, decision 139) and the outermost drains it, routing each
+  `Outcome` whole (changes in one batch, then outbound, errors, settled). One timer
+  (`src/timer.rs`) follows `next_deadline_ms`, spaced by `src/schedule.rs`; `visibilitychange`
+  also runs `expire`. Dropping the host clears the timer and disposes the processor.
+- `src/table.rs`, `src/view.rs`: one `RwSignal<NodeView>` per node, copied out of the processor.
+- `src/browser.rs` (wasm only): `BrowserClock` (`performance`) and `BrowserUrlOpener`.
 - Browser-only code is gated on `cfg(target_arch = "wasm32")`, so the crate builds natively and
-  its reactive parts (signals, the node table) are tested with nextest, off any DOM.
+  its reactive parts (signals, the node table, the host on a fake timer) are tested with nextest,
+  off any DOM; `src/host_browser_tests.rs` covers the real timer, clock and page event.
 - `tests/native.rs`: native checks of the reactive layer, under nextest.
 - `tests/browser.rs`: `wasm_bindgen_test` cases, built for `wasm32` only and run in headless
   Chrome.
