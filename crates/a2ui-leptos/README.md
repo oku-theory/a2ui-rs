@@ -50,6 +50,39 @@ the page keeps its host.
   `register` or `with`. A type with no renderer shows a hidden `render-error` fallback and is
   reported to `on_error`.
 
+## Rendering to HTML (`ssr`, native only)
+
+With the `ssr` feature, `Host::render_surface_to_html(surface)` renders a surface as it stands to
+an HTML string, natively and without a page, for render tests and static markup:
+
+```rust
+use std::sync::Arc;
+
+use a2ui_leptos::{Host, RendererRegistry};
+use a2ui_runtime::{AgentMessage, FixedClock, MessageLimits};
+
+fn render(text: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let host = Host::builder(a2ui_catalog_basic::fresh_catalog()?)
+        .registry(RendererRegistry::basic())
+        .clock(Arc::new(FixedClock::new(0)))
+        .on_outbound(|_| {})
+        .build()?;
+    host.handle(AgentMessage::parse(text, &MessageLimits::default())?)?;
+    Ok(host.render_surface_to_html("main"))
+}
+```
+
+- Outside a browser the host needs a `clock`. The string is a snapshot: the surface is not
+  mounted and stays live for later messages; each render takes a fresh mount index for its ids.
+- Effects do not run, so what a component does only in a page (focus, opening a dialog, a
+  Slider's `aria-valuetext`) is absent. Leptos still spawns them on its process-wide executor:
+  when there is none, the first render installs one that drops every task, after which
+  `any_spawner::Executor::init_*` fails. A program with its own executor sets it first.
+- The markup has no hydration markers: this crate does not hydrate.
+- `ssr` is native only: on `wasm32` it would disable every event handler, so the build refuses
+  it. If a browser build fails on that, `cargo tree -e features -i a2ui-leptos` names who
+  enables it.
+
 ## Content safety
 
 Agent strings reach the DOM only as text nodes or as values of a closed set of attributes; the
