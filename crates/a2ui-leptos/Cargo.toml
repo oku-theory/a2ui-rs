@@ -21,8 +21,16 @@ targets = ["wasm32-unknown-unknown"]
 a2ui-catalog-basic.workspace = true
 a2ui-runtime.workspace = true
 leptos.workspace = true
+# Leptos's task executor, which a server render installs when none is set. It must resolve to
+# the one Leptos =0.8.23 depends on, or the executor installed is not the one effects spawn on.
+any_spawner = { version = "=0.3.0", optional = true }
 serde_json.workspace = true
 snafu.workspace = true
+
+[features]
+# Rendering a surface to an HTML string without a page (`Host::render_surface_to_html`), for
+# native render tests and static markup. Off by default: a browser build never needs it.
+ssr = ["leptos/ssr", "dep:any_spawner"]
 
 [dev-dependencies]
 a2ui-conformance.workspace = true
@@ -52,13 +60,14 @@ wasm-bindgen-test.workspace = true
 # A page event the browser tests dispatch, as a hidden tab becoming visible would; the DOM the
 # accessibility checker's serializer reads and its tests build; the computed style the layout
 # tests read; the input events the binding tests type with; the keys the Tabs tests press and the
-# dialog the Modal tests read and wait on.
+# dialog the Modal tests read and wait on; the parser the server-render goldens are read with.
 web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "Attr",
     "Comment",
     "CssStyleDeclaration",
     "Document",
+    "DomParser",
     "DomRectList",
     "Event",
     "EventInit",
@@ -71,6 +80,7 @@ web-sys = { workspace = true, features = [
     "KeyboardEventInit",
     "NamedNodeMap",
     "NodeList",
+    "SupportedType",
 ] }
 
 [lints]

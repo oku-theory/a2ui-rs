@@ -2,7 +2,16 @@
 //!
 //! The crate renders the node tree an `a2ui-runtime` processor resolves, in the browser, with
 //! Leptos in client-side rendering. Browser-only code is built for `wasm32` targets alone, so the
-//! crate also builds, and its reactive parts are tested, natively.
+//! crate also builds, and its reactive parts are tested, natively. With the `ssr` feature, native
+//! only, `Host::render_surface_to_html` renders a surface to an HTML string without a page.
+
+// With `ssr`, Leptos builds no event handler or property, so a mounted view would panic at its
+// first one: Cargo feature unification must not turn it on in a browser build unnoticed.
+#[cfg(all(feature = "ssr", target_arch = "wasm32"))]
+compile_error!(
+    "a2ui-leptos's `ssr` feature is native only: with it, Leptos builds no event handler, so \
+     `mount_surface` cannot work; run `cargo tree -e features -i a2ui-leptos` to find who enables it"
+);
 
 mod a11y;
 #[cfg(target_arch = "wasm32")]

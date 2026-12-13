@@ -6,9 +6,11 @@ nightly := "nightly-2026-11-26"
 
 # Formatting, native and wasm32 lints, dependency rules, pinned and audited actions, wasm build.
 # a2ui-leptos's browser-only code and tests exist for wasm32 alone, so they are linted there too.
+# Natively both without and with every feature: a2ui-leptos's `ssr` (native only) adds code.
 check:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy -p a2ui-leptos --target wasm32-unknown-unknown --all-targets -- -D warnings
     just deps
     just actions-pinned
@@ -79,9 +81,10 @@ deps:
     test "$parents" = getrandom
 
 # Every native test, conformance suites included, then doctests, which nextest does not run.
+# Every feature on: a2ui-leptos's `ssr` tests exist only with it.
 test:
-    cargo nextest run --workspace
-    cargo test --doc --workspace
+    cargo nextest run --workspace --all-features
+    cargo test --doc --workspace --all-features
     just lock-diff-test
     @echo "native half only: just browser-test runs a2ui-leptos's browser tests"
 
@@ -324,8 +327,8 @@ msrv:
     cargo build --workspace --all-targets --locked
     cargo build -p a2ui-runtime -p a2ui-catalog-basic -p a2ui-leptos --target wasm32-unknown-unknown \
         --locked
-    cargo nextest run --workspace --locked -E 'not binary(reason_compile_fail)'
-    cargo test --doc --workspace --locked
+    cargo nextest run --workspace --all-features --locked -E 'not binary(reason_compile_fail)'
+    cargo test --doc --workspace --all-features --locked
     just msrv-compile-fail
 
 # Installs RUSTUP_TOOLCHAIN, set by the caller, and checks that rustc is that version.

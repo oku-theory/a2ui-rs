@@ -61,6 +61,20 @@ impl Rig {
 
     /// A rig whose `on_outbound` also hands each message to `extra`.
     pub(super) fn with(timeout_ms: Option<u64>, extra: impl Fn(&Value) + 'static) -> Self {
+        Self::built(timeout_ms, extra, None)
+    }
+
+    /// A rig whose host renders with `registry`.
+    #[cfg(feature = "ssr")]
+    pub(super) fn with_registry(registry: crate::RendererRegistry) -> Self {
+        Self::built(None, |_| {}, Some(registry))
+    }
+
+    fn built(
+        timeout_ms: Option<u64>,
+        extra: impl Fn(&Value) + 'static,
+        registry: Option<crate::RendererRegistry>,
+    ) -> Self {
         let seen = Rc::new(RefCell::new(Seen::default()));
         let timer = Rc::new(RefCell::new(TimerLog::default()));
         let clock = Arc::new(FixedClock::new(0));
@@ -86,6 +100,9 @@ impl Rig {
             .timer(Box::new(FakeTimer(Rc::clone(&timer))));
         if let Some(timeout_ms) = timeout_ms {
             builder = builder.call_timeout_ms(timeout_ms);
+        }
+        if let Some(registry) = registry {
+            builder = builder.registry(registry);
         }
         Self {
             host: builder.build().unwrap(),
