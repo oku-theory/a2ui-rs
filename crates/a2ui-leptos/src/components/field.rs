@@ -8,7 +8,8 @@
 //! an IME composes, and no other prop's change runs it, so a label update keeps a local edit.
 //!
 //! The control itself carries the node's `accessibility.label` as `aria-label`, which wins over
-//! its visible `<label for>`, and points `aria-describedby` at the node's description.
+//! its visible `<label for>`, and points `aria-describedby` at the node's description and check
+//! messages; a failed error check sets `aria-invalid` and `aria-errormessage` on it.
 
 use a2ui_runtime::Prop;
 use leptos::ev;
@@ -80,6 +81,8 @@ pub(crate) fn text_field(ctx: &NodeCtx) -> Result<AnyView, Error> {
         "longText" => leptos::html::textarea()
             .attr("aria-label", move || ctx.label())
             .attr("aria-describedby", move || ctx.described_by())
+            .attr("aria-invalid", move || ctx.aria_invalid())
+            .attr("aria-errormessage", move || ctx.error_message())
             .id(control_id.clone())
             .attr("placeholder", placeholder)
             .node_ref(area)
@@ -90,6 +93,8 @@ pub(crate) fn text_field(ctx: &NodeCtx) -> Result<AnyView, Error> {
         variant => leptos::html::input()
             .attr("aria-label", move || ctx.label())
             .attr("aria-describedby", move || ctx.described_by())
+            .attr("aria-invalid", move || ctx.aria_invalid())
+            .attr("aria-errormessage", move || ctx.error_message())
             .id(control_id.clone())
             .attr("type", input_type(variant))
             .attr("placeholder", placeholder)
@@ -152,6 +157,8 @@ pub(crate) fn slider(ctx: &NodeCtx) -> Result<AnyView, Error> {
     let control = leptos::html::input()
         .attr("aria-label", move || ctx.label())
         .attr("aria-describedby", move || ctx.described_by())
+        .attr("aria-invalid", move || ctx.aria_invalid())
+        .attr("aria-errormessage", move || ctx.error_message())
         .id(id.clone())
         .attr("type", "range")
         // The catalog's default `min` is 0, which the runtime does not fill in.
@@ -217,6 +224,8 @@ pub(crate) fn date_time(ctx: &NodeCtx) -> Result<AnyView, Error> {
     let control = leptos::html::input()
         .attr("aria-label", move || ctx.label())
         .attr("aria-describedby", move || ctx.described_by())
+        .attr("aria-invalid", move || ctx.aria_invalid())
+        .attr("aria-errormessage", move || ctx.error_message())
         .id(id.clone())
         .attr("type", move || kind.get())
         .attr("min", move || min.get())

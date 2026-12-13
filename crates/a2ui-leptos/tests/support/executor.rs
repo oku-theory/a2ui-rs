@@ -475,6 +475,7 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         }
         _ => {}
     }
+    rendered.extend(checks(element));
     let state = element.get_attribute("data-state").unwrap_or_default();
     let children = node_children(element)
         .iter()
@@ -488,6 +489,81 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         rendered,
         children,
     })
+}
+
+/// What node `element` shows of its checks, as an assistive technology finds it.
+///
+/// `isValid` is false while the node or its control carries `aria-invalid`. The messages are the
+/// `.a2ui-check` elements of the region an `aria-describedby` names: each failed check, in order,
+/// the errors among them as `validationErrors` and the others' messages as `hints`.
+pub fn checks(element: &Element) -> Map<String, Value> {
+    let invalid = !own(element, "[aria-invalid='true']").is_empty();
+    let described: Vec<String> = own(element, "[aria-describedby]")
+        .iter()
+        .filter_map(|inner| inner.get_attribute("aria-describedby"))
+        .collect();
+    let region = described
+        .iter()
+        .flat_map(|ids| ids.split_whitespace())
+        .filter_map(|id| document().get_element_by_id(id))
+        .find(|named| named.class_list().contains("a2ui-checks"));
+    let mut results = Vec::new();
+    let (mut errors, mut hints) = (Vec::new(), Vec::new());
+    if let Some(region) = region
+        && let Ok(list) = region.query_selector_all(".a2ui-check")
+    {
+        for check in
+            (0..list.length()).filter_map(|index| list.item(index)?.dyn_into::<Element>().ok())
+        {
+            let severity = check.get_attribute("data-severity").unwrap_or_default();
+            let message = check.text_content().unwrap_or_default();
+            let mut result = Map::new();
+            result.insert("valid".to_owned(), false.into());
+            if let Some(code) = check.get_attribute("data-code") {
+                result.insert("code".to_owned(), code.into());
+            }
+            if !message.is_empty() {
+                result.insert("message".to_owned(), message.clone().into());
+                if severity == "error" {
+                    errors.push(Value::from(message));
+                } else {
+                    hints.push(Value::from(message));
+                }
+            }
+            result.insert("severity".to_owned(), severity.into());
+            results.push(Value::Object(result));
+        }
+    }
+    let mut shown = Map::new();
+    shown.insert("isValid".to_owned(), (!invalid).into());
+    shown.insert("validationErrors".to_owned(), errors.into());
+    shown.insert("validationResults".to_owned(), results.into());
+    shown.insert("hints".to_owned(), hints.into());
+    shown
+}
+
+/// `element` and its descendants matching `selector` that belong to its node, not a child node's.
+fn own(element: &Element, selector: &str) -> Vec<Element> {
+    let mut found: Vec<Element> = element
+        .matches(selector)
+        .unwrap_or(false)
+        .then(|| element.clone())
+        .into_iter()
+        .collect();
+    if let Ok(list) = element.query_selector_all(selector) {
+        found.extend(
+            (0..list.length())
+                .filter_map(|index| list.item(index)?.dyn_into::<Element>().ok())
+                .filter(|inner| {
+                    inner
+                        .closest("[data-node]")
+                        .ok()
+                        .flatten()
+                        .is_some_and(|node| node.is_same_node(Some(element)))
+                }),
+        );
+    }
+    found
 }
 
 /// What under `parent` carries a theme: a style on the surface, or a `<style>` element.

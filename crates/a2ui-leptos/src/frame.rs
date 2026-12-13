@@ -7,10 +7,10 @@
 
 use std::rc::Weak;
 
-use a2ui_runtime::{Accessibility, NodeId, NodeState, Prop};
+use a2ui_runtime::{Accessibility, NodeId, NodeState, Prop, Severity};
 use leptos::prelude::{
-    AnyView, ClassAttribute, ElementChild, For, GetUntracked, GlobalAttributes, IntoAny,
-    LocalStorage, RwSignal, StoredValue, With, WithValue, untrack,
+    AnyView, ClassAttribute, CollectView, CustomAttribute, ElementChild, For, Get, GetUntracked,
+    GlobalAttributes, IntoAny, LocalStorage, Memo, RwSignal, StoredValue, With, WithValue, untrack,
 };
 use leptos::tachys::html::attribute::custom::custom_attribute;
 use leptos::tachys::view::add_attr::AddAnyAttr;
@@ -101,14 +101,55 @@ impl NodeCtx {
             .unwrap_or(Source::Blocked)
     }
 
-    /// The id of the node's description element while it has one, tracked.
+    /// The ids of the node's description and check messages, while it has them, tracked.
     ///
-    /// The frame renders that element; a control names it in its own `aria-describedby`.
+    /// The frame renders both elements; a control names them in its own `aria-describedby`.
     pub(crate) fn described_by(&self) -> Option<String> {
+        let (described, failed) = self
+            .signal
+            .try_with(|view| {
+                (
+                    a11y::description(view.accessibility.as_ref()).is_some(),
+                    checks_shown(view)
+                        && view
+                            .validation
+                            .as_ref()
+                            .is_some_and(|validation| !validation.results.is_empty()),
+                )
+            })
+            .unwrap_or_default();
+        let ids: Vec<String> = [
+            described.then(|| self.dom_id("description")),
+            failed.then(|| self.dom_id("checks")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!ids.is_empty()).then(|| ids.join(" "))
+    }
+
+    /// Whether a check of severity error failed, tracked: the node is invalid.
+    pub(crate) fn invalid(&self) -> bool {
         self.signal
-            .try_with(|view| a11y::description(view.accessibility.as_ref()))
-            .flatten()
-            .map(|_| self.dom_id("description"))
+            .try_with(|view| {
+                view.validation
+                    .as_ref()
+                    .is_some_and(|validation| !validation.is_valid)
+            })
+            .unwrap_or(false)
+    }
+
+    /// `aria-invalid`'s value: `"true"` while the node is invalid, else none, tracked.
+    pub(crate) fn aria_invalid(&self) -> Option<&'static str> {
+        self.invalid().then_some("true")
+    }
+
+    /// `aria-errormessage`'s value: the check messages' id while the node is invalid, tracked.
+    ///
+    /// A hidden node has no messages region, so it names none.
+    pub(crate) fn error_message(&self) -> Option<String> {
+        let shown = self.signal.try_with(checks_shown).unwrap_or(false);
+        (shown && self.invalid()).then(|| self.dom_id("checks"))
     }
 
     /// The frame of node `node`: its renderer's view, or its fallback.
@@ -246,7 +287,6 @@ fn framed(rendered: AnyView, view: &NodeView, ctx: NodeCtx) -> AnyView {
     };
     let description = read(a11y::description);
     let describedby = ctx.dom_id("description");
-    let described = describedby.clone();
     let hidden = move || {
         signal
             .try_with(|view| a11y::hidden(view.accessibility.as_ref()))
@@ -258,9 +298,7 @@ fn framed(rendered: AnyView, view: &NodeView, ctx: NodeCtx) -> AnyView {
         custom_attribute("data-component", view.kind.clone()),
         custom_attribute("data-state", "resolved"),
         custom_attribute("aria-label", read(a11y::label)),
-        custom_attribute("aria-describedby", move || {
-            description().map(|_| described.clone())
-        }),
+        custom_attribute("aria-describedby", move || ctx.described_by()),
         custom_attribute("aria-live", move || {
             signal
                 .try_with(|view| a11y::live(view.accessibility.as_ref()))
@@ -283,7 +321,74 @@ fn framed(rendered: AnyView, view: &NodeView, ctx: NodeCtx) -> AnyView {
                 .child(text)
         })
     };
-    (element, sibling).into_any()
+    (element, sibling, checks(ctx)).into_any()
+}
+
+/// The polite live region of a node with checks: one `.a2ui-check` per failed check, in order.
+///
+/// It is rendered while the node has checks, passing or not, and is not hidden, so it is in the DOM before a
+/// message is: a screen reader announces a message that appears in it. Each message carries its
+/// severity and code; `data-empty` marks the region with none, which the structural CSS takes out
+/// of the flow.
+fn checks(ctx: NodeCtx) -> impl Fn() -> Option<AnyView> + 'static {
+    let signal = ctx.signal;
+    let held = Memo::new(move |_| signal.try_with(checks_shown).unwrap_or(false));
+    let results = Memo::new(move |_| {
+        signal
+            .try_with(|view| {
+                view.validation
+                    .as_ref()
+                    .map(|validation| validation.results.clone())
+            })
+            .flatten()
+            .unwrap_or_default()
+    });
+    let id = ctx.dom_id("checks");
+    move || {
+        held.get().then(|| {
+            leptos::html::span()
+                .class("a2ui-checks")
+                .id(id.clone())
+                .attr("aria-live", "polite")
+                .attr("data-empty", move || {
+                    results.with(Vec::is_empty).then_some("")
+                })
+                .child(move || {
+                    results
+                        .get()
+                        .into_iter()
+                        .map(|result| {
+                            leptos::html::span()
+                                .class("a2ui-check")
+                                .attr("data-severity", severity(result.severity))
+                                .attr("data-code", result.code)
+                                .child(result.message.unwrap_or_default())
+                        })
+                        .collect_view()
+                })
+                .into_any()
+        })
+    }
+}
+
+/// Whether `view` has a check messages region: it has checks and is not hidden.
+///
+/// A hidden node takes its messages out of the page and the accessibility tree with it, as it
+/// does its description: the region is a sibling, so the node's `hidden` would not reach it.
+fn checks_shown(view: &NodeView) -> bool {
+    view.validation.is_some() && !a11y::hidden(view.accessibility.as_ref())
+}
+
+/// The name of `severity`, as the protocol spells it.
+///
+/// A severity added later reads as `info`: whether a node is valid is the runtime's verdict,
+/// never this name's.
+fn severity(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        _ => "info",
+    }
 }
 
 /// The `flex-grow` of a `weight` prop: a finite, non-negative number, else none.

@@ -396,6 +396,16 @@ from that release.
    does not invoke; a warning does neither; the message sits in a live region that exists before
    its text, referenced by `aria-describedby` and `aria-errormessage`.
 2. GREEN: map `Node.validation`. Case 9 turns on.
+   As built: the region is `span.a2ui-checks` (`aria-live=polite`), a sibling the frame renders
+   after the node while it has checks, so a Button keeps one top element. It holds one
+   `span.a2ui-check` per failed check (`data-severity`, `data-code`, the message); with none it
+   carries `data-empty`, which the structural CSS takes out of the flow like visually hidden
+   text, so an empty region adds no gap. `aria-describedby` names it while a check fails (with
+   the description, when there is one); `aria-invalid` and `aria-errormessage` are set only on an
+   error, on the TextField input or textarea, the Slider, the DateTimeInput, the CheckBox input
+   and the ChoicePicker fieldset. The Button also gets `aria-invalid` with `aria-disabled`, never
+   `disabled`, so it stays focusable and its message reachable.
+   A hidden node has no region and names none, as it has no description.
 3. Commit: `feat(leptos): checks and validation display (t-2027)`.
 
 ### T19. Closing sweep of the conformance suites

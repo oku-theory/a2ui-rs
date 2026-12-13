@@ -2,7 +2,6 @@
 # run, each with its reason. A task that renders a case's components deletes its entry and adds
 # the case to `RUN` in runner.rs; the drift gate fails on a case in neither, or in both.
 [cases]
-validation_results_error_disables_warning_allows = "needs the validation display (plan 6 T18)"
 v10_theme_dropped_in_permissive_mode_renders_like_none = """\
   the runtime refuses a v1.0 theme while it reads the message, before any validation rule \
   applies, so permissive rules cannot drop it: a runtime change, not a renderer's"""

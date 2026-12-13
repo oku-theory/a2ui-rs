@@ -44,6 +44,7 @@ pub const RUN: &[&str] = &[
     "modal_open_shows_content",
     "media_components_bind_url_and_name",
     "test_accessibility_hidden_subtree",
+    "validation_results_error_disables_warning_allows",
 ];
 
 /// The adapter suite's cases.

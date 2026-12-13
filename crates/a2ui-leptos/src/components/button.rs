@@ -4,10 +4,15 @@
 //! `aria-label`) the button names itself by that span through `aria-labelledby`, so an explicit
 //! label wins and the button carries one name. A native button turns Enter and Space into a
 //! click, so every activation takes the same path.
+//!
+//! A failed error check blocks the button with `aria-disabled` and a click that fires nothing,
+//! never the `disabled` attribute: a natively disabled button leaves the tab order and is not
+//! announced, so the user could not reach the message that says why.
 
 use leptos::ev;
 use leptos::prelude::{
     AnyView, ClassAttribute, CustomAttribute, ElementChild, GlobalAttributes, IntoAny, OnAttribute,
+    untrack,
 };
 
 use super::token;
@@ -31,7 +36,13 @@ pub(crate) fn render(ctx: &NodeCtx) -> Result<AnyView, Error> {
         .attr("aria-labelledby", move || {
             (!ctx.labelled()).then(|| labelled_by.clone())
         })
-        .on(ev::click, move |_| ctx.invoke("action", true))
+        .attr("aria-invalid", move || ctx.aria_invalid())
+        .attr("aria-disabled", move || ctx.aria_invalid())
+        .on(ev::click, move |_| {
+            if !untrack(|| ctx.invalid()) {
+                ctx.invoke("action", true);
+            }
+        })
         .child(
             leptos::html::span()
                 .id(content)

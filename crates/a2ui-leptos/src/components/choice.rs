@@ -7,7 +7,8 @@
 //! the checked options, the model's values that match no option, so none is lost unseen.
 //! ChoicePicker is a `fieldset`, a `radiogroup` when its options exclude each other, whose
 //! `legend` is its label; `filterable` adds a search box, named after the group, that hides the
-//! options whose label does not contain its text.
+//! options whose label does not contain its text. A failed error check sets `aria-invalid` and
+//! `aria-errormessage` on the checkbox, or on the group, which the frame describes.
 
 use a2ui_runtime::Prop;
 use leptos::ev;
@@ -63,6 +64,8 @@ pub(crate) fn check_box(ctx: &NodeCtx) -> Result<AnyView, Error> {
                 .id(id)
                 .attr("aria-label", move || ctx.label())
                 .attr("aria-describedby", move || ctx.described_by())
+                .attr("aria-invalid", move || ctx.aria_invalid())
+                .attr("aria-errormessage", move || ctx.error_message())
                 .prop("checked", move || checked.get())
                 .node_ref(control)
                 .on(ev::change, toggled),
@@ -163,6 +166,8 @@ pub(crate) fn choice_picker(ctx: &NodeCtx) -> Result<AnyView, Error> {
         .attr("role", move || {
             (variant.get() == "mutuallyExclusive").then_some("radiogroup")
         })
+        .attr("aria-invalid", move || ctx.aria_invalid())
+        .attr("aria-errormessage", move || ctx.error_message())
         .child(legend)
         .child(search)
         .child(

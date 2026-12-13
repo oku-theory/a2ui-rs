@@ -7,6 +7,8 @@
 
 #[path = "browser/button.rs"]
 mod button;
+#[path = "browser/checks.rs"]
+mod checks;
 #[path = "browser/choice.rs"]
 mod choice;
 #[path = "browser/components.rs"]
@@ -206,7 +208,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(19);
+    assert_that!(ran.len()).is_equal_to(20);
 }
 
 #[wasm_bindgen_test]

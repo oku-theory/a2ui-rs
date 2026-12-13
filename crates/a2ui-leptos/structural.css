@@ -5,8 +5,10 @@
   display: none !important;
 }
 
-/* Text for assistive technology only: clipped, still in the accessibility tree. */
-.a2ui-visually-hidden {
+/* Text for assistive technology only: clipped, still in the accessibility tree. A check region
+   with no message is too, so it adds no gap to its container and stays a live region. */
+.a2ui-visually-hidden,
+.a2ui-checks[data-empty] {
   position: absolute !important;
   width: 1px;
   height: 1px;
