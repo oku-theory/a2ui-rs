@@ -13,6 +13,7 @@ mod fallback;
 mod frame;
 mod host;
 mod host_builder;
+mod icons;
 mod markdown;
 mod queue;
 mod registry;
@@ -22,6 +23,7 @@ mod table;
 #[cfg(test)]
 mod test_support;
 mod timer;
+mod url_policy;
 mod view;
 
 #[cfg(target_arch = "wasm32")]
@@ -34,3 +36,4 @@ pub use schedule::MIN_EXPIRE_INTERVAL_MS;
 pub use style::STRUCTURAL_CSS;
 #[cfg(target_arch = "wasm32")]
 pub use style::inject_structural_css;
+pub use url_policy::UrlPolicy;

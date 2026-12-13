@@ -21,6 +21,7 @@ use crate::components;
 use crate::error::{Error, NoRendererSnafu, UnknownSnafu, UnsupportedStateSnafu};
 use crate::fallback;
 use crate::host::Inner;
+use crate::url_policy::Source;
 use crate::view::NodeView;
 
 /// What every frame of one mounted surface shares.
@@ -84,6 +85,20 @@ impl NodeCtx {
         self.signal
             .try_with(|view| a11y::label(view.accessibility.as_ref()))
             .flatten()
+    }
+
+    /// The media URL property `name` holds, as the host's URL policy judges it, tracked.
+    ///
+    /// A frame outliving its host has no policy to ask: its URL is blocked.
+    pub(crate) fn source(&self, name: &str) -> Source {
+        let url = components::string(self.prop(name));
+        self.frame
+            .try_with_value(|data| {
+                let inner = data.inner.upgrade()?;
+                Some(Source::of(url, inner.url_policy()))
+            })
+            .flatten()
+            .unwrap_or(Source::Blocked)
     }
 
     /// The id of the node's description element while it has one, tracked.

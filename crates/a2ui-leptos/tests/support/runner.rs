@@ -42,6 +42,8 @@ pub const RUN: &[&str] = &[
     "test_accessibility_dynamic_label_and_hidden_binding",
     "tabs_switch_content",
     "modal_open_shows_content",
+    "media_components_bind_url_and_name",
+    "test_accessibility_hidden_subtree",
 ];
 
 /// The adapter suite's cases.

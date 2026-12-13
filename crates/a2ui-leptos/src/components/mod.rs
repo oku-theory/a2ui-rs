@@ -8,6 +8,7 @@ pub(crate) mod choice;
 pub(crate) mod field;
 pub(crate) mod layout;
 pub(crate) mod list;
+pub(crate) mod media;
 pub(crate) mod modal;
 pub(crate) mod tabs;
 pub(crate) mod text;

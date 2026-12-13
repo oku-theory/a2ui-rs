@@ -95,6 +95,44 @@
 .a2ui-surface [data-align="end"] { align-items: end; }
 .a2ui-surface [data-align="stretch"] { align-items: stretch; }
 
+/* Media: an image fills its wrapper as its `fit` says; neither grows past its container. The
+   host's CSS sizes the wrapper (per `data-variant`, say): with no height set, the image keeps its
+   own aspect ratio and every `fit` draws alike. */
+.a2ui-image,
+.a2ui-video {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.a2ui-image img,
+.a2ui-video video {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+}
+
+.a2ui-image img[data-fit="contain"] { object-fit: contain; }
+.a2ui-image img[data-fit="cover"] { object-fit: cover; }
+.a2ui-image img[data-fit="fill"] { object-fit: fill; }
+.a2ui-image img[data-fit="none"] { object-fit: none; }
+.a2ui-image img[data-fit="scaleDown"] { object-fit: scale-down; }
+
+.a2ui-audio {
+  margin: 0;
+}
+
+/* An Icon is a glyph the size of its text, in its text's color. */
+.a2ui-icon {
+  display: inline-flex;
+}
+
+.a2ui-icon svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+}
+
 /* A vertical Divider is a rule as tall as its row. */
 .a2ui-divider[data-axis="vertical"] {
   align-self: stretch;

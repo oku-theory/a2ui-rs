@@ -457,6 +457,22 @@ fn dom_node(element: &Element) -> Result<DomNode, String> {
         Some("TextField" | "Slider" | "DateTimeInput" | "CheckBox" | "ChoicePicker") => {
             rendered.insert("value".to_owned(), control_value(element));
         }
+        Some("Image" | "Video" | "AudioPlayer") => {
+            let media = element
+                .query_selector("img, video, audio")
+                .ok()
+                .flatten()
+                .and_then(|media| media.get_attribute("src"));
+            rendered.insert("url".to_owned(), media.into());
+        }
+        Some("Icon") => {
+            let glyph = element
+                .query_selector("svg")
+                .ok()
+                .flatten()
+                .and_then(|svg| svg.get_attribute("data-icon"));
+            rendered.insert("name".to_owned(), glyph.into());
+        }
         _ => {}
     }
     let state = element.get_attribute("data-state").unwrap_or_default();

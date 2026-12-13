@@ -27,6 +27,7 @@ use crate::registry::{RenderFn, RendererRegistry};
 use crate::schedule::{delay_ms, may_expire};
 use crate::table::NodeTable;
 use crate::timer::Timer;
+use crate::url_policy::UrlPolicy;
 use crate::view::{NodeView, copy_changes};
 
 pub use crate::host_builder::HostBuilder;
@@ -92,6 +93,7 @@ pub(crate) struct Inner {
     /// The root node of each mounted surface, which its view follows.
     roots: RefCell<HashMap<String, RwSignal<Option<NodeId>>>>,
     registry: RendererRegistry,
+    url_policy: UrlPolicy,
     #[cfg(target_arch = "wasm32")]
     visibility: RefCell<Option<leptos::prelude::WindowListenerHandle>>,
 }
@@ -117,6 +119,7 @@ impl Host {
         clock: Arc<dyn Clock>,
         timer: Box<dyn Timer>,
         registry: RendererRegistry,
+        url_policy: UrlPolicy,
     ) -> Self {
         let owner = Owner::new();
         let (processor, table) =
@@ -134,6 +137,7 @@ impl Host {
             mounted: RefCell::new(BTreeSet::new()),
             roots: RefCell::new(HashMap::new()),
             registry,
+            url_policy,
             #[cfg(target_arch = "wasm32")]
             visibility: RefCell::new(None),
         });
@@ -342,6 +346,11 @@ impl Inner {
     /// The renderer of component type `kind`.
     pub(crate) fn renderer(&self, kind: &str) -> Option<Rc<RenderFn>> {
         self.registry.renderer(kind)
+    }
+
+    /// The policy every media URL passes.
+    pub(crate) fn url_policy(&self) -> &UrlPolicy {
+        &self.url_policy
     }
 
     /// Sends `error` to the agent and reports it to `on_error`.

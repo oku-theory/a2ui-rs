@@ -260,10 +260,13 @@ it does not amend 116.
   `span.a2ui-blocked` (`data-state="blocked-url"`, hidden) and no network request is made. The host
   may narrow the policy (for example a same-origin host list, which also blocks tracking pixels)
   through `UrlPolicy`; widening beyond the closed scheme set is not offered.
-- Media elements carry `referrerpolicy="no-referrer"`, images `loading="lazy"` and
-  `decoding="async"`, `autoplay` is never set (an agent cannot request it), `controls` always is,
-  and any `<a>` the crate emits has `rel="noopener noreferrer"`. No `target` is set by the crate.
-- Icon: the `name` is looked up in a closed table of the 58 catalog names to fixed SVG path data
+- Images carry `referrerpolicy="no-referrer"`, `loading="lazy"` and `decoding="async"`. HTML
+  gives `video` and `audio` no `referrerpolicy` attribute, so their requests follow the page's
+  referrer policy: a host that must send no referrer sets `Referrer-Policy: no-referrer` (or the
+  equivalent `meta`) on its page, as the README says. `autoplay` is never set (an agent cannot
+  request it), `controls` always is, and any `<a>` the crate emits has `rel="noopener noreferrer"`.
+  No `target` is set by the crate.
+- Icon: the `name` is looked up in a closed table of the 59 catalog names to fixed SVG path data
   shipped in the crate; an unknown name renders the hidden fallback. The `{svgPath}` form sets only
   the `d` attribute of a `<path>` after a grammar check (path commands, numbers, separators; at most
   4096 characters); anything else renders the fallback. No agent string reaches `<svg>` markup.

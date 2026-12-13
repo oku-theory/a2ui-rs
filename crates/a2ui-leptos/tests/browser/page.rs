@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use a2ui_catalog_basic::UrlOpener;
-use a2ui_leptos::{Host, RendererRegistry, UnmountHandle};
+use a2ui_leptos::{Host, RendererRegistry, UnmountHandle, UrlPolicy};
 use a2ui_runtime::{AgentMessage, MessageLimits};
 use leptos::prelude::document;
 use leptos::wasm_bindgen::JsCast;
@@ -56,6 +56,11 @@ pub(crate) struct Mounted {
 impl Mounted {
     /// `components` and `data` on a new surface, rendered.
     pub(crate) async fn new(components: Value, data: Value) -> Self {
+        Self::with_policy(components, data, UrlPolicy::default()).await
+    }
+
+    /// `components` and `data` on a new surface of a host loading media under `policy`.
+    pub(crate) async fn with_policy(components: Value, data: Value, policy: UrlPolicy) -> Self {
         let errors = Rc::new(RefCell::new(Vec::new()));
         let reported = Rc::clone(&errors);
         let sent = Rc::new(RefCell::new(Vec::new()));
@@ -63,6 +68,7 @@ impl Mounted {
         let opened = Arc::new(Opened::default());
         let host = Host::builder(a2ui_catalog_basic::fresh_catalog().unwrap())
             .registry(RendererRegistry::basic())
+            .url_policy(policy)
             .url_opener(Arc::clone(&opened) as Arc<dyn UrlOpener>)
             .on_outbound(move |message| outbound.borrow_mut().push(message.to_json()))
             .on_error(move |error| reported.borrow_mut().push(format!("{error:?}")))

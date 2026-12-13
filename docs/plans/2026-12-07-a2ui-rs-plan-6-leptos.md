@@ -378,6 +378,16 @@ from that release.
 2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 and accessibility case
    `test_accessibility_hidden_subtree` turn on. The caption and track
    non-support is recorded in the README.
+   As built: each node is a wrapper the frame names (`span.a2ui-image`, `span.a2ui-video`,
+   `figure.a2ui-audio` captioned by its `description`, `span.a2ui-icon`), holding the media
+   element or the blocked marker, so the frame's attributes never land on a replaced element.
+   `referrerpolicy` is set on `img` only: `video` and `audio` have no such attribute, so the
+   host's page referrer policy governs them. A refused `posterUrl` is omitted, the video stays.
+   The catalog's Icon enum has 59 names, not the spec's 58; the glyphs are Material Icons
+   (Apache-2.0). A literal that breaks the catalog schema (an unknown Icon name, a hostile
+   `fit`) is refused by the runtime before rendering, so the renderer's fallback is reached by
+   a malformed `svgPath` and by a bound `name`: the runtime does not resolve a `{"@path"}`
+   name (it arrives as an object), a gap left to a runtime follow-up.
 3. Commit: `feat(leptos): media components and icon (t-2027)`.
 
 ### T18. Validation display
@@ -401,8 +411,9 @@ from that release.
 
 ### T20. Docs and release
 
-`ARCHITECTURE.md` brought current, README (usage, `Host` construction, URL policy, CSP, the
-unverified a11y rules, the caption note), the AGENTS.md crate table, an ADR-style note for
+`ARCHITECTURE.md` brought current, README (usage, `Host` construction, URL policy, the page
+`Referrer-Policy` video and audio follow, CSP, the unverified a11y rules, the caption note, the
+Material Icons Apache-2.0 attribution), the AGENTS.md crate table, an ADR-style note for
 decisions 131 to 150, the 2026-11-10 design banner (Plan 5 Task 13), the Plan 5 design note that
 Cyclic stays absent, and a final dependency review that restates the measured numbers from T5.
 Commit: `docs(leptos): architecture and usage (t-2027)`.

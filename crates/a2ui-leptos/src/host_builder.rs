@@ -1,5 +1,5 @@
-//! The builder of a [`Host`]: its catalogs, renderers, callbacks, clock, locale, URL opener and
-//! call timeout.
+//! The builder of a [`Host`]: its catalogs, renderers, callbacks, clock, locale, URL opener, media
+//! URL policy and call timeout.
 
 use std::fmt;
 use std::sync::Arc;
@@ -15,6 +15,7 @@ use crate::error::{Error, MissingOutboundSnafu, SetupSnafu};
 use crate::host::{Callbacks, ErrorFn, Host, OutboundFn, SettledFn};
 use crate::registry::RendererRegistry;
 use crate::timer::Timer;
+use crate::url_policy::UrlPolicy;
 
 /// Binds functions of the host's own in a registry that already holds the basic catalog's.
 type BindFn = Box<dyn FnOnce(&mut FunctionRegistry) -> Result<(), a2ui_runtime::Error>>;
@@ -31,6 +32,7 @@ type BindFn = Box<dyn FnOnce(&mut FunctionRegistry) -> Result<(), a2ui_runtime::
 pub struct HostBuilder {
     catalogs: Vec<Catalog>,
     registry: RendererRegistry,
+    url_policy: UrlPolicy,
     rules: ValidationRules,
     outbound: Option<OutboundFn>,
     error: Option<ErrorFn>,
@@ -47,6 +49,7 @@ impl fmt::Debug for HostBuilder {
         f.debug_struct("HostBuilder")
             .field("catalogs", &self.catalogs.len())
             .field("registry", &self.registry)
+            .field("url_policy", &self.url_policy)
             .field("rules", &self.rules)
             .field("on_outbound", &self.outbound.is_some())
             .field("on_error", &self.error.is_some())
@@ -64,6 +67,7 @@ impl HostBuilder {
         Self {
             catalogs: vec![catalog],
             registry: RendererRegistry::new(),
+            url_policy: UrlPolicy::default(),
             rules: ValidationRules::strict(),
             outbound: None,
             error: None,
@@ -126,6 +130,13 @@ impl HostBuilder {
     /// Formats numbers, currencies and dates in `locale`; the default is `en-US`.
     pub fn locale(mut self, locale: Arc<dyn Locale>) -> Self {
         self.options.locale = locale;
+        self
+    }
+
+    /// Loads media (Image, Video and AudioPlayer sources, a Video poster) only from the URLs
+    /// `policy` admits; by default, any `http`, `https` or relative URL.
+    pub fn url_policy(mut self, policy: UrlPolicy) -> Self {
+        self.url_policy = policy;
         self
     }
 
@@ -203,6 +214,7 @@ impl HostBuilder {
             clock,
             timer,
             self.registry,
+            self.url_policy,
         ))
     }
 }

@@ -13,10 +13,14 @@ mod choice;
 mod components;
 #[path = "browser/date_time.rs"]
 mod date_time;
+#[path = "browser/icon.rs"]
+mod icon;
 #[path = "browser/inputs.rs"]
 mod inputs;
 #[path = "browser/list.rs"]
 mod list;
+#[path = "browser/media.rs"]
+mod media;
 #[path = "browser/modal.rs"]
 mod modal;
 #[path = "browser/page.rs"]
@@ -202,7 +206,7 @@ async fn adapter_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(18);
+    assert_that!(ran.len()).is_equal_to(19);
 }
 
 #[wasm_bindgen_test]
@@ -221,5 +225,5 @@ async fn accessibility_suite_run_cases_pass() {
     }
 
     assert_that!(failures.join("\n\n")).is_empty();
-    assert_that!(ran.len()).is_equal_to(5);
+    assert_that!(ran.len()).is_equal_to(6);
 }
