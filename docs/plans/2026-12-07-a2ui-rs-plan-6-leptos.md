@@ -417,6 +417,15 @@ from that release.
    `skips_tests.rs` (`actions_table_has_only_the_plan_5_and_6_entries`).
 3. Add the end-to-end mount of the whole basic surface (every component) as the smoke test that
    replaces a gallery (decision 149).
+   As built: two adapter entries stay skipped, not one: case 12 (Decision 71) and case 11
+   (`v10_theme_dropped_in_permissive_mode_renders_like_none`), whose skip T11 already recorded
+   (the runtime refuses a v1.0 `theme` before any validation rule; a runtime change). 20 of the
+   22 adapter cases and all 6 accessibility cases run. The `[actions]` table has no Plan 5 entry
+   left, so the existing `actions_table_pins_the_mark_of_what_removes_each_entry` gains the pin
+   that both reasons name `a2ui-leptos's tests/browser.rs`, rather than a renamed test. The
+   end-to-end mount is `tests/browser/surface.rs`: the set of rendered `data-component` values
+   equals the catalog's component list, every node is `resolved`, the host reports no error and
+   the page passes the axe subset.
 4. Commit: `test(leptos): adapter and accessibility conformance complete (t-2027)`.
 
 ### T20. Docs and release

@@ -28,6 +28,8 @@ mod modal;
 #[path = "browser/page.rs"]
 mod page;
 mod support;
+#[path = "browser/surface.rs"]
+mod surface;
 #[path = "browser/tabs.rs"]
 mod tabs;
 

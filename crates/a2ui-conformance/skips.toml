@@ -1,7 +1,11 @@
-# Actions not implemented yet, each with the plan that implements it.
+# Actions this native runner does not run, each with where it runs or the plan that implements it.
 [actions]
-render_surface = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
-accessibility_check = "framework adapter suite: run by a2ui-leptos in the browser (Plan 6)"
+render_surface = """\
+  framework adapter suite: core/adapter_conformance.yaml runs in the browser, in a2ui-leptos's \
+  tests/browser.rs (Plan 6)"""
+accessibility_check = """\
+  framework adapter suite: core/accessibility.yaml runs in the browser, in a2ui-leptos's \
+  tests/browser.rs (Plan 6)"""
 
 # Individual cases skipped on purpose.
 [cases]
