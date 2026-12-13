@@ -308,7 +308,7 @@ fn error_message_for_generic_codes_names_surface_else_call(#[case] code: ErrorCo
 }
 
 #[test]
-fn error_message_naming_surface_and_call_keeps_the_surface() {
+fn error_message_naming_surface_and_call_keeps_the_call() {
     let error = raised(ErrorCode::ExecutionError)
         .with_surface("main")
         .with_function_call("c9");
@@ -316,7 +316,7 @@ fn error_message_naming_surface_and_call_keeps_the_surface() {
     assert_that!(RendererMessage::error(&error).to_json()).is_equal_to(json!({
         "version": "1.0",
         "error": {"code": "EXECUTION_ERROR", "message": error.to_string(),
-            "surfaceId": "main"},
+            "functionCallId": "c9"},
     }));
 }
 

@@ -137,8 +137,11 @@ NodeTable: HashMap<NodeId, RwSignal<NodeView>>
 - Created: allocate a signal, insert it. Destroyed: remove it (Plan 5 guarantees a destroyed
   `NodeId` is never reused). Updated: set the signal. A `Pending` node (`kind` is `None`) renders a
   hidden placeholder `span.a2ui-pending` with `data-state="pending"`; when the component arrives,
-  the runtime's `Updated` on the same `NodeId` swaps its `kind`, and the keyed `<For>` keeps the
-  slot (the case `progressive_arrival_placeholder_upgrade_in_place`). A type change under one
+  the runtime replaces the pending node (its kind and state never change under one `NodeId`:
+  `node/delta.rs`): `Destroyed` plus `Created` with a new `NodeId`, and the parent's `Updated`
+  names the prop that lists it, so the new element takes the placeholder's position (the case
+  `progressive_arrival_placeholder_upgrade_in_place`; T11 checks what the case asserts of
+  element identity, and surfaces a mismatch). A type change under one
   component id is Destroyed plus Created with a new `NodeId`, so view state resets
   (`type_change_under_same_id_resets_view_state`).
 - Keys: the keyed `<For>` uses `NodeId`, never `instance_id`: a template item's identity is the
@@ -183,7 +186,8 @@ once, in order, with no panic.
   `now_iso8601` is built from `Date`. Tests use `FixedClock`.
 - One `set_timeout`, owned by the host, cancelled and rescheduled after every call, for
   `next_deadline_ms() - now`, clamped to `[0, 2^31 - 1]` ms. A deadline in the past fires at once,
-  but `expire` passes are at least `MIN_EXPIRE_INTERVAL_MS` (1000) apart: a timed-out binding call
+  but `expire` passes that find a call due are at least `MIN_EXPIRE_INTERVAL_MS` (1000) apart (a
+  pass with nothing due starts no back-off, so it delays no later timeout): a timed-out binding call
   is not cached by the runtime (Plan 4b), so re-evaluating immediately would ask the agent again in
   a hot loop. The host calls `expire` also on `visibilitychange` and before each `handle`, because a
   background tab throttles timers.
@@ -256,10 +260,13 @@ it does not amend 116.
   `span.a2ui-blocked` (`data-state="blocked-url"`, hidden) and no network request is made. The host
   may narrow the policy (for example a same-origin host list, which also blocks tracking pixels)
   through `UrlPolicy`; widening beyond the closed scheme set is not offered.
-- Media elements carry `referrerpolicy="no-referrer"`, images `loading="lazy"` and
-  `decoding="async"`, `autoplay` is never set (an agent cannot request it), `controls` always is,
-  and any `<a>` the crate emits has `rel="noopener noreferrer"`. No `target` is set by the crate.
-- Icon: the `name` is looked up in a closed table of the 58 catalog names to fixed SVG path data
+- Images carry `referrerpolicy="no-referrer"`, `loading="lazy"` and `decoding="async"`. HTML
+  gives `video` and `audio` no `referrerpolicy` attribute, so their requests follow the page's
+  referrer policy: a host that must send no referrer sets `Referrer-Policy: no-referrer` (or the
+  equivalent `meta`) on its page, as the README says. `autoplay` is never set (an agent cannot
+  request it), `controls` always is, and any `<a>` the crate emits has `rel="noopener noreferrer"`.
+  No `target` is set by the crate.
+- Icon: the `name` is looked up in a closed table of the 59 catalog names to fixed SVG path data
   shipped in the crate; an unknown name renders the hidden fallback. The `{svgPath}` form sets only
   the `d` attribute of a `<path>` after a grammar check (path commands, numbers, separators; at most
   4096 characters); anything else renders the fallback. No agent string reaches `<svg>` markup.
@@ -553,6 +560,7 @@ Each had a recommendation first, then alternatives; the recommendation was taken
 7. Wasm size budget. Recommend measuring in T5 and setting the gzip budget there with 15 percent
    headroom, enforced by `just wasm`. Alternative: no budget (lets the Leptos tree grow
    unnoticed). The number is the owner's call once measured.
+   Decided 2026-12-12: T5 measured 32,350 gzipped bytes; the owner set the budget at 40,000.
 8. Structural CSS delivery under a strict CSP. Recommend `inject_structural_css(nonce: Option<&str>)`
    adding a `<style>` element, plus the same text exported as a constant for hosts that link a
    `.css` file. Alternative: only the constant (hosts always supply the CSS; no inline style at

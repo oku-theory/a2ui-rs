@@ -122,7 +122,7 @@ fn run_error_matches_code_surface_and_message_substring() {
         "  surfaceId: main_surface\n  userActivation: false\n  actionPayload:\n    \
          functionCall:\n      \"@call\": openUrl\n      args: {url: \"https://example.com\"}\n  \
          expectDispatched: null\n  \
-         expectError: {surfaceId: main_surface, message: openUrl, code: EXECUTION_ERROR}\n",
+         expectError: {surfaceId: main_surface, message: openUrl, code: EXPRESSION_ERROR}\n",
     );
     assert_that!(run(&denied)).is_ok();
 }

@@ -1,0 +1,10 @@
+# Cases of core/adapter_conformance.yaml and core/accessibility.yaml the browser runner does not
+# run, each with its reason. A task that renders a case's components deletes its entry and adds
+# the case to `RUN` in runner.rs; the drift gate fails on a case in neither, or in both.
+[cases]
+v10_theme_dropped_in_permissive_mode_renders_like_none = """\
+  the runtime refuses a v1.0 theme while it reads the message, before any validation rule \
+  applies, so permissive rules cannot drop it: a runtime change, not a renderer's"""
+fallback_states_unknown_type_and_cyclic_diagnostics = """\
+  the cyclic half cannot be produced: the runtime refuses a component cycle at message time \
+  (Decision 71), so no node is ever in the cyclic state; the unknown type half is tested in T10"""

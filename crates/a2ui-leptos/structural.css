@@ -1,0 +1,170 @@
+/* a2ui-leptos structural CSS: layout and accessibility only. The host's own CSS owns the look. */
+
+/* A fallback or placeholder never takes layout, whatever the host's CSS says of `span`. */
+.a2ui-surface [hidden] {
+  display: none !important;
+}
+
+/* Text for assistive technology only: clipped, still in the accessibility tree. A check region
+   with no message is too, so it adds no gap to its container and stays a live region. */
+.a2ui-visually-hidden,
+.a2ui-checks[data-empty] {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.a2ui-surface :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.a2ui-row {
+  display: flex;
+  flex-direction: row;
+}
+
+/* A Button's content is laid out by the button itself. */
+.a2ui-button-content {
+  display: contents;
+}
+
+.a2ui-button[data-variant="borderless"] {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.a2ui-column,
+.a2ui-card,
+.a2ui-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.a2ui-text-field,
+.a2ui-slider,
+.a2ui-date-time {
+  display: flex;
+  flex-direction: column;
+}
+
+.a2ui-choice-picker {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.a2ui-choice-options {
+  display: flex;
+  flex-direction: column;
+}
+
+.a2ui-choice-chips .a2ui-choice-options {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.a2ui-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a2ui-list[data-direction="horizontal"] {
+  flex-direction: row;
+}
+
+/* Row and Column: `justify` along the main axis, `align` across it. */
+.a2ui-surface [data-justify="start"] { justify-content: start; }
+.a2ui-surface [data-justify="center"] { justify-content: center; }
+.a2ui-surface [data-justify="end"] { justify-content: end; }
+.a2ui-surface [data-justify="spaceBetween"] { justify-content: space-between; }
+.a2ui-surface [data-justify="spaceAround"] { justify-content: space-around; }
+.a2ui-surface [data-justify="spaceEvenly"] { justify-content: space-evenly; }
+.a2ui-surface [data-justify="stretch"] > * { flex-grow: 1; }
+
+.a2ui-surface [data-align="start"] { align-items: start; }
+.a2ui-surface [data-align="center"] { align-items: center; }
+.a2ui-surface [data-align="end"] { align-items: end; }
+.a2ui-surface [data-align="stretch"] { align-items: stretch; }
+
+/* Media: an image fills its wrapper as its `fit` says; neither grows past its container. The
+   host's CSS sizes the wrapper (per `data-variant`, say): with no height set, the image keeps its
+   own aspect ratio and every `fit` draws alike. */
+.a2ui-image,
+.a2ui-video {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.a2ui-image img,
+.a2ui-video video {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+}
+
+.a2ui-image img[data-fit="contain"] { object-fit: contain; }
+.a2ui-image img[data-fit="cover"] { object-fit: cover; }
+.a2ui-image img[data-fit="fill"] { object-fit: fill; }
+.a2ui-image img[data-fit="none"] { object-fit: none; }
+.a2ui-image img[data-fit="scaleDown"] { object-fit: scale-down; }
+
+.a2ui-audio {
+  margin: 0;
+}
+
+/* An Icon is a glyph the size of its text, in its text's color. */
+.a2ui-icon {
+  display: inline-flex;
+}
+
+.a2ui-icon svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+}
+
+/* A vertical Divider is a rule as tall as its row. */
+.a2ui-divider[data-axis="vertical"] {
+  align-self: stretch;
+  width: 0;
+  height: auto;
+}
+
+@media (forced-colors: active) {
+  .a2ui-surface :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a2ui-surface *,
+  .a2ui-surface *::before,
+  .a2ui-surface *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.a2ui-tabs-list {
+  display: flex;
+  flex-direction: row;
+}
+/* A Modal's trigger is laid out as if the Modal were not there. */
+.a2ui-modal-trigger {
+  display: contents;
+}
+/* The content fills the dialog, so a click on the dialog itself is one on its backdrop. */
+.a2ui-modal-dialog {
+  padding: 0;
+}

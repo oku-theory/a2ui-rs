@@ -73,7 +73,7 @@ the names mechanically against the vendored file). `accessibility.yaml` has 6, b
 | 8 | multi_catalog_mixed_surface_rendering | T11 (registry with a test catalog) |
 | 9 | validation_results_error_disables_warning_allows | T18 |
 | 10 | accessibility_attributes_and_implicit_label_override | T15 (needs T0, T1) |
-| 11 | v10_theme_dropped_in_permissive_mode_renders_like_none | T11 |
+| 11 | v10_theme_dropped_in_permissive_mode_renders_like_none | reasoned skip (T11): the runtime refuses a v1.0 `theme` while it reads the message, before any validation rule; dropping it is a runtime change |
 | 12 | fallback_states_unknown_type_and_cyclic_diagnostics | reasoned skip (T19); unknown type tested in T10 |
 | 13 | teardown_unmount_releases_subscriptions | T11 |
 | 14 | delete_surface_unmounts_view | T11 |
@@ -94,7 +94,7 @@ task that renders its components, and T19 confirms all six:
 |---|---|
 | test_accessibility_attributes_plumbing | T15 |
 | test_accessibility_live_region_assertive | T11 |
-| test_accessibility_hidden_subtree | T11 |
+| test_accessibility_hidden_subtree | T17 (needs Icon) |
 | test_accessibility_implicit_label_inference | T15 |
 | test_accessibility_interactive_roles_and_states | T14 (CheckBox, ChoicePicker, text input, Button needs T15, so T15 completes it) |
 | test_accessibility_dynamic_label_and_hidden_binding | T15 |
@@ -286,41 +286,68 @@ from that release.
    descendants); the structural CSS (focus-visible, forced-colors, reduced motion) is present.
 2. Markdown (Open question 5, per the recommendation): the inline subset emits `strong`, `em`,
    `code`, `p`; no HTML, links or images.
-3. Cases: 2, 3, 8, 11, 13, 14, 16, 21 (Divider part) and accessibility cases
-   `test_accessibility_live_region_assertive` and `test_accessibility_hidden_subtree` turn on.
+3. Cases: 2, 3, 8, 11, 13, 14, 16, 21 (Divider part) and accessibility case
+   `test_accessibility_live_region_assertive` turn on. `test_accessibility_hidden_subtree`
+   waits for Icon (T17): without it the case renders a fallback and reports an error.
 4. Commit: `feat(leptos): structure components (t-2027)`.
 
 ### T12. List and template repeaters
 
 1. RED: list items insert, delete and reorder keeping element identity; `@index` reads through a
-   prop; `ul/li` carry explicit `role="list"` and `role="listitem"`.
+   prop; `ul/li` carry explicit `role="list"` and `role="listitem"`. Identity is by position: the
+   runtime keys a template item by its data path (`/items/N`), so an insert or delete before an
+   item hands its element to the next item's data (a focused input there loses focus). Keying by
+   data needs an item key in the protocol; until then the renderer keeps each position's element.
 2. GREEN: `list.rs`. Case 4 turns on. 3. Commit: `feat(leptos): list and repeaters (t-2027)`.
 
 ### T13. Text-like inputs: TextField, Slider, DateTimeInput
 
 1. RED: an `input` event calls `Host::write` and dependents update; the control shows its signal's
    value; typing keeps focus and caret across the echo; IME composition defers the write; a coerced
-   echo sets `value` only when it differs; Slider and DateTimeInput carry `aria-valuetext`; each
-   control is named by its `<label for>`; markup in a value or label is inert.
-2. GREEN: bindings through `Host::write`. Cases 5, 15, 21 turn on.
+   echo sets `value` only when it differs, and again when a type or a Slider's range changes or a
+   write is refused, so the control never shows what the model does not hold; no other prop's
+   change and no IME composition runs the echo, so a label update keeps a local edit and a model
+   update keeps a composition; Slider carries
+   `aria-valuetext` read from the control, so a clamped or snapped value reads true, and none
+   while its value is unset (the native range still exposes its midpoint as aria-valuenow) (DateTimeInput
+   does not: a `date`, `time` or `datetime-local` input has no ARIA role, so the attribute is not
+   allowed on it); each control is named by its `<label for>`, an `accessibility.label` on the
+   control itself winning, and described by the node's description; markup in a value or label
+   is inert.
+2. GREEN: bindings through `Host::write`. Cases 5, 15, 21 turn on. Found on the way: the runtime
+   treated `format` as an annotation, so every DateTimeInput `min`/`max` failed the catalog's
+   `oneOf` over `date`, `time` and `date-time`; `a2ui-runtime` now asserts formats. RFC 3339
+   `time` and `date-time` carry a zone offset that `time` and `datetime-local` inputs cannot hold,
+   so the control shows a value or bound's local part and writes its edit back in the model
+   value's offset, seconds added; a date-only bound on a `datetime-local` control covers that
+   whole day.
 3. Commit: `feat(leptos): text-like inputs and two-way binding (t-2027)`.
 
 ### T14. Choice-like inputs: CheckBox, ChoicePicker
 
 1. RED: checkbox boolean semantics; ChoicePicker single versus multiple (radio versus checkbox
-   inputs inside a `fieldset` with a `legend`, or a `select`); writes go through the host.
-2. GREEN: `input.rs`, `choice.rs`. Case 17 turns on.
+   inputs inside a `fieldset` with a `legend`, a `radiogroup` when exclusive); writes go through
+   the host, a literal value selects locally, a refused write shows the model again; `filterable`
+   adds a search box named after the group that hides the options not containing its text.
+   The runtime keeps an object position's untyped fields (an option's `value`) as plain props.
+   A `datetime-local` write-back gains the zero seconds the browser drops, offset or not.
+2. GREEN: `choice.rs`; the harness clicks checkboxes and radios and reads `role` and `checked`.
+   Case 17 turns on.
 3. Commit: `feat(leptos): checkbox and choice picker (t-2027)`.
 
 ### T15. Button, actions, `openUrl`
 
 1. RED: a click raises the outbound action with its resolved context; a local function-call action
-   runs; a failed agent function reports `EXPRESSION_ERROR`; a gated function refuses a
-   programmatic call with `EXECUTION_ERROR` (needs T2); `openUrl` on a click reaches the opener with the user's
+   runs; a failed agent function reports `EXPRESSION_ERROR` under its `functionCallId`; a gated
+   function refuses a programmatic call with `EXPRESSION_ERROR` (needs T2; upstream's adapter
+   case checks that code, so the runtime no longer turns the refusal into `EXECUTION_ERROR`); `openUrl` on a click reaches the opener with the user's
    activation and a refused scheme never navigates; Button naming (visible child text through
    `aria-labelledby`, explicit label wins, needs T0 and T1); the click, `Enter` and `Space` all
    activate.
-2. GREEN: `button.rs`, `Host::invoke_with`, `on_outbound`. Cases 1, 6, 7, 10, 22 and the
+2. GREEN: `button.rs`, `Host::invoke_with`, `on_outbound`, `Host::nodes` (on the runtime's
+   `MessageProcessor::nodes_of`), `HostBuilder::functions` to bind the suite's `incrementCounter`
+   (the conformance crate exports `test_catalog` and `bind_test_functions`); an `error` message
+   names `functionCallId` before `surfaceId`. Cases 1, 6, 7, 10, 22 and the
    accessibility cases `attributes_plumbing`, `implicit_label_inference`,
    `dynamic_label_and_hidden_binding` and `interactive_roles_and_states` turn on.
 3. Commit: `feat(leptos): button and actions (t-2027)`.
@@ -328,10 +355,16 @@ from that release.
 ### T16. Tabs and Modal
 
 1. RED: tab switching with `aria-selected`, `aria-controls`, `aria-labelledby` on the panel, roving
-   `tabindex`, ArrowLeft/ArrowRight wrap, Home and End; Modal opens with `show_modal`, Escape and
-   `cancel` write the close back through the runtime and queue (no double borrow), focus returns
-   to the opener, a Destroyed-while-open closes first; a hostile dialog title is inert.
-2. GREEN: `tabs.rs`, `modal.rs`. Cases 19, 20 turn on.
+   `tabindex`, ArrowLeft/ArrowRight wrap, Home and End, a modified key left to the browser, a
+   shrunk list selecting its last tab; Modal opens with `show_modal`, Escape, `cancel` and a
+   click pressed on the backdrop close it, a drag out of the content does not, focus returns to the opener, a Destroyed-while-open
+   closes first; a hostile tab title and dialog label are inert.
+   The catalog gives Tabs no selection property and Modal no open property, so both states are
+   the view's own: nothing is written back through the runtime, and no agent sees or sets them.
+   The catalog has no dialog title either; the dialog is named by the Modal's
+   `accessibility.label`.
+2. GREEN: `tabs.rs`, `modal.rs`; the harness's `user_input` on a Tabs clicks the tab at the given
+   index. Cases 19, 20 turn on.
 3. Commit: `feat(leptos): tabs and modal (t-2027)`.
 
 ### T17. Media and Icon
@@ -342,8 +375,19 @@ from that release.
    `referrerpolicy`, `loading`, `controls` set and `autoplay` never; Icon from the closed table,
    an unknown name and a hostile name render the fallback, `svgPath` grammar accepted and a
    malformed one rendered as the fallback; Icon has `role="img"` with a label or `aria-hidden`.
-2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 turns on. The caption and track
+2. GREEN: `media.rs`, `url_policy.rs`, `icons.rs`. Case 18 and accessibility case
+   `test_accessibility_hidden_subtree` turn on. The caption and track
    non-support is recorded in the README.
+   As built: each node is a wrapper the frame names (`span.a2ui-image`, `span.a2ui-video`,
+   `figure.a2ui-audio` captioned by its `description`, `span.a2ui-icon`), holding the media
+   element or the blocked marker, so the frame's attributes never land on a replaced element.
+   `referrerpolicy` is set on `img` only: `video` and `audio` have no such attribute, so the
+   host's page referrer policy governs them. A refused `posterUrl` is omitted, the video stays.
+   The catalog's Icon enum has 59 names, not the spec's 58; the glyphs are Material Icons
+   (Apache-2.0). A literal that breaks the catalog schema (an unknown Icon name, a hostile
+   `fit`) is refused by the runtime before rendering, so the renderer's fallback is reached by
+   a malformed `svgPath` and by a bound `name`: the runtime does not resolve a `{"@path"}`
+   name (it arrives as an object), a gap left to a runtime follow-up.
 3. Commit: `feat(leptos): media components and icon (t-2027)`.
 
 ### T18. Validation display
@@ -352,6 +396,16 @@ from that release.
    does not invoke; a warning does neither; the message sits in a live region that exists before
    its text, referenced by `aria-describedby` and `aria-errormessage`.
 2. GREEN: map `Node.validation`. Case 9 turns on.
+   As built: the region is `span.a2ui-checks` (`aria-live=polite`), a sibling the frame renders
+   after the node while it has checks, so a Button keeps one top element. It holds one
+   `span.a2ui-check` per failed check (`data-severity`, `data-code`, the message); with none it
+   carries `data-empty`, which the structural CSS takes out of the flow like visually hidden
+   text, so an empty region adds no gap. `aria-describedby` names it while a check fails (with
+   the description, when there is one); `aria-invalid` and `aria-errormessage` are set only on an
+   error, on the TextField input or textarea, the Slider, the DateTimeInput, the CheckBox input
+   and the ChoicePicker fieldset. The Button also gets `aria-invalid` with `aria-disabled`, never
+   `disabled`, so it stays focusable and its message reachable.
+   A hidden node has no region and names none, as it has no description.
 3. Commit: `feat(leptos): checks and validation display (t-2027)`.
 
 ### T19. Closing sweep of the conformance suites
@@ -363,15 +417,30 @@ from that release.
    `skips_tests.rs` (`actions_table_has_only_the_plan_5_and_6_entries`).
 3. Add the end-to-end mount of the whole basic surface (every component) as the smoke test that
    replaces a gallery (decision 149).
+   As built: two adapter entries stay skipped, not one: case 12 (Decision 71) and case 11
+   (`v10_theme_dropped_in_permissive_mode_renders_like_none`), whose skip T11 already recorded
+   (the runtime refuses a v1.0 `theme` before any validation rule; a runtime change). 20 of the
+   22 adapter cases and all 6 accessibility cases run. The `[actions]` table has no Plan 5 entry
+   left, so the existing `actions_table_pins_the_mark_of_what_removes_each_entry` gains the pin
+   that both reasons name `a2ui-leptos's tests/browser.rs`, rather than a renamed test. The
+   end-to-end mount is `tests/browser/surface.rs`: the set of rendered `data-component` values
+   equals the catalog's component list, every node is `resolved`, the host reports no error and
+   the page passes the axe subset.
 4. Commit: `test(leptos): adapter and accessibility conformance complete (t-2027)`.
 
 ### T20. Docs and release
 
-`ARCHITECTURE.md` brought current, README (usage, `Host` construction, URL policy, CSP, the
-unverified a11y rules, the caption note), the AGENTS.md crate table, an ADR-style note for
+`ARCHITECTURE.md` brought current, README (usage, `Host` construction, URL policy, the page
+`Referrer-Policy` video and audio follow, CSP, the unverified a11y rules, the caption note, the
+Material Icons Apache-2.0 attribution), the AGENTS.md crate table, an ADR-style note for
 decisions 131 to 150, the 2026-11-10 design banner (Plan 5 Task 13), the Plan 5 design note that
 Cyclic stays absent, and a final dependency review that restates the measured numbers from T5.
 Commit: `docs(leptos): architecture and usage (t-2027)`.
+
+As built: the ADR-style note is `docs/adr/2026-12-13-leptos-renderer.md` (the repository's first
+`docs/adr/`, named in AGENTS.md) and carries the dependency review. AGENTS.md has no crate table
+(it points at the root README's crate map), so the `a2ui-leptos` row went into README.md. The
+banner on the 2026-11-10 design carries the superseded rows, a `Cyclic` row included.
 
 ## Self-review
 

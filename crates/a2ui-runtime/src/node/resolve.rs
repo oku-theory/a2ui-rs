@@ -285,13 +285,18 @@ where
             Value::Object(map) if specs.iter().any(|(steps, _)| !steps.is_empty()) => {
                 let keys = first_keys(specs.iter().map(|(steps, _)| *steps));
                 let mut fields = Vec::new();
-                for key in keys {
+                for &key in &keys {
                     let Some(inner) = map.get(key) else { continue };
                     let below = below(
                         specs,
                         |step| matches!(step, SlotStep::Key(first) if first == key),
                     );
                     fields.push((key.to_owned(), self.prop(node, inner, &below, reads)?));
+                }
+                for (key, inner) in map {
+                    if !keys.contains(&key.as_str()) {
+                        fields.push((key.clone(), plain(inner)));
+                    }
                 }
                 Ok(Prop::Object(fields))
             }

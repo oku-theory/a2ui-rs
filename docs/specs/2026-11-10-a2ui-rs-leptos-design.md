@@ -1,6 +1,23 @@
 # a2ui-rs: a generic A2UI v1.0 runtime and Leptos renderer — design
 
-Task: t-1544. Status: approved design, implementation not started.
+Task: t-1544. Status: approved design, implemented by Plans 1 to 6.
+
+> **Superseded by Plan 6** (`docs/specs/2026-12-07-a2ui-rs-plan-6-design.md`, decisions 131 to
+> 150 in `docs/adr/2026-12-13-leptos-renderer.md`) for everything about `a2ui-leptos`. Section 2's
+> runtime is as built through Plan 5; where this text and the rows below disagree, the rows win.
+>
+> | Old design item | As built (Plan 6) |
+> |---|---|
+> | `A2uiHost` with `StoredValue` and a `Trigger` per component and per data path | `Host`: one `RwSignal` per `NodeId`, written from the `ChangeSet`; the runtime's `Watchers` do the dependency work (decision 131). |
+> | `ComponentRenderer`, `NodeCtx`, `RendererRegistry` over raw components | `RendererRegistry` of `RenderFn`s over a `NodeCtx` of resolved `Prop`s; a renderer never reads a path or the data model (decision 132). |
+> | `processor.gesture` | A renderer's control calls `NodeCtx::invoke(property, user_activation)`; a host calls `Host::invoke_with(.., user_activation)`, `false` for a programmatic call. |
+> | `<Surface host id/>` | `Host::mount_surface(surface, parent)`, returning `Result<UnmountHandle, Error>`. |
+> | Semantic HTML, `a2ui-<component>` classes, `data-variant`, structural.css | Kept; classes and variants from closed sets (decision 138). |
+> | Modal focus handling | Native `dialog` behaviour (decision 144). |
+> | wasm-bindgen-test in headless Chrome | Kept, with the gate and driver rules of decision 143. |
+> | `examples/gallery` built with Trunk | Dropped: the full-surface conformance test is the smoke (decision 149). |
+> | Unspecified accessibility | In scope, shipped with each component (decisions 137, 144). |
+> | `Cyclic` node state | Absent: Decision 71 refuses cycles before storage (decisions 120, 135). |
 
 ## Context and goal
 

@@ -37,7 +37,9 @@ impl RendererMessage {
     ///
     /// Its body follows the branch of `renderer_to_agent.json` for the error's code: a
     /// validation error always names `surfaceId` and `path` (empty when unknown); any other
-    /// names `surfaceId`, else `functionCallId`, else an empty `surfaceId`.
+    /// names `functionCallId`, else `surfaceId`, else an empty `surfaceId`: an error that answers
+    /// a call is the call's, as upstream's `agent_function_action_failure_reports_expression_error`
+    /// checks.
     pub fn error(error: &Error) -> Self {
         let code = error.code();
         let mut body = Map::new();
@@ -63,9 +65,9 @@ impl RendererMessage {
             | ErrorCode::ExecutionError
             | ErrorCode::InvalidAction
             | ErrorCode::UnknownComponentType => {
-                match (error.surface_id(), error.function_call_id()) {
-                    (Some(surface), _) => body.insert("surfaceId".to_owned(), json!(surface)),
-                    (None, Some(call)) => body.insert("functionCallId".to_owned(), json!(call)),
+                match (error.function_call_id(), error.surface_id()) {
+                    (Some(call), _) => body.insert("functionCallId".to_owned(), json!(call)),
+                    (None, Some(surface)) => body.insert("surfaceId".to_owned(), json!(surface)),
                     (None, None) => body.insert("surfaceId".to_owned(), json!("")),
                 };
             }

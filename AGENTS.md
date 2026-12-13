@@ -1,14 +1,16 @@
 # a2ui-rs
 
 Rust A2UI v1.0 renderer runtime and Leptos renderer. Crate map: README.md. Before touching a
-crate, read its `ARCHITECTURE.md`. Design: `docs/specs/`; plans: `docs/plans/`.
+crate, read its `ARCHITECTURE.md`. Design: `docs/specs/`; plans: `docs/plans/`; decision records:
+`docs/adr/`.
 
 ## Commands
 
 ```bash
-just check   # fmt --check, clippy -D warnings, deps, pinned actions, zizmor offline, wasm build
+just check   # fmt --check, clippy -D warnings, deps, pinned actions, zizmor offline, wasm build and size (needs wasm-bindgen-cli, as browser-test)
 just test    # nextest, conformance suites included, doctests, then scripts/ (Python 3.11+)
-just ci      # audit + check + package + test
+just browser-test   # a2ui-leptos in headless Chrome: Chrome, its major's chromedriver (Chrome for Testing; CHROME, CHROMEDRIVER when off PATH), and `cargo install wasm-bindgen-cli --version =<Cargo.lock's wasm-bindgen> --locked`
+just ci      # audit + check + package + test + browser-test
 just zizmor-online   # zizmor's online audits of .github (impostor commits, tag/SHA), GH_TOKEN set
 just msrv    # build and test on rust-version, overriding the pinned toolchain
 just msrv-resolved   # what a user resolves on rust-version; builds unreviewed releases: CI or a disposable machine

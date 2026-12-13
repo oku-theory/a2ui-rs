@@ -224,16 +224,16 @@ impl Error {
 
     /// This error as an action step reports it: a failed local function is `EXECUTION_ERROR`.
     ///
-    /// A function that failed, a call refused for its missing user activation and an `@index`
-    /// outside a template are local failures and keep their text under the new code; any other
-    /// error is returned as it is.
+    /// A function that failed and an `@index` outside a template are local failures and keep
+    /// their text under the new code; any other error is returned as it is, so a call refused
+    /// for its missing user activation stays an `EXPRESSION_ERROR`, as upstream's adapter case
+    /// `user_activation_gated_function_gesture_vs_programmatic` checks.
     pub(crate) fn for_action(self) -> Self {
         let local = matches!(
             &self.inner,
             Inner::Evaluate { failure, .. } if matches!(
                 **failure,
                 EvalFailure::Function { .. }
-                    | EvalFailure::ActivationRequired { .. }
                     | EvalFailure::IndexOutsideTemplate
                     | EvalFailure::Execution
             )

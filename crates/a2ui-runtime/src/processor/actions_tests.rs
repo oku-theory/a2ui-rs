@@ -259,7 +259,7 @@ fn dispatch_action_function_call_needing_activation_runs_with_a_gesture() {
 }
 
 #[test]
-fn dispatch_action_function_call_without_activation_is_an_execution_error_naming_the_function() {
+fn dispatch_action_function_call_without_activation_is_an_expression_error_naming_the_function() {
     let mut host = host();
 
     let outcome = host
@@ -274,7 +274,7 @@ fn dispatch_action_function_call_without_activation_is_an_execution_error_naming
         .unwrap();
 
     assert_that!(outcome.errors).has_length(1);
-    assert_that!(outcome.errors[0].code()).is_equal_to(ErrorCode::ExecutionError);
+    assert_that!(outcome.errors[0].code()).is_equal_to(ErrorCode::ExpressionError);
     assert_that!(outcome.errors[0].surface_id()).is_equal_to(Some("main"));
     assert_that!(outcome.errors[0].to_string()).contains("open");
 }

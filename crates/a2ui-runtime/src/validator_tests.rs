@@ -90,3 +90,26 @@ fn compile_non_ascii_name_through_local_ref_builds() {
     let reference = crate::bundle::local_ref("/$defs/Component_ℓ");
     assert_that!(compile(&rooted(&top(document), &reference))).is_ok();
 }
+
+/// The catalog's DateTimeInput bound: one of three formats, which only an asserted format tells
+/// apart.
+fn date_or_time() -> Result<Validator, crate::Error> {
+    compile_def(json!({"oneOf": [
+        {"format": "date"}, {"format": "time"}, {"format": "date-time"}
+    ]}))
+}
+
+#[test]
+fn check_format_one_of_accepts_each_format_once() {
+    let validator = date_or_time().unwrap();
+    for value in ["2025-12-31", "09:30:00Z", "2025-06-15T09:30:00Z"] {
+        assert_that!(check(&validator, &json!(value))).is_ok();
+    }
+}
+
+#[test]
+fn check_format_is_asserted() {
+    let validator = compile_def(json!({"format": "date"})).unwrap();
+    let err = check(&validator, &json!("next tuesday")).unwrap_err();
+    assert_that!(err.category()).is_equal_to(Category::Validation);
+}

@@ -164,5 +164,8 @@ fn actions_table_pins_the_mark_of_what_removes_each_entry() {
         assert_that!(skips.actions[name].contains(until))
             .named(name)
             .is_true();
+        assert_that!(skips.actions[name].contains("a2ui-leptos's tests/browser.rs"))
+            .named(name)
+            .is_true();
     }
 }

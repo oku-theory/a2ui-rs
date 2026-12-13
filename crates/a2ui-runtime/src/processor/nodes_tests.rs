@@ -426,6 +426,26 @@ mod checks;
 #[path = "metadata_tests.rs"]
 mod metadata;
 
+#[test]
+fn nodes_of_lists_each_node_of_a_component_in_id_order() {
+    let processor = built(
+        json!([{"id": "root", "component": "Column",
+                "children": {"path": "/items", "componentId": "row"}},
+               {"id": "row", "component": "Text", "text": "r"}]),
+        json!({"items": [1, 2]}),
+    );
+    let rows = match root_of(&processor).prop("children") {
+        Some(Prop::Nodes(rows)) => rows.clone(),
+        other => panic!("not a child list: {other:?}"),
+    };
+
+    assert_that!(rows).has_length(2);
+    assert_that!(processor.nodes_of("s", "row")).is_equal_to(rows);
+    assert_that!(processor.nodes_of("s", "root")).is_equal_to(vec![processor.root("s").unwrap()]);
+    assert_that!(processor.nodes_of("s", "absent")).is_empty();
+    assert_that!(processor.nodes_of("other", "row")).is_empty();
+}
+
 #[path = "accessibility_tests.rs"]
 mod accessibility;
 
