@@ -437,6 +437,11 @@ decisions 131 to 150, the 2026-11-10 design banner (Plan 5 Task 13), the Plan 5 
 Cyclic stays absent, and a final dependency review that restates the measured numbers from T5.
 Commit: `docs(leptos): architecture and usage (t-2027)`.
 
+As built: the ADR-style note is `docs/adr/2026-12-13-leptos-renderer.md` (the repository's first
+`docs/adr/`, named in AGENTS.md) and carries the dependency review. AGENTS.md has no crate table
+(it points at the root README's crate map), so the `a2ui-leptos` row went into README.md. The
+banner on the 2026-11-10 design carries the superseded rows, a `Cyclic` row included.
+
 ## Self-review
 
 - Every Plan 5 output Plan 6 consumes is used and mapped to the real API in the design: `with_nodes`,

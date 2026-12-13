@@ -56,6 +56,8 @@ Key-based template identity (upstream identifies items by position).
 - **No whole-surface pass per message** after Task 2, except where the message itself is that big.
 - **No `Cyclic` node state:** Decision 71 refuses cycles before storage, so no input reaches it
   (Decision 120, owner decision 2).
+  Plan 6 re-checked it and kept it absent (its decision 135, task T2 dropped): the renderer needs
+  no `Cyclic` state either, and `cyclic_component_reference_same_scope` stays skipped.
 - **No dual-mode snapshot** in `validate` (resolved or raw): one mode, chosen by an audit (Task 6).
 
 ## Constraints
@@ -402,7 +404,8 @@ is edited by Task 0 and Task 13.
 
 The leptos design (`docs/specs/2026-11-10-a2ui-rs-leptos-design.md` lines 93, 103, 112: the "id to
 component map" surface model, `A2uiHost::handle` consuming `evaluate_reactive`, `ChangeSet` under
-`subscribe`) is edited accordingly in Task 13.
+`subscribe`) is edited accordingly in Task 13. Plan 6 T20 did so: that design now opens with a
+"Superseded by Plan 6" banner.
 
 ## Decisions
 

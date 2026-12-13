@@ -17,8 +17,9 @@ type Narrow = Rc<dyn Fn(&str) -> bool>;
 /// Which media URLs the host lets a surface load.
 ///
 /// [`UrlPolicy::default`] admits the closed set alone; [`UrlPolicy::narrowed`] also asks the
-/// host. A refused URL leaves its element without a source and renders the hidden
-/// `span.a2ui-blocked` (`data-state="blocked-url"`), so no request is made.
+/// host. A refused URL is never requested: a refused media source renders the hidden
+/// `span.a2ui-blocked` (`data-state="blocked-url"`) in place of its element, and a refused
+/// poster is left out while the video stays.
 #[derive(Clone, Default)]
 pub struct UrlPolicy {
     narrow: Option<Narrow>,

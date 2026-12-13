@@ -1,7 +1,8 @@
 # a2ui-rs
 
 Rust A2UI v1.0 renderer runtime and Leptos renderer. Crate map: README.md. Before touching a
-crate, read its `ARCHITECTURE.md`. Design: `docs/specs/`; plans: `docs/plans/`.
+crate, read its `ARCHITECTURE.md`. Design: `docs/specs/`; plans: `docs/plans/`; decision records:
+`docs/adr/`.
 
 ## Commands
 
