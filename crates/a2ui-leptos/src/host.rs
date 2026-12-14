@@ -494,6 +494,10 @@ mod mount;
 
 pub use mount::UnmountHandle;
 
+#[cfg(feature = "ssr")]
+#[path = "render.rs"]
+mod render;
+
 #[cfg(test)]
 #[path = "host_tests.rs"]
 mod tests;

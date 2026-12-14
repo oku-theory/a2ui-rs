@@ -10,6 +10,8 @@ The Leptos renderer for A2UI v1.0 surfaces: it renders the node tree an `a2ui-ru
   (changes in one batch, then outbound, errors, settled). One timer (`timer.rs`) follows
   `next_deadline_ms`, spaced by `schedule.rs`; `visibilitychange` also runs `expire`. Dropping
   the host clears the timer and disposes the processor. `mount.rs`: `mount_surface`.
+- `src/render.rs` (`ssr`, native only; `compile_error!` on wasm32): `render_surface_to_html`,
+  the mount's `surface_view` rendered in a child owner of the host's, disposed after.
 - `src/table.rs`, `view.rs`: one `RwSignal<NodeView>` per node, copied out of the processor.
 - `src/registry.rs`: `RendererRegistry`, renderers by component type. `src/frame.rs`: `NodeCtx`
   and the frame every node gets (`data-*`, accessible name, description, hidden, checks region);
@@ -23,6 +25,9 @@ The Leptos renderer for A2UI v1.0 surfaces: it renders the node tree an `a2ui-ru
 - `tests/browser.rs`: `wasm_bindgen_test` cases in headless Chrome, per component and for the
   vendored adapter and accessibility conformance suites (`tests/support/runner.rs`; per-case
   skips with a drift gate in `tests/support/skips.toml`).
+- `tests/fixtures/ssr_goldens.json`: each run adapter case's server-rendered markup, checked
+  natively (`support/golden_tests.rs`, `A2UI_BLESS=1` rewrites it) and against the mounted DOM
+  in the browser (`support/parity.rs`); `support/host.rs` builds both paths' host.
 - `tests/support/a11y.rs`, `aria.rs`: the four axe rules the suite names, in Rust, over a
   `DomSnapshot`; no CSS is read.
 - `examples/empty_mount.rs`: `just wasm-size` fails when its gzipped release size passes the

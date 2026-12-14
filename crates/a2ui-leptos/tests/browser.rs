@@ -42,7 +42,8 @@ use leptos::web_sys::HtmlElement;
 use speculoos::prelude::*;
 use support::a11y::{AxeRule, DomSnapshot, a11y_check};
 use support::dom_snapshot::snapshot;
-use support::executor::{run_accessibility, run_adapter};
+use support::executor::{run_accessibility, run_adapter, run_golden, yield_to_browser};
+use support::golden::goldens;
 use support::runner::{RUN, accessibility_cases, adapter_cases, read_accessibility, read_adapter};
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
@@ -202,8 +203,35 @@ async fn adapter_suite_run_cases_pass() {
         if !RUN.contains(&case.name.as_str()) {
             continue;
         }
+        yield_to_browser().await.unwrap();
         let read = read_adapter(&case).unwrap();
         if let Err(failure) = run_adapter(&read, &case.at()).await {
+            failures.push(failure);
+        }
+        ran.push(case.name);
+    }
+
+    assert_that!(failures.join("\n\n")).is_empty();
+    assert_that!(ran.len()).is_equal_to(20);
+}
+
+#[wasm_bindgen_test]
+async fn ssr_goldens_run_cases_mount_to_their_golden_markup() {
+    let goldens = goldens().unwrap();
+    let mut ran = Vec::new();
+    let mut failures = Vec::new();
+    for case in adapter_cases().unwrap() {
+        if !RUN.contains(&case.name.as_str()) {
+            continue;
+        }
+        yield_to_browser().await.unwrap();
+        let golden = goldens.get(&case.name).and_then(|golden| golden.as_str());
+        let Some(golden) = golden else {
+            failures.push(format!("{}: no golden markup", case.at()));
+            continue;
+        };
+        let read = read_adapter(&case).unwrap();
+        if let Err(failure) = run_golden(&read, golden, &case.at()).await {
             failures.push(failure);
         }
         ran.push(case.name);
@@ -221,6 +249,7 @@ async fn accessibility_suite_run_cases_pass() {
         if !RUN.contains(&case.name.as_str()) {
             continue;
         }
+        yield_to_browser().await.unwrap();
         let read = read_accessibility(&case).unwrap();
         if let Err(failure) = run_accessibility(&read, &case.at()).await {
             failures.push(failure);

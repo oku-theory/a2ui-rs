@@ -5,11 +5,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use a2ui_conformance::handlers::{bind_test_functions, test_catalog};
 use a2ui_conformance::json_eq;
-use a2ui_leptos::{Error, Host, NodeCtx, RendererRegistry, UnmountHandle};
-use a2ui_runtime::{AgentMessage, Catalog, MessageLimits, Prop, ValidationRules};
-use leptos::prelude::{ClassAttribute, ElementChild, IntoAny, document};
+use a2ui_leptos::{Host, UnmountHandle};
+use a2ui_runtime::{AgentMessage, MessageLimits};
+use leptos::prelude::document;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::{Element, HtmlElement};
 use serde_json::{Map, Value};
@@ -18,39 +17,11 @@ use super::a11y::a11y_check;
 use super::controls::{checked, control_value, role, user_input};
 use super::dom_snapshot::snapshot;
 use super::effects::{Reports, actions, compare_actions, errors, outbound_eq, resolve_refs};
+use super::golden::leading_messages;
+use super::host::{HostSpec, case_host};
+use super::parity::parity;
 use super::runner::{AccessibilityCase, AdapterCase, Expect, Op};
 use super::view_tree::{DomNode, NodeState, compare};
-
-/// The one catalog file the suites name, relative to `conformance/`.
-const BASIC: &str = "catalogs/basic/v1/catalog.json";
-
-/// The catalog the suite names `path`; only the basic catalog is known.
-fn catalog(path: &str, at: &str) -> Result<Catalog, String> {
-    if path != BASIC {
-        return Err(format!("{at}: unknown catalog file `{path}`"));
-    }
-    a2ui_catalog_basic::fresh_catalog().map_err(|error| format!("{at}: basic catalog: {error}"))
-}
-
-/// The basic renderers, and a `StatusBadge` for the custom catalog a case defines inline.
-fn registry() -> RendererRegistry {
-    RendererRegistry::basic().with("StatusBadge", |ctx: &NodeCtx| {
-        let ctx = *ctx;
-        Ok(leptos::html::span()
-            .class("status-badge")
-            .child(move || match ctx.prop("badgeText") {
-                Some(
-                    Prop::Plain(Value::String(text))
-                    | Prop::Binding {
-                        value: Value::String(text),
-                        ..
-                    },
-                ) => text,
-                _ => String::new(),
-            })
-            .into_any())
-    })
-}
 
 /// A case's host, its mount point, and what it sent and reported.
 struct Rig {
@@ -65,57 +36,17 @@ struct Rig {
 }
 
 impl Rig {
-    /// A host on `catalogs` with `rules`, its surface mounted in a fresh element of `<body>`.
-    fn new(
-        catalogs: Vec<Catalog>,
-        rules: ValidationRules,
-        messages: &[Value],
-        at: &str,
-    ) -> Result<Self, String> {
-        // The basic catalog also declares the suite's test functions, which the host binds.
-        let basic = a2ui_catalog_basic::CATALOG_ID;
-        let catalogs = catalogs
-            .into_iter()
-            .map(|catalog| {
-                if catalog.id() == basic {
-                    test_catalog(at)
-                } else {
-                    Ok(catalog)
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        // `Catalog` is not `Clone`: the binding gets a twin of the one the host holds.
-        let bound = catalogs
-            .iter()
-            .any(|catalog| catalog.id() == basic)
-            .then(|| test_catalog(at))
-            .transpose()?;
-        let model = data_model(messages);
-        let mut catalogs = catalogs.into_iter();
-        let first = catalogs
-            .next()
-            .ok_or_else(|| format!("{at}: the case names no catalog"))?;
+    /// The host `spec` describes, its surface mounted in a fresh element of `<body>`.
+    fn new(spec: &HostSpec<'_>, at: &str) -> Result<Self, String> {
         let sent = Rc::new(RefCell::new(Vec::new()));
         let reports = Rc::new(RefCell::new(Reports::default()));
         let (outbound, reported) = (Rc::clone(&sent), Rc::clone(&reports));
-        let host = catalogs
-            .fold(Host::builder(first), |builder, catalog| {
-                builder.catalog(catalog)
-            })
-            .registry(registry())
-            .rules(rules)
-            .functions(move |registry| match bound {
-                Some(catalog) => bind_test_functions(registry, &catalog, &model),
-                None => Ok(()),
-            })
-            // A case's `openUrl` must not navigate the test page away.
-            .url_opener(std::sync::Arc::new(a2ui_catalog_basic::NoOpener))
-            .on_outbound(move |message| outbound.borrow_mut().push(message.to_json()))
-            .on_error(move |error: &Error| reported.borrow_mut().record(error))
-            .build()
-            .map_err(|error| format!("{at}: host: {error}"))?;
-        let surface = surface_id(messages)
-            .ok_or_else(|| format!("{at}: no createSurface names the surface"))?;
+        let (host, surface) = case_host(
+            spec,
+            at,
+            move |message| outbound.borrow_mut().push(message),
+            move |error| reported.borrow_mut().record(error),
+        )?;
         let parent = document()
             .create_element("div")
             .map_err(|_| format!("{at}: no element"))?
@@ -205,53 +136,9 @@ impl Drop for Rig {
     }
 }
 
-/// The surface id of the first `createSurface` among `messages`.
-fn surface_id(messages: &[Value]) -> Option<String> {
-    messages.iter().find_map(|message| {
-        message
-            .get("createSurface")?
-            .get("surfaceId")?
-            .as_str()
-            .map(str::to_owned)
-    })
-}
-
-/// The data model the first `createSurface` among `messages` starts with, `{}` when none.
-fn data_model(messages: &[Value]) -> Value {
-    messages
-        .iter()
-        .find_map(|message| message.get("createSurface")?.get("dataModel").cloned())
-        .unwrap_or_else(|| Value::Object(Map::new()))
-}
-
 /// Runs an adapter case; `Err` lists every op that failed and every assertion that disagreed.
 pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
-    let mut catalogs = case
-        .catalog_paths
-        .iter()
-        .map(|path| catalog(path, at))
-        .collect::<Result<Vec<_>, _>>()?;
-    for inline in &case.catalogs {
-        let document = Value::Object(inline.clone());
-        catalogs.push(
-            Catalog::from_json(&document, None, None)
-                .map_err(|error| format!("{at}: inline catalog: {error}"))?,
-        );
-    }
-    let rules = if case.strict {
-        ValidationRules::strict()
-    } else {
-        ValidationRules::permissive()
-    };
-    let first: Vec<Value> = case
-        .steps
-        .iter()
-        .flat_map(|step| match &step.op {
-            Op::ProcessMessages { messages } => messages.clone(),
-            _ => Vec::new(),
-        })
-        .collect();
-    let mut rig = Rig::new(catalogs, rules, &first, at)?;
+    let mut rig = Rig::new(&HostSpec::adapter(case), at)?;
     let mut failures = Vec::new();
     for (index, step) in case.steps.iter().enumerate() {
         let at = format!("{at}#steps/{index}");
@@ -299,6 +186,35 @@ pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
             failures.push(rig.state(&at));
         }
     }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
+}
+
+/// Lets the browser run a task of its own, so a suite of many cases never blocks the page.
+///
+/// A case's awaits resolve as microtasks, which keep the page busy: a run of cases longer than
+/// the driver's 30-second renderer timeout fails the whole test binary.
+pub async fn yield_to_browser() -> Result<(), String> {
+    let window = leptos::web_sys::window().ok_or("no window")?;
+    let mut scheduled = Ok(0);
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        scheduled = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 0);
+    });
+    scheduled.map_err(|error| format!("setTimeout failed: {error:?}"))?;
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("setTimeout promise rejected: {error:?}"))
+}
+
+/// Mounts adapter case `case`'s leading messages; `Err` where the view differs from `golden`.
+pub async fn run_golden(case: &AdapterCase, golden: &str, at: &str) -> Result<(), String> {
+    let rig = Rig::new(&HostSpec::adapter(case), at)?;
+    rig.process(&leading_messages(case), at).await?;
+    let failures = parity(golden, &rig.parent, at);
     if failures.is_empty() {
         Ok(())
     } else {
@@ -635,13 +551,7 @@ fn name(element: &Element) -> Option<String> {
 
 /// Runs an accessibility case: each step's messages, then its axe rules and tree on the DOM.
 pub async fn run_accessibility(case: &AccessibilityCase, at: &str) -> Result<(), String> {
-    let catalogs = vec![catalog(&case.catalog_path, at)?];
-    let first: Vec<Value> = case
-        .steps
-        .iter()
-        .flat_map(|step| step.messages.clone())
-        .collect();
-    let rig = Rig::new(catalogs, ValidationRules::strict(), &first, at)?;
+    let rig = Rig::new(&HostSpec::accessibility(case), at)?;
     let mut failures = Vec::new();
     for (index, step) in case.steps.iter().enumerate() {
         let at = format!("{at}#steps/{index}");

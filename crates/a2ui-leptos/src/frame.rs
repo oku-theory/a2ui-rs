@@ -397,8 +397,8 @@ fn weight(prop: Option<Prop>) -> Option<String> {
     (weight.is_finite() && weight >= 0.0).then(|| weight.to_string())
 }
 
-/// The index of the next surface mounted on the page, by any host.
-#[cfg(target_arch = "wasm32")]
+/// The index of the next surface mounted or rendered to HTML, by any host.
+#[cfg(any(feature = "ssr", target_arch = "wasm32"))]
 pub(crate) fn next_mount_index() -> u32 {
     use std::sync::atomic::{AtomicU32, Ordering};
     static MOUNTS: AtomicU32 = AtomicU32::new(0);
@@ -406,7 +406,7 @@ pub(crate) fn next_mount_index() -> u32 {
 }
 
 /// The view of a mounted surface: the frame of its root, whichever node that is.
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(feature = "ssr", target_arch = "wasm32"))]
 pub(crate) fn surface_view(data: FrameData, root: RwSignal<Option<NodeId>>) -> AnyView {
     let frame = StoredValue::new_local(data);
     leptos::html::div()
