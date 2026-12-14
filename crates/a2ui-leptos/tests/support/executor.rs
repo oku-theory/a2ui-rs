@@ -193,6 +193,23 @@ pub async fn run_adapter(case: &AdapterCase, at: &str) -> Result<(), String> {
     }
 }
 
+/// Lets the browser run a task of its own, so a suite of many cases never blocks the page.
+///
+/// A case's awaits resolve as microtasks, which keep the page busy: a run of cases longer than
+/// the driver's 30-second renderer timeout fails the whole test binary.
+pub async fn yield_to_browser() -> Result<(), String> {
+    let window = leptos::web_sys::window().ok_or("no window")?;
+    let mut scheduled = Ok(0);
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        scheduled = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 0);
+    });
+    scheduled.map_err(|error| format!("setTimeout failed: {error:?}"))?;
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("setTimeout promise rejected: {error:?}"))
+}
+
 /// Mounts adapter case `case`'s leading messages; `Err` where the view differs from `golden`.
 pub async fn run_golden(case: &AdapterCase, golden: &str, at: &str) -> Result<(), String> {
     let rig = Rig::new(&HostSpec::adapter(case), at)?;
