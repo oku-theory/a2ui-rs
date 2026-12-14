@@ -2,7 +2,7 @@
 # weekly to the newest nightly 14 days old or more; it reads the next two lines exactly as written,
 # which scripts/nightly_pin_test.py checks (plan 2b, Decision 41).
 # renovate: datasource=rust-version versioning=rust-release-channel
-nightly := "nightly-2026-11-26"
+nightly := "nightly-2026-11-30"
 
 # Formatting, native and wasm32 lints, dependency rules, pinned and audited actions, wasm build.
 # a2ui-leptos's browser-only code and tests exist for wasm32 alone, so they are linted there too.
